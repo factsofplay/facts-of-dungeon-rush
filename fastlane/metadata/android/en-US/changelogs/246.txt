@@ -1,0 +1,2 @@
+- An opponent's name is read correctly while one of their item popups is open (#5).
+- The win-chance box disappears when you leave an opponent's profile (#6).

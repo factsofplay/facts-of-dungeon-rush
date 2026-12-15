@@ -45,4 +45,43 @@ public class ListPresenceTest {
         assertFalse(q.showing());
         assertFalse(q.still());
     }
+
+    /** The profile's win-chance panel after the profile closes (issue #6: it stayed while the screen was still). */
+    @Test
+    public void closedProfileThenStillHides() {
+        ListPresence p = new ListPresence();
+        p.profileFrame();
+        assertFalse(p.otherFrame(false));   // one frame without the profile keeps the panel
+        assertTrue(p.still());               // then no more frames: the profile is gone
+    }
+
+    @Test
+    public void profileStillKeeps() {
+        ListPresence p = new ListPresence();
+        p.profileFrame();
+        assertFalse(p.still());              // the profile stays open
+        // an item popup over the same profile is a profile frame (its Block / Report / Add Friend stay on screen)
+        p.profileFrame();
+        assertFalse(p.still());
+        assertFalse(p.otherFrame(false));
+        p.profileFrame();                    // a missed profile frame, then the profile again
+        assertFalse(p.still());
+    }
+
+    @Test
+    public void profileTwoMissesAndHidden() {
+        ListPresence p = new ListPresence();
+        p.profileFrame();
+        assertFalse(p.otherFrame(false));
+        assertTrue(p.otherFrame(false));
+        p.hidden();
+        assertFalse(p.still());              // nothing left to hide
+
+        ListPresence q = new ListPresence();
+        q.profileFrame();
+        q.listFrame();                       // back on the list: the list's rule decides
+        assertFalse(q.still());
+        assertFalse(q.otherFrame(false));
+        assertTrue(q.still());
+    }
 }

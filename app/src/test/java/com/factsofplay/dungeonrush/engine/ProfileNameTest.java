@@ -41,4 +41,28 @@ public class ProfileNameTest {
             assertEquals(name, 53.86e12, p.power, 1e9);
         }
     }
+
+    /**
+     * An opponent's item popup over his profile puts a bare number ("39") between his name and his power, taller than
+     * the name: the number was read as his name and the popup's item was stored under it (issue #5).
+     */
+    @Test
+    public void numberUnderAPopupIsNotTheName() {
+        for (boolean words : new boolean[]{false, true}) {
+            String id = "oppag_celestial_lightning_b";
+            ProfileParser.Profile p = ProfileParser.parse(words ? Fixtures.words(id) : Fixtures.boxes(id), 1272, 2772);
+            assertEquals(id + (words ? " words" : ""), Fixtures.name("oppag"), p.name);
+        }
+        // a name made of digits alone is still read when nothing else is there
+        java.util.List<PickParser.Box> b = new java.util.ArrayList<>();
+        b.add(new PickParser.Box("mloqr", 129, 174, 224, 207));
+        b.add(new PickParser.Box("X32.16T", 153, 214, 294, 243));
+        b.add(new PickParser.Box("1234", 580, 545, 692, 605));
+        b.add(new PickParser.Box("53.86T", 588, 1100, 795, 1162));
+        b.add(new PickParser.Box("Block", 238, 2392, 354, 2435));
+        b.add(new PickParser.Box("Report", 225, 2555, 382, 2598));
+        b.add(new PickParser.Box("Add", 863, 2557, 943, 2589));
+        b.add(new PickParser.Box("Friend", 957, 2557, 1088, 2589));
+        assertEquals("1234", ProfileParser.parse(b, 1272, 2772).name);
+    }
 }

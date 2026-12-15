@@ -1,0 +1,2 @@
+- Rakibin bir eşya penceresi açıkken adı doğru okunuyor (#5).
+- Rakibin profilinden çıkınca kazanma şansı kutusu da kalkıyor (#6).
