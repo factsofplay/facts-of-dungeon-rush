@@ -29,6 +29,8 @@ public final class OtherItemParser {
         public double capePct;
         /** "melee" / "ranged" for a weapon. */
         public String weaponKind;
+        /** The word of the name row the name was found from (the "+8" before the name, or the name's first word). */
+        public PickParser.Box nameBox;
 
         public double[] values() {
             return new double[]{damage, health, capePct};
@@ -263,6 +265,7 @@ public final class OtherItemParser {
         o.slot = entry.slot;
         o.name = entry.name;
         o.weaponKind = entry.weaponKind;
+        o.nameBox = nameBox;
         int maxBelow = nameBox.b + 8 * nameBox.h();
         // cloak % lines by height: OCR's box order is not always top-down (a sub stat "+12.02% Health" listed
         // before the main "+15.0% Health" failed the cloak on the phone)

@@ -17,7 +17,7 @@ import org.junit.Test;
 /**
  * The safety net (2026-11-28, before the OCR rework): every fixture screen (all of ocr/*.tsv, not only index.txt), run
  * through every parser (Pick One, item / pet popups, enchant, profile, opponent list, clan war list, his item and pet
- * popups, forge, mastery), as lines and as ML Kit words, must give what ocr/expected_all.tsv says. A change in reading
+ * popups, my item popups over my profile, forge, mastery), as lines and as ML Kit words, must give what ocr/expected_all.tsv says. A change in reading
  * shows here as a diff. After a game update: add the new screens and look at what changed.
  *
  * To record: run with -Drecord=1 (writes expected_all.tsv in the source tree).
@@ -73,6 +73,8 @@ public class FullSnapshotTest {
         OtherItemParser.OtherItem oi = OtherItemParser.parse(boxes);
         if (oi != null) parts.add("HISITEM " + oi.slot + " " + oi.name + " " + f(oi.damage) + "/" + f(oi.health) + "/" + f(oi.capePct)
                 + (oi.weaponKind == null ? "" : " " + oi.weaponKind));
+        OwnItemParser.OwnItem own = OwnItemParser.parse(boxes, w, h);
+        if (own != null) parts.add("MYITEM " + own.describe());
         int forge = ForgeLevelParser.parse(boxes, w);
         if (forge > 0) parts.add("FORGE " + forge);
         MasteryGrid.Result m = MasteryGrid.parse(boxes, w);
