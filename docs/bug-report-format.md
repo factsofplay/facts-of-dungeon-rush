@@ -31,7 +31,7 @@ The header (bytes 0 to 27+n) is GCM's additional data, so a change to any byte o
 
 | Entry | Content |
 |---|---|
-| `report.json` | The app's report (build, Pick One history, opponents, OCR frames, crash records, log; `Share.reportJson`), plus `bugReport` (`format`, `journalKept`, `journalDropped`, `photos`, `photoErrors`). Failure screenshots are named (`"screenshot": "failshots/<t>.jpg"`), not inlined. |
+| `report.json` | The app's report (build, Pick One history, opponents, OCR frames, crash records, log; `Share.reportJson`), plus `bugReport` (`format`, `journalKept`, `journalDropped`, `photos`, `photoErrors`, `firstInstallTime`, `lastUpdateTime`, `firstInstall`, `lastUpdate`). `firstInstallTime` and `lastUpdateTime` are Android's `PackageInfo` times in epoch ms; `firstInstall` and `lastUpdate` are the same times in ISO 8601 with the phone's offset. A reinstall deletes the app's data and journal, and it shows as a recent `firstInstallTime`. Failure screenshots are named (`"screenshot": "failshots/<t>.jpg"`), not inlined. |
 | `message.txt` | The user's message, UTF-8. |
 | `photos/NN.jpg` | The user's photos: upright, long edge at most 1920 px, JPEG quality 85. |
 | `failshots/<t>.jpg` | The newest 5 failure screenshots the app keeps for its own report. |

@@ -247,4 +247,12 @@ public class BugBundleTest {
         assertTrue(raw <= Journal.MAX_BYTES);
         assertFalse(fit.kept.isEmpty());
     }
+
+    /** Install and update times in report.json: ISO 8601 with the phone's offset (a reinstall wipes the journal). */
+    @Test
+    public void isoTimeWithOffset() {
+        long t = 1797364186379L;
+        assertEquals("2026-12-15T22:49:46+03:00", BugBundle.isoTime(t, java.time.ZoneId.of("Europe/Istanbul")));
+        assertEquals("2026-12-15T19:49:46Z", BugBundle.isoTime(t, ZoneOffset.UTC));
+    }
 }

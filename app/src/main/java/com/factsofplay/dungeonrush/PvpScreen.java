@@ -41,7 +41,8 @@ final class PvpScreen {
     /** A result screen this soon after a profile was read counts for that opponent. */
     static final long RESULT_WINDOW_MS = 3 * 60 * 1000;
     private ProfileParser.Profile pending;
-    private int misses;
+    /** When the opponent list's chance tags go. */
+    private final com.factsofplay.dungeonrush.engine.ListPresence list = new com.factsofplay.dungeonrush.engine.ListPresence();
     private long resultLoggedAt, rowsLoggedAt;
     /**
      * Timing of item / pet popups (2026-11-24: "high-rarity rings seem slower to read"): when the popup now on
@@ -91,11 +92,11 @@ final class PvpScreen {
     boolean onFrame(List<PickParser.Box> boxes, ProfileParser.Profile sampled, int screenW, float[] picture) {
         this.picture = picture;
         if (ProfileParser.isProfileContext(boxes)) {
-            misses = 0;
-            if (listShowing) {
+            boolean listWasShowing = list.showing();
+            list.profileFrame();
+            if (listWasShowing) {
                 // the opponent list's chips must not stay over a profile (2026-11-14 14:49: an opponent's profile
                 // opened again showed the list's chips and no result)
-                listShowing = false;
                 panelShown = false;
                 shown.clear();
                 listSig = null;
@@ -210,15 +211,13 @@ final class PvpScreen {
         }
         if (rows == null) rows = ChallengeParser.parseClanWar(boxes, screenW);
         if (rows != null && !rows.isEmpty()) {
-            misses = 0;
             showList(rows, screenW);
             return true;
         }
         boolean battle = logResult(boxes);
         // the fight screen: the list's chips go at once (2026-11-26 video: a "%0" chip stood over my fighter for the
         // first second of the fight, the two misses of a closed list take that long)
-        if (battle && listShowing) hide();
-        else if (++misses >= 2) hide();
+        if (list.otherFrame(battle)) hide();
         return false;
     }
 
@@ -256,6 +255,8 @@ final class PvpScreen {
     }
 
     void onStill() {
+        // a closed list left one frame without it, then no more frames came: its chips go now
+        if (list.still()) hide();
         if (pending != null && candidate != null) accept(pending, true);
         // a profile on screen that stays unread: say why, once per reason (2026-12-01, an opponent: no panel and not a
         // word in the log about it)
@@ -526,11 +527,15 @@ final class PvpScreen {
 
     /** The result panel of the profile on screen and whether it is shown (the list's chips use the same overlay). */
     private OverlayView.Pvp lastPanel;
-    private boolean panelShown, listShowing;
+    private boolean panelShown;
 
     private void show(OverlayView.Pvp v, ProfileParser.Profile p) {
         if (p.nameBox != null && p.powerBox != null) {
             v.top = p.nameBox.b + 8;
+            v.bottom = p.powerBox.t - 8;
+        } else if (p.powerBox != null && p.pitch > 0) {
+            // no name read: its bottom is 2.6 to 2.8 tiles above the power in the test screens, not the screen top
+            v.top = p.powerBox.t - 2.5f * p.pitch;
             v.bottom = p.powerBox.t - 8;
         }
         panelShown = true;
@@ -634,7 +639,7 @@ final class PvpScreen {
             host.log(log.toString());
         }
         if (!shown.isEmpty()) host.tip(clan ? "clan" : "list");
-        listShowing = true;
+        list.listFrame();
         panelShown = false;
         host.runOnMain(() -> { if (host.overlay() != null) host.overlay().showPvp(v); });
     }
@@ -767,7 +772,7 @@ final class PvpScreen {
         shown.clear();
         lastPanel = null;
         panelShown = false;
-        listShowing = false;
+        list.hidden();
         host.runOnMain(() -> { if (host.overlay() != null) host.overlay().clearPvp(); });
     }
 

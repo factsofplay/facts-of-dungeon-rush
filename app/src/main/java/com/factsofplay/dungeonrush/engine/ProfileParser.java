@@ -221,6 +221,14 @@ public final class ProfileParser {
         double mult = suffix(m.group(2));
         return mult < 0 ? -1 : Double.parseDouble(m.group(1)) * mult;
     }
+    /**
+     * A word the game wrote as a power: with its decimal point ("53.86T"; the game writes two decimals, powerText).
+     * A player's name such as "T3K" or "A1B" also reads as a power (3000) and was skipped as a name (2026-12-15:
+     * no name box, and the win-chance panel went to the top of the screen).
+     */
+    static boolean writtenPower(PickParser.Box b) {
+        return powerValue(b) >= 0 && powerText(b.text).contains(".");
+    }
     static final Pattern BADGE = Pattern.compile("^\\+(\\d{1,2})$");
     static final Pattern STAT = Pattern.compile("^([+-])(\\d+(?:\\.\\d+)?)%?([a-z].*)$");
 
@@ -296,14 +304,14 @@ public final class ProfileParser {
             for (PickParser.Box o : boxes)
                 if (o != b && Math.abs(o.cy() - b.cy()) < 0.3 * b.h() && o.text.matches(".*[:·%(),].*")) panelRow = true;
             if (panelRow) continue;
-            if (!b.text.matches(".*[A-Za-z0-9].*") || powerValue(b) >= 0) continue;
+            if (!b.text.matches(".*[A-Za-z0-9].*") || writtenPower(b)) continue;
             if (name == null || b.h() > name.h()) name = b;
         }
         if (name != null) {
             // a name with a space: ML Kit's words joined (2026-11-27: "Lorem Ipsy" was "Lorem")
             final int tb = topBar, pt = power.t;
             name = PickParser.joinLine(name, boxes, o -> o.t >= tb && o.b <= pt && Math.abs(o.cx() - screenW / 2) < Ui.w(0.4, screenW)
-                    && !o.text.matches(".*[:·%(),?].*") && o.text.matches(".*[A-Za-z0-9].*") && powerValue(o) < 0);
+                    && !o.text.matches(".*[:·%(),?].*") && o.text.matches(".*[A-Za-z0-9].*") && !writtenPower(o));
         }
         p.name = name == null ? "?" : name.text.trim();
         p.nameBox = name;

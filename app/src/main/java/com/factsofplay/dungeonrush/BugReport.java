@@ -88,6 +88,12 @@ public final class BugReport {
 
         Map<String, List<File>> hours = journal.hours();
         final int photoCount = n;
+        android.content.pm.PackageInfo pkgInfo = null;
+        try {
+            pkgInfo = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+        } catch (Exception ignored) {
+        }
+        final android.content.pm.PackageInfo pkg = pkgInfo;
         BugBundle.fit(BugBundle.dropSteps(hours.keySet()), BugBundle.MAX_BYTES, (kept, dropped) -> {
             JSONObject meta = new JSONObject();
             meta.put("format", 1);
@@ -97,6 +103,14 @@ public final class BugReport {
             meta.put("journalDropped", new JSONArray(dropped));
             meta.put("photos", photoCount);
             if (photoErrors.length() > 0) meta.put("photoErrors", photoErrors);
+            // a reinstall deletes the app's data and journal: the install and update times show it
+            if (pkg != null) {
+                java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+                meta.put("firstInstallTime", pkg.firstInstallTime);
+                meta.put("lastUpdateTime", pkg.lastUpdateTime);
+                meta.put("firstInstall", BugBundle.isoTime(pkg.firstInstallTime, zone));
+                meta.put("lastUpdate", BugBundle.isoTime(pkg.lastUpdateTime, zone));
+            }
             report.put("bugReport", meta);
             List<BugBundle.Part> parts = new ArrayList<>();
             parts.add(BugBundle.Part.of("report.json", report.toString(1)));
