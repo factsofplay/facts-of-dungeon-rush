@@ -98,6 +98,7 @@ public class CaptureService extends Service implements ScreenHost {
     private final PetScreen pet = new PetScreen(this);
     private final PvpScreen pvp = new PvpScreen(this);
     private final OwnProfileScreen own = new OwnProfileScreen(this);
+    private final OwnItemScreen ownItem = new OwnItemScreen(this);
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -243,6 +244,7 @@ public class CaptureService extends Service implements ScreenHost {
                     pet.onStill();
                     pvp.onStill();
                     own.onStill();
+                    ownItem.onStill();
                 }
                 return;
             }
@@ -661,8 +663,13 @@ public class CaptureService extends Service implements ScreenHost {
             if (pick.maybeConfirm(boxes)) return;
             if (pick.onFrame(boxes)) return;
             // my own profile: checked against the stored gear
-            if (profile != null && profile.own) { own.onFrame(profile); return; }
+            if (profile != null && profile.own) { own.onFrame(profile); ownItem.miss(); return; }
             if (ProfileParser.isOwnProfileContext(boxes, 0)) {
+                // one of my items' popup over it: that item goes into the stored gear (issue #1)
+                if (ownItem.onFrame(boxes, screenW, com.factsofplay.dungeonrush.engine.Ui.screenH(), picture)) {
+                    own.onFrame(null);
+                    return;
+                }
                 // my profile on screen but not read: say why, once in a while (2026-11-22: nothing was said at all)
                 if (System.currentTimeMillis() - ownFailLoggedAt > 30000) {
                     ownFailLoggedAt = System.currentTimeMillis();
@@ -672,6 +679,7 @@ public class CaptureService extends Service implements ScreenHost {
                 return;
             }
             own.onFrame(null);
+            ownItem.miss();
             // another player's profile: never my own gear. Not while the game is behind another app (no panel over it)
             if (!hiddenStale && pvp.onFrame(boxes, profile, screenW, picture)) return;
             // forge level: saved silently from the main screen's XP bar; a notice when it changes, and whenever the
