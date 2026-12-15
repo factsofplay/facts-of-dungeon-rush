@@ -99,6 +99,12 @@ public final class BugBundle {
         }
     }
 
+    /** A time for report.json in ISO 8601 with the zone's offset, to the second: "2026-12-15T22:49:46+03:00". */
+    public static String isoTime(long epochMs, java.time.ZoneId zone) {
+        return java.time.OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(epochMs), zone)
+                .truncatedTo(java.time.temporal.ChronoUnit.SECONDS).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+    }
+
     /**
      * What the size-fit drops, oldest first, from the journal's hours ("2026-12-15.21"): each day before the newest
      * as one step ("2026-12-14"), then the newest day hour by hour ("2026-12-15.08"). A journal file belongs to a

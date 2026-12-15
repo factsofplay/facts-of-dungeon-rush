@@ -1,0 +1,5 @@
+- Kendi eşyalarınızı okutabilirsiniz: oyunda profilinizi açıp takılı bir eşyaya dokunun, uygulama onu o yuvaya kaydeder (#1).
+- Adı ikinci satıra taşan rakip eşyaları (örneğin Celestial Lightning) yeniden okunuyor (#2).
+- Rakibin adı bir güç değerine benzediğinde (örneğin "T3K") kazanma şansı kutusu artık ekranın en üstüne kaymıyor.
+- Rakip listesi kapanınca listedeki şans etiketleri de kalkıyor.
+- Hata raporu artık uygulamanın kurulduğu ve son güncellendiği zamanı da içeriyor.

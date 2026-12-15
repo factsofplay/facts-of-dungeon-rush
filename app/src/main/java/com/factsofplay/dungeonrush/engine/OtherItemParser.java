@@ -223,12 +223,16 @@ public final class OtherItemParser {
         return new float[]{right, top, width};
     }
 
-    /** The first word of the line right under this one, starting where it starts (a wrapped name), or null. */
+    /**
+     * The first word of the line right under this one, starting where it starts (a wrapped name), or null. The gap
+     * between the two lines may be half a line high: "[EXP] +11 Celestial" read 1390..1433, "Lightning" at 1456
+     * (issue #2, 2026-12-15). The row after that ("Damage" at 1527) starts more than a line height under the name.
+     */
     static PickParser.Box nextLine(List<PickParser.Box> boxes, PickParser.Box b) {
         PickParser.Box best = null;
         int h = b.h();
         for (PickParser.Box n : boxes) {
-            if (n == b || n.t <= b.t + h / 2 || n.t > b.b + h / 2 || Math.abs(n.l - b.l) > h) continue;
+            if (n == b || n.t <= b.t + h / 2 || n.t > b.b + h || Math.abs(n.l - b.l) > h) continue;
             if (best == null || n.l < best.l) best = n;
         }
         return best;

@@ -298,4 +298,20 @@ public class OtherItemTest {
         assertEquals("WEAPON Celestial Lightning 779280/0", show(o));
         assertEquals("ranged", o.weaponKind);
     }
+
+    /**
+     * Another opponent (issue #2, 2026-12-15): "[EXP] +11 Celestial" / "Lightning [Range]" with a wider gap between the
+     * two lines (top 1390..1433, next line at 1456), five sub stats with the exceptional Movement Speed and Mega Crit.
+     * Every frame logged "Celestial: Damage/Health line not read": the second line was not taken as the name's.
+     */
+    @Test
+    public void wrappedWeaponNameWiderLineGap() {
+        for (String id : new String[]{"oppag_celestial_lightning_a", "oppag_celestial_lightning_b", "oppag_celestial_lightning_c"})
+            for (boolean words : new boolean[]{false, true}) {
+                OtherItemParser.OtherItem o = OtherItemParser.parse(words ? Fixtures.words(id) : Fixtures.boxes(id));
+                assertNotNull(id + " " + OtherItemParser.lastFailure, o);
+                assertEquals(id, "WEAPON Celestial Lightning 1150000/0", show(o));
+                assertEquals("ranged", o.weaponKind);
+            }
+    }
 }
