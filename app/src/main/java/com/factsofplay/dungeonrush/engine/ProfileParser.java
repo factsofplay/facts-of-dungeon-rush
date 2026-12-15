@@ -305,7 +305,7 @@ public final class ProfileParser {
                 if (o != b && Math.abs(o.cy() - b.cy()) < 0.3 * b.h() && o.text.matches(".*[:·%(),].*")) panelRow = true;
             if (panelRow) continue;
             if (!b.text.matches(".*[A-Za-z0-9].*") || writtenPower(b)) continue;
-            if (name == null || b.h() > name.h()) name = b;
+            if (name == null || betterName(b, name)) name = b;
         }
         if (name != null) {
             // a name with a space: ML Kit's words joined (2026-11-27: "Lorem Ipsy" was "Lorem")
@@ -375,6 +375,16 @@ public final class ProfileParser {
             }
         }
         return p;
+    }
+
+    /**
+     * Of two name candidates, a word with a letter beats a bare number, then the taller one wins. An opponent's item
+     * popup over his profile puts a number ("39") there, taller than his name (issue #5: the popup's item went to "39").
+     */
+    static boolean betterName(PickParser.Box b, PickParser.Box name) {
+        boolean letter = b.text.matches(".*\\p{L}.*"), nameLetter = name.text.matches(".*\\p{L}.*");
+        if (letter != nameLetter) return letter;
+        return b.h() > name.h();
     }
 
     static int nearestRow(int y, int y1, int s) {

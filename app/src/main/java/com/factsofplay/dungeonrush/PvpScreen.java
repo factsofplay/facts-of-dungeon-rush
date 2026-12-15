@@ -255,7 +255,7 @@ final class PvpScreen {
     }
 
     void onStill() {
-        // a closed list left one frame without it, then no more frames came: its chips go now
+        // a closed list or profile left one frame without it, then no more frames came: its chips or panel go now
         if (list.still()) hide();
         if (pending != null && candidate != null) accept(pending, true);
         // a profile on screen that stays unread: say why, once per reason (2026-12-01, an opponent: no panel and not a
