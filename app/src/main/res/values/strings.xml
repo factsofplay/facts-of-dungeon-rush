@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Facts of Dungeon Rush</string>
+    <!-- short label under the launcher icon: home screens cut long names, 4 letters fit everywhere -->
+    <string name="launcher_label" translatable="false">foDR</string>
+    <string name="tap_desc">Facts of Dungeon Rush auto-pick: taps the advised Choose button for you. It reads nothing else and does nothing else.</string>
+</resources>

@@ -1,0 +1,221 @@
+img/autoloot_divine_20261209.png	0.9074	1139	1596	1261	1644	Lvl 85
+img/detail_font_944efe1c.png	0.9062	153	957	261	1001	Lvl 1
+img/detail_font_944efe1c.png	0.9084	344	957	453	1001	Lvl 1
+img/detail_font_944efe1c.png	0.9612	522	956	657	1002	Lvl 30
+img/detail_font_944efe1c.png	0.9993	398	1270	772	1335	+15.0% Damage
+img/detail_font_944efe1c.png	0.9898	398	1329	743	1385	+15.0% Health
+img/detail_font_944efe1c.png	0.9876	398	1398	829	1448	+2.50% Block Chance
+img/detail_font_944efe1c.png	0.8870	216	1439	327	1487	Lvl 1
+img/detail_font_da16294d.png	0.9323	153	957	261	1001	Lvl 1
+img/detail_font_da16294d.png	0.9350	346	957	453	1001	Lvl 1
+img/detail_font_da16294d.png	0.9782	522	956	657	1002	Lvl 30
+img/detail_font_da16294d.png	0.9969	399	1271	769	1335	+15.8% Damage
+img/detail_font_da16294d.png	0.9964	398	1329	739	1385	+15.8% Health
+img/detail_font_da16294d.png	0.9976	398	1397	797	1448	+34.57% Double Hit
+img/detail_font_da16294d.png	0.9642	201	1438	342	1487	Lvl 30
+img/enchant_20261112.png	0.9990	73	474	141	523	+4
+img/enchant_20261112.png	0.9989	328	474	393	525	+3
+img/enchant_20261112.png	0.9971	582	475	650	524	+4
+img/enchant_20261112.png	0.9946	838	474	902	522	+6
+img/enchant_20261112.png	0.9540	137	634	285	693	Lvl 4
+img/enchant_20261112.png	0.9000	329	675	393	728	+7
+img/enchant_20261112.png	0.8591	77	677	137	725	+1
+img/enchant_20261112.png	0.9965	837	676	906	728	+2
+img/list_oppl_20261209.png	0.9969	834	994	933	1045	+4
+img/list_oppl_20261209.png	0.9219	876	1528	924	1560	+1
+img/opp_font_cloak_74cf9ffb.png	0.9987	399	1271	777	1333	+26.4% Damage
+img/opp_font_cloak_74cf9ffb.png	0.9950	399	1329	748	1385	+26.4% Health
+img/opp_font_cloak_74cf9ffb.png	0.9817	398	1395	898	1454	+76.92% Critical Damage
+img/opp_font_expcape_85c465eb.png	0.9936	396	1405	980	1456	-6.35% Companion Cooldown
+img/opp_font_expcape_85c465eb.png	0.9993	394	1453	885	1512	+33.31% Critical Damage
+img/opp_font_expcape_85c465eb.png	0.9988	396	1511	754	1556	+12.72% Lifesteal
+img/opp_font_expcape_85c465eb.png	0.9819	395	1560	872	1612	+56.09% Melee Defense
+img/opp_font_staff_fab4476e.png	0.9993	394	1402	743	1458	+10.66% Damage
+img/opp_font_staff_fab4476e.png	0.9978	395	1456	941	1507	+31.50% Double Hit Chance
+img/opp_font_staff_fab4476e.png	0.9978	394	1507	884	1563	+21.57% Critical Damage
+img/opp_font_wings_609b8504.png	0.9956	394	1463	894	1520	+54.36% Critical Damage
+img/opp_font_wings_609b8504.png	0.9964	394	1517	894	1573	+12.46% Ranged Damage
+img/opp_font_wings_609b8504.png	0.9998	395	1570	936	1620	+27.15% Double Hit Chance
+img/opp_font_wings_609b8504.png	0.9991	395	1623	740	1671	+9.26% Lifesteal
+img/opp_font_wings_609b8504.png	0.9775	396	1677	854	1722	+9.41% Critical Chance
+img/pets_5493ac4b_20261112.png	0.8894	632	1487	725	1524	Lvl1
+img/pets_5493ac4b_20261112.png	0.9983	468	1709	713	1745	+14.58% Health
+img/pets_opph_20261114.png	0.9977	420	1621	760	1669	+7.59% Health Regen
+img/pets_opph_20261114.png	0.9905	463	1667	718	1703	+30.68% Health
+img/pets_opph_20261114.png	0.9987	454	1706	730	1750	+20.74% Damage
+img/pets_e42b5639_20261112.png	0.8930	627	1437	733	1487	Lvl1
+img/pets_e42b5639_20261112.png	0.9909	416	1667	766	1703	+47.76% Attack Speed
+img/pets_e42b5639_20261112.png	0.9815	447	1706	735	1748	+10.70% Lifesteal
+img/pets_oppe_20261114.png	0.9982	424	1687	758	1724	+9.43% Block Chance
+img/pets_oppe_20261114.png	0.9908	415	1728	767	1764	+23.54% Attack Speed
+img/pick_font_2ce9294f.png	0.9849	90	1460	578	1513	+16.05% Attack Speed
+img/pick_font_2ce9294f.png	0.9993	722	1460	1156	1513	+24.95% Double Hit
+img/pick_font_2ce9294f.png	0.9985	140	1518	524	1570	+19.33% Lifesteal
+img/pick_font_2ce9294f.png	0.9992	759	1575	1122	1627	+7.35% Lifesteal
+img/pick_font_2ce9294f.png	0.9988	708	1632	1170	1686	+2.85% Block Chance
+img/pick_font_6b653451.png	0.9975	90	1517	576	1570	+16.05% Attack Speed
+img/pick_font_6b653451.png	0.9994	711	1516	1171	1572	+3.96% Block Chance
+img/pick_font_6b653451.png	0.9990	140	1575	526	1627	+19.33% Lifesteal
+img/pick_font_6b653451.png	0.9915	767	1575	1110	1627	+14.44% Health
+img/pick_font_6b653451.png	0.8822	921	2011	1099	2065	Lvl 26
+img/pick_font_6eb2298c.png	0.8637	877	1129	1000	1180	Lvl1
+img/pick_font_6eb2298c.png	0.9976	90	1432	578	1485	+27.03% Attack Speed
+img/pick_font_6eb2298c.png	0.9990	765	1429	1116	1490	+8.63% Damage
+img/pick_font_6eb2298c.png	0.9872	79	1488	588	1545	+38.05% Melee Damage
+img/pick_font_6eb2298c.png	0.9940	729	1491	1148	1539	+16.33% Double Hit
+img/pick_font_6eb2298c.png	0.9994	737	1600	1144	1660	-5.11% Companion
+img/pick_font_893e3f24.png	0.9737	271	1155	395	1213	Lvl1
+img/pick_font_893e3f24.png	0.9973	156	1458	508	1519	+5.26% Damage
+img/pick_font_893e3f24.png	0.9970	757	1460	1122	1513	+3.33% Lifesteal
+img/pick_font_893e3f24.png	0.9839	125	1516	542	1574	-2.52% Companion
+img/pick_font_893e3f24.png	0.9970	759	1518	1122	1570	+63.42% Critical
+img/pick_font_893e3f24.png	0.9967	92	1630	575	1688	+23.91% Attack Speed
+img/pick_font_c496b472.png	0.8438	250	1104	367	1152	Lvl1
+img/pick_font_c496b472.png	0.8727	818	1102	926	1152	Lvl1
+img/pick_font_c496b472.png	0.9924	112	1386	508	1430	+25.47% Double Hit
+img/pick_font_c496b472.png	0.9971	643	1382	1106	1437	+15.97% Melee Damage
+img/pick_font_c496b472.png	0.9855	660	1437	1084	1486	+2.19% Block Chance
+img/pick_font_c496b472.png	0.9872	154	1491	464	1539	+11.36% Health
+img/pick_font_c496b472.png	0.9981	695	1492	1051	1537	+11.50% Lifesteal
+img/popup_oppr_backpack_20261125.png	0.9606	395	1406	626	1453	-3.24% Coi
+img/popup_oppr_backpack_20261125.png	0.9279	181	1436	325	1488	Lvl 14
+img/popup_oppr_backpack_20261125.png	0.9991	395	1457	626	1505	+4.99% Cri
+img/popup_oppr_backpack_20261125.png	0.9943	397	1511	624	1558	+3.38% Blo
+img/popup_oppr_cloak2_20261125.png	0.9524	204	1437	340	1488	Lvl 35
+img/popup_oppr_cloak_20261125.png	0.9876	399	1400	623	1447	+7.40% Ra
+img/popup_oppr_cloak_20261125.png	0.9323	205	1439	339	1485	Lvl 35
+img/popup_oppr_gloves_20261125.png	0.9512	395	1406	628	1453	+27.75% Cl
+img/popup_oppr_gloves_20261125.png	0.8735	185	1440	321	1489	Lvl 17
+img/popup_oppr_gloves_20261125.png	0.9932	395	1457	626	1505	+17.59% Cc
+img/popup_oppr_gloves_20261125.png	0.9788	395	1511	626	1558	+6.77% Doi
+img/popup_oppr_helm_20261125.png	0.9930	395	1406	628	1453	+26.14% Dc
+img/popup_oppr_helm_20261125.png	0.9872	395	1457	624	1505	+3.06% He
+img/popup_oppr_necklace2_20261125.png	0.9416	176	1434	327	1494	Lvl 10
+img/popup_oppr_staff2_20261125.png	0.9257	171	1432	315	1491	Lvl8
+img/popup_oppr_staff_20261125.png	0.9986	396	1403	624	1454	-2.60% Co
+img/popup_oppr_staff_20261125.png	0.9287	171	1432	315	1491	Lvl8
+img/popup_oppr_staff_20261125.png	0.9911	395	1457	628	1505	+3.11% Bloc
+img/popup_oppr_staff_20261125.png	0.9945	394	1507	625	1559	+13.06% Li
+img/popup_oppb_cloak_20261112.png	0.9810	400	1400	621	1447	-2.88% Co
+img/profile_oppa_20261115.png	0.9991	232	1173	277	1208	+8
+img/profile_oppa_20261115.png	0.9966	406	1175	452	1208	+6
+img/profile_oppa_20261115.png	0.9967	753	1170	802	1210	+9
+img/profile_oppa_20261115.png	0.9472	618	1287	738	1329	Lvl 10
+img/profile_oppa_20261115.png	0.6574	404	1344	455	1385	+3
+img/profile_oppa_20261115.png	0.8310	578	1345	630	1387	+4
+img/profile_oppa_20261115.png	0.9050	266	1459	394	1508	Lvl 18
+img/profile_oppa_20261115.png	0.8601	612	1459	745	1508	Lvl 25
+img/profile_oppa_20261115.png	0.9971	405	1687	777	1724	+13.01% Critical Chance
+img/profile_oppa_20261115.png	0.9909	421	1725	759	1769	+5.50% Block Chance
+img/profile_oppa_20261115.png	0.9839	423	1764	759	1812	+3.87% Health Regen
+img/profile_oppa_20261115.png	0.9971	368	1808	814	1853	+31.96% Companion Damage
+img/profile_oppa_20261115.png	0.9914	357	1850	826	1892	-10.16% Companion Cooldown
+img/profile_oppa_20261115.png	0.9879	412	1891	769	1934	+35.09% Attack Speed
+img/profile_oppa_20261115.png	0.9957	375	1933	809	1975	+50.47% Double Hit Chance
+img/profile_oppa_20261115.png	0.9988	447	1973	733	2017	+26.97% Lifesteal
+img/profile_oppa_20261115.png	0.9958	397	2015	787	2059	+46.01% Critical Damage
+img/profile_oppa_20261115.png	0.9915	410	2056	772	2101	+33.15% Melee Damage
+img/profile_mloqr_20261113.png	0.9840	232	1253	277	1291	+5
+img/profile_mloqr_20261113.png	0.9823	436	1371	571	1413	Lvl 104
+img/profile_mloqr_20261113.png	0.9752	611	1369	746	1414	Lvl 100
+img/profile_mloqr_20261113.png	0.9911	226	1424	283	1476	+2
+img/profile_mloqr_20261113.png	0.8994	580	1427	630	1472	+1
+img/profile_mloqr_20261113.png	0.8047	753	1426	803	1467	+3
+img/profile_mloqr_20261113.png	0.9508	262	1541	395	1590	Lvl 98
+img/profile_mloqr_20261113.png	0.8960	610	1541	745	1594	Lvl 98
+img/profile_mloqr_20261113.png	0.8940	790	1544	919	1589	Lvl 33
+img/profile_oppg_clanwar_20261115.png	0.9945	405	1133	453	1167	+10
+img/profile_oppg_clanwar_20261115.png	0.9987	756	1138	799	1165	+10
+img/profile_oppg_clanwar_20261115.png	0.9302	259	1244	399	1292	Lvl 121
+img/profile_oppg_clanwar_20261115.png	0.9495	783	1244	921	1290	Lvl 100
+img/profile_oppg_clanwar_20261115.png	0.9983	757	1307	798	1339	+8
+img/profile_oppg_clanwar_20261115.png	0.9375	260	1420	399	1465	Lvl 122
+img/profile_oppg_clanwar_20261115.png	0.9877	790	1420	919	1465	Lvl 44
+img/profile_oppg_clanwar_20261115.png	0.9897	401	1643	780	1685	+206.80% Attack Speed
+img/profile_oppg_clanwar_20261115.png	0.9960	456	1683	726	1729	+12.53% Damage
+img/profile_oppg_clanwar_20261115.png	0.9963	400	1725	782	1769	+18.85% Critical Chance
+img/profile_oppg_clanwar_20261115.png	0.9990	423	1767	758	1811	+4.33% Health Regen
+img/profile_oppg_clanwar_20261115.png	0.9975	394	1808	790	1853	+241.11% Critical Damage
+img/profile_oppg_clanwar_20261115.png	0.9828	447	1851	735	1891	+23.94% Lifesteal
+img/profile_oppg_clanwar_20261115.png	0.9986	376	1889	807	1937	+5.95% Companion Damage
+img/profile_oppg_clanwar_20261115.png	0.9908	361	1932	823	1977	-2.99% Companion Cooldown
+img/profile_oppg_clanwar_20261115.png	0.9979	406	1972	776	2019	+47.30% Melee Damage
+img/profile_oppg_clanwar_20261115.png	0.9963	422	2016	759	2057	+2.67% Block Chance
+img/profile_oppg_clanwar_20261115.png	0.9985	378	2056	807	2099	+32.95% Double Hit Chance
+img/profile_oppg_clanwar_20261115.png	0.9978	390	2097	792	2143	+7.26% Mega Crit Chance
+img/profile_oppb_20261112.png	0.9722	228	1149	280	1190	+5
+img/profile_oppb_20261112.png	0.9489	408	1150	453	1191	+1
+img/profile_oppb_20261112.png	0.8876	582	1152	626	1191	+1
+img/profile_oppb_20261112.png	0.7285	753	1145	806	1193	+1
+img/profile_oppb_20261112.png	0.9805	226	1322	281	1370	+2
+img/profile_oppb_20261112.png	0.9903	577	1324	630	1368	+2
+img/profile_oppb_20261112.png	0.8643	755	1325	803	1365	+3
+img/profile_oppb_20261112.png	0.9265	632	1445	728	1482	Lvl1
+img/profile_oppc_20261113.png	0.9506	404	1168	455	1211	+5
+img/profile_oppc_20261113.png	0.9745	752	1168	807	1212	+5
+img/profile_oppc_20261113.png	0.7978	281	1280	398	1331	Lvl 24
+img/profile_oppc_20261113.png	0.9319	431	1289	565	1331	Lvl 16
+img/profile_oppc_20261113.png	0.9217	790	1286	915	1332	Lvl 33
+img/profile_oppc_20261113.png	0.8789	450	1462	555	1507	Lvl3
+img/profile_oppc_20261113.png	0.8163	630	1466	729	1503	Lvl 6
+img/profile_oppc_20261113.png	0.9358	792	1457	919	1509	Lvl 21
+img/profile_oppd_20261112.png	0.9983	231	1215	275	1250	+3
+img/profile_oppd_20261112.png	0.9976	579	1215	625	1250	+3
+img/profile_oppd_20261112.png	0.9285	756	1215	799	1250	+3
+img/profile_oppd_20261112.png	0.8889	792	1326	916	1374	Lvl 17
+img/profile_oppd_20261112.png	0.6707	228	1388	279	1426	+3
+img/profile_oppd_20261112.png	0.9979	579	1389	625	1424	+3
+img/profile_oppd_20261112.png	0.9754	756	1389	800	1424	+3
+img/profile_oppd_20261112.png	0.9586	259	1499	398	1550	Lvl 100
+img/profile_oppd_20261112.png	0.8452	613	1502	739	1547	Lvl 91
+img/profile_oppd_20261112.png	0.9165	789	1500	918	1549	Lvl 15
+img/profile_oppe_20261113.png	0.8838	308	1286	410	1327	Lvl1
+img/profile_oppe_20261113.png	0.8740	757	1438	890	1489	Lvl 24
+img/profile_oppf_20261112.png	0.9559	226	1187	283	1233	+5
+img/profile_oppf_20261112.png	0.9795	577	1188	631	1235	+5
+img/profile_oppf_20261112.png	0.8887	442	1305	566	1353	Lvl 11
+img/profile_oppf_20261112.png	0.9268	788	1303	919	1357	Lvl 14
+img/profile_oppf_20261112.png	0.9031	405	1365	453	1406	+4
+img/profile_oppf_20261112.png	0.9950	756	1370	800	1402	+4
+img/profile_oppf_20261112.png	0.9074	270	1481	389	1526	Lvl 10
+img/profile_oppf_20261112.png	0.9347	632	1487	725	1524	Lvl1
+img/oppk_tiles_1272.png	0.9918	628	1156	670	1188	+11
+img/oppk_tiles_1272.png	0.8462	285	1272	422	1320	Lvl 15
+img/oppk_tiles_1272.png	0.9147	468	1273	614	1322	Lvl 45
+img/oppk_tiles_1272.png	0.8504	665	1274	798	1319	Lvl 35
+img/oppk_tiles_1272.png	0.9342	847	1273	991	1322	Lvl 100
+img/oppk_tiles_1272.png	0.9992	438	1344	485	1373	+10
+img/oppk_tiles_1272.png	0.8678	284	1459	425	1512	Lvl 12
+img/stats_opph_20261114.png	0.9990	423	1623	757	1664	+7.59% Health Regen
+img/stats_opph_20261114.png	0.9966	462	1664	719	1704	+30.68% Health
+img/stats_opph_20261114.png	0.9996	454	1707	730	1748	+20.74% Damage
+img/stats_opph_20261114.png	0.9814	378	1747	804	1788	+57.27% Double Hit Chance
+img/stats_opph_20261114.png	0.9960	395	1788	787	1832	+18.02% Ranged Damage
+img/stats_opph_20261114.png	0.9883	405	1828	777	1874	+60.79% Melee Damage
+img/stats_opph_20261114.png	0.9840	420	1871	763	1912	+19.15% Attack Speed
+img/stats_opph_20261114.png	0.9835	448	1915	732	1951	+23.75% Lifesteal
+img/stats_opph_20261114.png	0.9980	403	1953	779	1994	+17.98% Critical Chance
+img/stats_opph_20261114.png	0.9987	397	1993	787	2038	+45.82% Critical Damage
+img/stats_opph_20261114.png	0.9984	423	2036	757	2078	+5.22% Block Chance
+img/stats_opph_20261114.png	0.9985	467	2078	715	2118	+13.45% Thorns
+img/stats_opph_20261114.png	0.9907	354	2119	830	2161	-16.32% Critical Damage Taken
+img/stats_oppc_20261114.png	0.9863	468	1685	714	1725	+34.91% Health
+img/stats_oppc_20261114.png	0.9929	454	1724	729	1772	+27.88% Damage
+img/stats_oppc_20261114.png	0.9858	403	1768	779	1809	+26.12% Critical Chance
+img/stats_oppc_20261114.png	0.9905	399	1809	783	1853	+201.66% Melee Damage
+img/stats_oppc_20261114.png	0.9990	423	1850	759	1893	+6.68% Health Regen
+img/stats_oppc_20261114.png	0.9939	363	1892	820	1933	-4.36% Companion Cooldown
+img/stats_oppc_20261114.png	0.9919	422	1933	759	1975	+3.02% Block Chance
+img/stats_oppc_20261114.png	0.9984	417	1974	765	2015	+21.28% Attack Speed
+img/stats_oppc_20261114.png	0.9958	378	2016	805	2057	+23.74% Double Hit Chance
+img/stats_oppc_20261114.png	0.9875	398	2056	784	2102	+13.87% Ranged Damage
+img/stats_oppe_20261114.png	0.9812	424	1687	758	1724	+9.43% Block Chance
+img/stats_oppe_20261114.png	0.9941	415	1726	767	1768	+23.54% Attack Speed
+img/stats_oppe_20261114.png	0.9992	408	1766	775	1811	+77.06% Melee Damage
+img/stats_oppe_20261114.png	0.9952	458	1809	725	1853	+13.01% Damage
+img/stats_oppe_20261114.png	0.9989	391	1850	791	1893	+113.22% Critical Damage
+img/stats_oppe_20261114.png	0.9973	369	1891	813	1935	+15.24% Companion Damage
+img/stats_oppe_20261114.png	0.9930	473	1933	706	1973	+8.35% Health
+img/stats_oppe_20261114.png	0.9886	395	1972	789	2019	+37.49% Ranged Damage
+img/stats_oppe_20261114.png	0.9897	360	2016	822	2058	-3.00% Companion Cooldown
+img/stats_oppe_20261114.png	0.9876	407	2056	775	2099	+4.00% Critical Chance

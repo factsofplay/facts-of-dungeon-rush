@@ -1,0 +1,20 @@
+Facts of Dungeon Rush, Dungeon Rush mobil oyunu için resmi olmayan bir yardımcıdır. Oyun ekranını telefonda okur ve önerisini oyunun üstünde gösterir.
+
+Ne yapar:
+* Pick One: iki kartı karşılaştırır, kararı kartların üstüne yazar ve önerdiği Choose butonuna bir yıldız koyar. Fark %1,5'ten küçükse sonucu berabere gösterir.
+* İleriye bakar: sonraki Pick One ekranlarında çıkabilecek eşyaları da hesaba katar. Bunun için oyundaki Auto Loot ayarlarını okur.
+* PvP kazanma ihtimali: bir rakibin profilini açınca rakibin build'ini tahmin eder ve 2.000 dövüş simüle eder. Profiline baktığın her rakibin kazanma ihtimali "Choose an Opponent" listesinde ve klan savaşı kartlarında görünür.
+* Enchantment ekranında rün dizilimi önerir. Cloaks ekranında pelerinleri karşılaştırır. Mastery ekranında sıradaki yükseltmeyi işaretler.
+* Kayıtlı ekipmanı oyunda gördüğünle güncel tutar.
+* İsteğe bağlı otomatik seçim, varsayılan olarak kapalı: Android'de uygulamanın accessibility service'ini açarsan önerdiği Choose butonuna dokunur. Oyun hemen ardından nadirlik uyarısı gösterirse Confirm'e bir kez dokunur. Başka bir şey yapmaz.
+* Uygulamanın kendi yazıları 10 dilde. Oyunun dili İngilizce olmalı.
+
+Nasıl çalışır: sen oynarken uygulama ekranı yakalar. Ekrandaki yazıyı telefonda, ONNX Runtime üzerinde çalışan PP-OCR modelleriyle okur. Uygulamada oyunun çizimleri ya da font verisi yok; oyunun rakamlarını, rakiplerinin silah ve pet ikonlarını senin ekranlarından öğrenir ve telefonda saklar. Öneri, dokunuşlarını engellemeyen saydam bir katmanda görünür.
+
+Gizlilik: hesap, reklam ve internet izni yok. Verilerin uygulamanın özel alanında kalır. Hata bildirimi telefondan yalnız sen GÜNLÜK sekmesindeki HATA BİLDİR panelinden kaydedip bir GitHub issue'suna eklersen çıkar. Dosyada build'in, uygulamanın okuduğu rakip profilleri (oyundaki adlarıyla), son 7 günün OCR metinleri ve log'u, okunamayan karelerin ekran görüntüleri, mesajın ve fotoğrafların bulunur. Dosya şifrelidir, onu yalnız geliştirici açabilir.
+
+Gerekenler: Android 8.0 ya da üstü, 64 bit ARM işlemcili bir telefon.
+
+Facts of Dungeon Rush'ın, Dungeon Rush'ın yayıncısı Lava Labs ile bir bağı yoktur. Lava Labs bu uygulamayı onaylamaz ve desteklemez. "Dungeon Rush" adı ve markası yayıncıya aittir.
+
+Kaynak kod (GPL-3.0-or-later): https://github.com/factsofplay/facts-of-dungeon-rush

@@ -1,0 +1,46 @@
+package com.factsofplay.dungeonrush;
+
+import android.content.Context;
+
+/**
+ * What a screen handler may ask of the capture service. All handler methods run on the capture
+ * worker thread; anything that touches views goes through runOnMain.
+ */
+interface ScreenHost {
+    Context context();
+
+    void log(String message);
+
+    /** Short toast plus the same line in the log. */
+    /** A short message on screen (in his language) that also goes to the log (in English). */
+    void notifyUser(com.factsofplay.dungeonrush.engine.T.Msg message);
+
+    /** A tip shown once ever, the first time a feature shows up (T key "tip." + id). */
+    void tip(String id);
+
+    void runOnMain(Runnable r);
+
+    void runOnWorker(Runnable r, long delayMs);
+
+    /** The game is in front (usage stats), or a Pick One was seen in a fresh frame since the last app switch. */
+    boolean gameOnScreen();
+
+    /** The overlay is hidden because another app is in front. */
+    boolean hidden();
+
+    String foregroundForLog();
+
+    /** A Pick One was read from a fresh frame: the game is visible right now. */
+    void pickFrameSeen();
+
+    /** How long the text reader took on the last frame, in ms (0 when not known). */
+    default long ocrMs() {
+        return 0;
+    }
+
+    /** Look at the screen again soon, out of the usual pace (a reading waits for its confirming frame). */
+    default void lookSoon() {
+    }
+
+    OverlayView overlay();
+}

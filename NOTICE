@@ -1,0 +1,60 @@
+Facts of Dungeon Rush
+Copyright (C) 2026 Facts of Play contributors
+https://github.com/factsofplay/facts-of-dungeon-rush
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version (GPL-3.0-or-later). The full license text is in the LICENSE file.
+
+DISCLAIMER AND TRADEMARK
+
+Facts of Dungeon Rush is an unofficial helper app. It is not affiliated with,
+endorsed by or sponsored by Lava Labs, the publisher of the mobile game
+"Dungeon Rush". "Dungeon Rush" and "Lava Labs" are names and trademarks of
+their owner and are used here only to say which game this app works with.
+
+THIRD-PARTY COMPONENTS
+
+This app includes or links the components below. Each stays under its own
+license.
+
+1. ONNX Runtime for Android (com.microsoft.onnxruntime:onnxruntime-android 1.32.0)
+   Copyright (c) Microsoft Corporation
+   License: MIT
+   Project:  https://github.com/microsoft/onnxruntime
+   License:  https://github.com/microsoft/onnxruntime/blob/v1.32.0/LICENSE
+   Maven:    https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.32.0/onnxruntime-android-1.32.0.pom
+   The library ships its own third-party notices:
+             https://github.com/microsoft/onnxruntime/blob/v1.32.0/ThirdPartyNotices.txt
+
+2. PP-OCRv6 models (PaddleOCR, PaddlePaddle)
+   License: Apache License 2.0
+   Project:  https://github.com/PaddlePaddle/PaddleOCR
+   Sources (Hugging Face, revisions as downloaded for comparison on 2026-12-14):
+     https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx   (2ba1506c03)
+     https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx   (2612ab3715)
+     https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx  (b8f84f0b80)
+   Files in app/src/main/assets/ocr and the changes made to them:
+     v6t_det.ort        PP-OCRv6_tiny_det_onnx, converted to ONNX Runtime's ORT format.
+     v6t_rec_am.onnx    PP-OCRv6_tiny_rec_onnx, modified: ArgMax and ReduceMax nodes
+                        added after the Softmax output, so the model returns the best
+                        character and its probability for each step.
+     v6s_rec_am.onnx    PP-OCRv6_small_rec_onnx, modified in the same way.
+     v6t_rec.txt        character list of PP-OCRv6_tiny_rec_onnx (inference.yml), unchanged.
+     v6s_rec.txt        character list of PP-OCRv6_small_rec_onnx (inference.yml), unchanged.
+
+3. AndroidX Core (androidx.core:core 1.13.1)
+   Copyright (C) The Android Open Source Project
+   License: Apache License 2.0
+   Maven:    https://dl.google.com/android/maven2/androidx/core/core/1.13.1/core-1.13.1.pom
+   License:  https://www.apache.org/licenses/LICENSE-2.0.txt
+
+4. Baloo 2 font (Baloo2-ExtraBold.ttf, Baloo2-SemiBold.ttf in app/src/main/assets/fonts)
+   Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2)
+   License: SIL Open Font License 1.1
+   License text: app/src/main/assets/fonts/OFL-Baloo2.txt
+   Project:  https://github.com/EkType/Baloo2
+
+The Apache License 2.0 text is available at
+https://www.apache.org/licenses/LICENSE-2.0.txt

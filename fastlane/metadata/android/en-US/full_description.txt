@@ -1,0 +1,20 @@
+Facts of Dungeon Rush is an unofficial helper for the mobile game Dungeon Rush. It reads the game screen on your phone and shows its advice over the game.
+
+What it does:
+* Pick One: compares the two cards, writes the verdict above them and puts a star on the Choose button it advises. Differences under 1.5% show as a tie.
+* Looks ahead: weighs what the next Pick One screens are likely to bring, using the Auto Loot settings it reads from the game.
+* PvP win chance: when you open an opponent's profile, it estimates their build and simulates 2,000 fights. The "Choose an Opponent" list and clan war cards then show the win chance of each opponent you have looked at.
+* Suggests a rune layout on the Enchantment screen, compares cloaks on the Cloaks screen and marks the mastery worth upgrading next.
+* Keeps your stored gear in sync with what the game shows.
+* Optional auto-pick, off by default: with Android's accessibility service turned on for the app, it taps the Choose button it advises, and Confirm once if the game shows its rarity warning right after that tap. It does nothing else.
+* The app's own text is in 10 languages. The game must be set to English.
+
+How it works: the app captures the screen while you play and reads it with PP-OCR models running on ONNX Runtime, on the phone. It ships no game art or font data: it learns the game's digits and your opponents' weapon and pet icons from your own screens, and keeps them on the phone. The advice is drawn on a transparent layer that does not take your touches.
+
+Privacy: no account, no ads and no internet permission. Your data stays in the app's private storage. A bug report leaves the phone only when you save it from the LOG tab's REPORT A BUG panel and attach it to a GitHub issue yourself. It contains your build, the opponent profiles the app read (with their in-game names), the last 7 days of OCR text and log, screenshots of frames it could not read, your message and photos, and it is encrypted so that only the developer can open it.
+
+Requirements: Android 8.0 or newer, a 64-bit ARM phone.
+
+Facts of Dungeon Rush is not affiliated with, endorsed by or sponsored by Lava Labs, the publisher of Dungeon Rush. "Dungeon Rush" is the publisher's name and trademark.
+
+Source code (GPL-3.0-or-later): https://github.com/factsofplay/facts-of-dungeon-rush

@@ -1,0 +1,76 @@
+name: Bug report
+description: The app reads a screen wrong, gives a wrong advice, crashes or misbehaves.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Before you attach anything, crop or blur other players' names.
+        Security problems go through private reporting, not here: see SECURITY.md.
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: Shown at the top of the app's main screen, for example 1.0.0.
+    validations:
+      required: true
+  - type: input
+    id: game-version
+    attributes:
+      label: Game version
+      description: Dungeon Rush version from the Play Store page or Android's app info.
+  - type: input
+    id: device
+    attributes:
+      label: Phone and Android version
+      placeholder: Pixel 7, Android 14
+    validations:
+      required: true
+  - type: dropdown
+    id: screen
+    attributes:
+      label: Which screen?
+      options:
+        - Pick One
+        - Opponent profile / Choose an Opponent / clan war
+        - Enchantment (runes)
+        - Cloaks or another item screen
+        - Mastery
+        - Companion
+        - Auto-pick
+        - The app's own screens
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. ...
+  - type: checkboxes
+    id: settings
+    attributes:
+      label: Settings
+      options:
+        - label: Auto-pick was on
+        - label: Usage access was allowed
+        - label: The game's language is English
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Bug report file
+      description: |
+        Attach the .zip that the app saved from the LOG tab's REPORT A BUG panel (factsofplay_bugreport_....zip): tap
+        this field and pick the file, or drag it here on a computer. It holds the app's full report, the last 7 days of
+        its journal, your message and photos, encrypted for the maintainer: only he can open it, so other players' names
+        in it stay private. Do not unpack it. Anything else you attach here (a screenshot, text) is public: crop or blur
+        other players' names first.

@@ -1,0 +1,43 @@
+# Gradle
+.gradle/
+build/
+**/build/
+
+# Local configuration (SDK path, signing passwords)
+local.properties
+keystore.properties
+signing.properties
+
+# Signing keys: never commit these
+*.jks
+*.keystore
+*.p12
+*.pk8
+*.pem
+*.der
+# The bug report PUBLIC key is meant to be public: the app encrypts reports with it
+!app/src/main/assets/bugreport_public.pem
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.navigation/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Build outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+output-metadata.json
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Kotlin / tooling caches
+.kotlin/

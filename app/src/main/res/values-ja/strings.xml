@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tap_desc">Facts of Dungeon Rushの自動選択：おすすめのChooseボタンを代わりにタップします。それ以外は何も読み取らず、何もしません。</string>
+</resources>

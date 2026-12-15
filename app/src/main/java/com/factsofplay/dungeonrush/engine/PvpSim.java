@@ -1,0 +1,620 @@
+package com.factsofplay.dungeonrush.engine;
+
+import java.util.PriorityQueue;
+import java.util.Random;
+
+/**
+ * PvP duel simulator, following the game's rules (2026-11-12):
+ *
+ *  - Attack cycle: interval T = 1 / (1 * (1 + AttackSpeed%)); every weapon has
+ *    base attack speed 1.0. Hits per attack: Triple if Random(0,100) <= Triple%, else Double if <= DoubleHit%,
+ *    else 1 (Triple is rolled first). One hit fires at T/2; n hits fire at T*k/(2n), k = 1..n. Next attack at T.
+ *  - Ranged weapons shoot a projectile (range 3.5, projectile speed: 20 Common, 10 Uncommon/Rare,
+ *    15 Epic/Legendary, 8 from Mythic on, 7 for every staff; see projectileSpeed),
+ *    melee hits land at once (range 1.5). Both walk at 2/s; a melee fighter against a ranged one has to walk
+ *    the last 3.5 - 1.5 = 2 units under fire.
+ *  - A hit: blocked with Random(0,100) <= Block% of the target (no damage at all); otherwise
+ *    MegaCrit (x2 x crit multiplier) or Crit (x crit multiplier), crit multiplier = 1 + (1.05 + CritDamage% - 1)
+ *    * (1 - CritDamageTaken%); then / (1 + Defence% vs melee or ranged); then Lifesteal heals damage * LS%
+ *    (not above max), the target's Thorns reflect damage * Thorns%.
+ *  - Health regen: MaxHP * Regen% * 0.5 per second.
+ *  - Knockback: a hit that is not blocked pushes
+ *    the target at 1.5/s for 0.15 s (linear drag 2, walking is a force controller with gain 10, walk speed ~2.1/s).
+ *    Walking target: it loses ~0.78 units = KB_WALK s. Target in its attack (no walking force): it coasts
+ *    1.5 / drag = 0.75 units away; its swing still lands, but after it the gap has to be closed again:
+ *    if it is out of the target's own range it loses KB_ENGAGED s; if it is out of the pusher's range too,
+ *    the pusher loses the same. At most one such delay per attack cycle.
+ *  - Walking in (the game's rules + the PvP video of 2026-11-21 against opponent A): t = 0 is when both fighters start walking (the
+ *    pets count from here too, Pets.PET_START). They walk toward each other; an attack starts when the distance of the
+ *    two fighters' positions is at most the weapon's attack distance (1.5 melee,
+ *    3.5 ranged), so the ranged one stops first and the melee one walks the rest.
+ *    Walking (fighter mass 1, linear drag 2): force =
+ *    10 x (MoveSpeed x direction - velocity) + direction x a random 1 .. 10, so the speed settles at
+ *    (10 x MoveSpeed + 5.5) / 12. MoveSpeed = base move speed 2.0 x the Movement Speed mastery
+ *    (1.00 + 0.05 a level; an opponent's comes with his PvP snapshot,
+ *    and is not on his profile) x (1 + Movement Speed%). Video: me 2.38 units/s (mastery x1.20: 2.46),
+ *    opponent A 2.27 (x1.09). OPP_MASTERY: an opponent's mastery is not on his profile; since 2026-11-26 the max (x2.0)
+ *    is assumed, the worst case (an opponent: 48% at x1.1, two losses; 23% at x2.0), (the note with the slower ones was dropped in v153: he asked for the max, no note).
+ *    The moment the target is in reach the mover stops dead: the reach is checked every frame
+ *    and on success the velocity is set to zero, so walking speed does not carry anyone closer.
+ *    Start: 2 grid rows in from either end, SPAWN_GAP = 7 cells apart; the video
+ *    agrees (I stopped 0.78 s after the walk start: 3.5 + 0.78 x 4.65 = 7.1).
+ *    A javelin hits when it touches the target's collider (fighter radius 0.43, projectile 0.25:
+ *    CONTACT 0.68 short of the centre), the target walking into it.
+ *    Not explained by the rules yet: opponent A's scythe landed 0.13 s earlier than a 2.0 walk at 2.27/s and a quarter
+ *    cycle give (1.67 s, the model without it 1.80 s), as if he had MELEE_SHORTFALL = 0.3 less to walk. Kept as a
+ *    measured correction; with it the model gives my first javelin at 1.06 s (video 1.05 s) and his scythe at 1.67 s
+ *    (video 1.67 s), 4 javelins of the 6 needed before it (video 4).
+ *    (Before v120: the fight started at range with a 1.0 s walk at 2/s, which gave me all 6.)
+ *  - Slowing pets (Snow Fang, Frost Claw, Glacier Fist; Pets.Def.slows): a hit halves the target's attack speed and
+ *    walking speed for 2 s (slow factor 0.5): an attack started inside it takes twice as long, a
+ *    walk still under way takes up to 1 s longer.
+ *  - Pets: the equipped pets' abilities of a fighter (Fighter.pets, see Pets for the rules): damage straight to
+ *    health (no block / defence / crit), heals, Celestial Mind's immortality, Vital Root's block. My own pets: the
+ *    ones whose popup showed "Unequip" (Build.equippedPets).
+ */
+public final class PvpSim {
+    private PvpSim() {}
+
+    public static final double MAX_TIME = 60;
+    /** Knockback delays (see above): a walking target, and a target pushed 0.75 out of range after its swing. */
+    public static final double KB_WALK = 0.37, KB_ENGAGED = 0.3, KB_PUSH = 0.75;
+    /** Walking in (see the class comment): start distance, the measured melee correction, an opponent's mastery. */
+    static final double SPAWN_GAP = 7.0, MELEE_SHORTFALL = 0.3;
+    public static final double OPP_MASTERY = 2.0;
+    /** Where a projectile hits: fighter collider radius 0.43 + projectile collider radius 0.25. */
+    static final double CONTACT = 0.68;
+    static final double RANGE_RANGED = 3.5, RANGE_MELEE = 1.5;
+
+    /** Walking speed in units/s for a Movement Speed mastery multiplier and Movement Speed (0.05 = 5%). */
+    public static double walkSpeed(double mastery, double movePct) {
+        return (10 * 2.0 * mastery * (1 + movePct) + 5.5) / 12;
+    }
+    /** Glacier Fist: the slow's length and how much slower attacks / walking get inside it. */
+    static final double SLOW_TIME = 2.0, SLOW_FACTOR = 2.0;
+
+    public static final class Fighter {
+        public String name = "";
+        public double hit, maxHp;
+        /** Percent values as the game shows them (12.5 = 12.5%). */
+        public double attackSpeed, crit, critDamage, mega, doubleHit, triple, block, lifesteal, regen, thorns,
+                meleeDef, rangedDef, critTaken, knockback;
+        public boolean ranged = true;
+        public double projectileSpeed = 8;
+        /** Walking speed, units/s (walkSpeed). */
+        public double moveSpeed = walkSpeed(OPP_MASTERY, 0);
+        /** Equipped pets whose abilities fight along (see Pets); empty = none known. */
+        public java.util.List<Pets.Equipped> pets = new java.util.ArrayList<>();
+
+        double interval() { return 1.0 / (1 + attackSpeed / 100); }
+
+        public Fighter copy() {
+            Fighter f = new Fighter();
+            f.name = name; f.hit = hit; f.maxHp = maxHp; f.attackSpeed = attackSpeed; f.crit = crit; f.critDamage = critDamage;
+            f.mega = mega; f.doubleHit = doubleHit; f.triple = triple; f.block = block; f.lifesteal = lifesteal; f.regen = regen;
+            f.thorns = thorns; f.meleeDef = meleeDef; f.rangedDef = rangedDef; f.critTaken = critTaken; f.knockback = knockback;
+            f.ranged = ranged; f.projectileSpeed = projectileSpeed; f.moveSpeed = moveSpeed;
+            f.pets = new java.util.ArrayList<>(pets);
+            return f;
+        }
+
+        double critMult(Fighter target) {
+            double cd = 1 + Build.BASE_CRIT_MULT + critDamage / 100;
+            return (cd - 1) * (1 - Math.min(Math.abs(target.critTaken), 100) / 100) + 1;
+        }
+
+        public String summary() {
+            return String.format(java.util.Locale.US, "hit %s · health %s · AS %.0f%% · DH %.0f%% · crit %.1f%% x%.2f · LS %.1f%% · block %.1f%%%s",
+                    k(hit), k(maxHp), attackSpeed, doubleHit, crit, 1 + Build.BASE_CRIT_MULT + critDamage / 100, lifesteal, block,
+                    ranged ? " · ranged" : " · melee");
+        }
+    }
+
+    public static final class Result {
+        public double win;          // 0..1 (a fight that hits MAX_TIME counts as half)
+        public double avgTime;
+        /** Plain hits needed (no crit, no block) for me and for the opponent. */
+        public int myHits, theirHits;
+        /** Hits the opponent actually lands on me per fight, on average (a melee one walking in may land none). */
+        public double theirLanded;
+        public int runs;
+        /**
+         * simulateUncertain: the lowest and highest win chance within 1.5 sigma of the hit / HP split (equal to win
+         * for a plain simulation).
+         */
+        public double lo, hi;
+        /**
+         * simulateUncertain with past results: the chance with the splits weighted by them (-1 when not used), how
+         * many were used, and whether they disagreed with every split. win stays the estimate without them.
+         */
+        public double winWithResults = -1;
+        public int resultsUsed;
+        public boolean resultsContradict;
+    }
+
+    private static final class Ev implements Comparable<Ev> {
+        final double t;
+        final int kind, who;     // kind: 0 attack start, 1 fire, 2 land, 3 pet ability, 4 pet hit, 5 pet heal,
+                                 // 6 clone attack start, 7 clone hit lands
+        final long seq;
+        int pet;                 // kind 3: index in the owner's pets
+        double amount;           // kind 4 / 5; kind 6: when the clone is gone
+
+        Ev(double t, int kind, int who, long seq) { this.t = t; this.kind = kind; this.who = who; this.seq = seq; }
+
+        @Override
+        public int compareTo(Ev o) {
+            int c = Double.compare(t, o.t);
+            return c != 0 ? c : Long.compare(seq, o.seq);
+        }
+    }
+
+    static boolean roll(Random r, double pct) {
+        return pct > 0 && r.nextFloat() * 100 <= pct;
+    }
+
+    public static Result simulate(Fighter me, Fighter op, int runs, long seed) {
+        Random rnd = new Random(seed);
+        Result res = new Result();
+        res.runs = runs;
+        res.myHits = (int) Math.ceil(op.maxHp / Math.max(1, me.hit / (1 + (me.ranged ? op.rangedDef : op.meleeDef) / 100)));
+        res.theirHits = (int) Math.ceil(me.maxHp / Math.max(1, op.hit / (1 + (op.ranged ? me.rangedDef : me.meleeDef) / 100)));
+        double wins = 0, time = 0, landed = 0;
+        for (int i = 0; i < runs; i++) {
+            double[] o = fight(me, op, rnd);
+            wins += o[0];
+            time += o[1];
+            landed += o[2];
+        }
+        res.win = wins / runs;
+        res.avgTime = time / runs;
+        res.theirLanded = landed / runs;
+        return res;
+    }
+
+    /**
+     * The opponent's power (= hit x HP) is shown exactly, but how it splits into hit and HP is an estimate (his
+     * companions add to both, the profile does not say how much). A fight can turn on that split: an opponent (2026-11-14)
+     * hit for 203K against my 219K HP; 8% harder and he needs one hit instead of two (77% -> 0%). So the fight is
+     * simulated over hit x e^z, HP x e^-z with z ~ N(0, sigma) (9 points, -2..2 sigma) and the chances averaged.
+     */
+    public static Result simulateUncertain(Fighter me, Fighter op, double sigma, int runs, long seed) {
+        return simulateUncertain(me, op, sigma, runs, seed, 0, 0);
+    }
+
+    /**
+     * As above, plus the chance with the split weighted by my past results against him (2026-11-22, an opponent:
+     * 75%, between 3% if his hit is 10% over the estimate and one swing kills me, and 99% if it is not; 4 fights, 4
+     * wins). Nothing watches the fight: only won / lost is known. Each split's chance already holds the luck of a
+     * fight (double hits, blocks, crits); the results only move weight between the splits, his unknown real hit and
+     * HP (Bayes, each result's chance clipped to 2..98% for a misread or misattributed one). With a few fights that is
+     * a weak hint and leans on the assumed spread of the split, so it goes to winWithResults and win stays the
+     * estimate. When no split explains the results (the best gives them under 5%), they are not used and
+     * resultsContradict is set: a result logged for the wrong opponent, or a model error.
+     */
+    /** The least spread of his hit / HP split the results are weighed over (see simulateUncertain). */
+    static final double RESULT_SIGMA = 0.08;
+
+    public static Result simulateUncertain(Fighter me, Fighter op, double sigma, int runs, long seed, int wins, int losses) {
+        Result center = simulate(me, op, sigma <= 0.001 ? runs : Math.max(100, runs / 4), seed);
+        center.lo = center.hi = center.win;
+        if (sigma <= 0.001) return center;
+        Result[] rs = new Result[9];
+        double[] prior = new double[9], post = new double[9];
+        double bestLik = 0;
+        for (int i = -4; i <= 4; i++) {
+            double k = i / 2.0, w = Math.exp(-k * k / 2);
+            Result r;
+            if (i == 0) r = center;
+            else {
+                Fighter o = op.copy();
+                o.hit = op.hit * Math.exp(k * sigma);
+                o.maxHp = op.maxHp * Math.exp(-k * sigma);
+                r = simulate(me, o, Math.max(60, (int) (runs / 4 * w)), seed + i);
+            }
+            rs[i + 4] = r;
+            prior[i + 4] = w;
+        }
+        // the results weigh splits at least RESULT_SIGMA wide: with every item read the estimate's own spread is 3%,
+        // and a fight on the edge of one hit more or less sits outside it (2026-11-29, opponent B: %39, 7% more hit and he
+        // needs 2 hits instead of 3 -> %13; he lost 3 of 3 and the results could not move the %39)
+        double sr = Math.max(sigma, RESULT_SIGMA);
+        Result[] rr = rs;
+        if (wins + losses > 0 && sr > sigma) {
+            rr = new Result[9];
+            for (int i = -4; i <= 4; i++) {
+                double k = i / 2.0, w = Math.exp(-k * k / 2);
+                Fighter o = op.copy();
+                o.hit = op.hit * Math.exp(k * sr);
+                o.maxHp = op.maxHp * Math.exp(-k * sr);
+                rr[i + 4] = i == 0 ? center : simulate(me, o, Math.max(60, (int) (runs / 4 * w)), seed + 100 + i);
+            }
+        }
+        for (int j = 0; j < 9; j++) {
+            double p = Math.min(0.98, Math.max(0.02, rr[j].win));
+            double lik = Math.pow(p, wins) * Math.pow(1 - p, losses);
+            post[j] = prior[j] * lik;
+            bestLik = Math.max(bestLik, lik);
+        }
+        boolean use = wins + losses > 0 && bestLik >= 0.05;
+        double withResults = -1;
+        if (use) {
+            double ps = 0, pw = 0;
+            for (int j = 0; j < 9; j++) { ps += post[j]; pw += post[j] * rr[j].win; }
+            withResults = pw / ps;
+        }
+        double[] wt = prior;
+        double wsum = 0, win = 0, time = 0, landed = 0, wmax = 0;
+        for (int j = 0; j < 9; j++) {
+            wsum += wt[j];
+            win += wt[j] * rs[j].win;
+            time += wt[j] * rs[j].avgTime;
+            landed += wt[j] * rs[j].theirLanded;
+            wmax = Math.max(wmax, wt[j]);
+        }
+        // the range: the splits within 1.5 sigma that still carry weight (a tenth of the heaviest)
+        double lo = 1, hi = 0;
+        for (int j = 0; j < 9; j++) {
+            if (Math.abs((j - 4) / 2.0) > 1.5 || wt[j] < 0.1 * wmax) continue;
+            lo = Math.min(lo, rs[j].win);
+            hi = Math.max(hi, rs[j].win);
+        }
+        if (lo > hi) { lo = hi = center.win; }
+        Result res = new Result();
+        res.runs = runs;
+        res.myHits = center.myHits;
+        res.theirHits = center.theirHits;
+        res.win = win / wsum;
+        res.avgTime = time / wsum;
+        res.theirLanded = landed / wsum;
+        res.lo = lo;
+        res.hi = hi;
+        res.winWithResults = withResults;
+        res.resultsUsed = use ? wins + losses : 0;
+        res.resultsContradict = wins + losses > 0 && !use;
+        return res;
+    }
+
+    /**
+     * When the result hangs on the estimate (the chance changes a lot within the estimate's spread): how much harder
+     * he would have to hit to need one hit less, or else the range. null when the result is steady.
+     */
+    public static String edgeNote(PvpSim.Fighter me, PvpSim.Fighter op, PvpSim.Result r) {
+        // a narrow range still hides a cliff within the model's own error: 10% more hit and one hit less kills me
+        // (2026-11-29, opponent B: every item read, range %36-%45, 7% more hit -> %13; 3 losses of 3)
+        boolean narrow = r.hi - r.lo < 0.25;
+        if (narrow) {
+            // simulated, not from the hit count alone: block, heals and his pets move the edge (opponent B: by the count 3%
+            // more hit kills in 2, simulated %40 at 5% and %13 at 10%)
+            Fighter hard = op.copy();
+            hard.hit = op.hit * (1 + CLIFF);
+            double w = simulate(me, hard, 800, 7).win;
+            if (r.win - w >= 0.15)
+                return String.format(java.util.Locale.US, "on the edge: if his hit is %.0f%% stronger than estimated your chance is %.0f%% (the estimate itself can be off that much)",
+                        CLIFF * 100, w * 100);
+            Fighter soft = op.copy();
+            soft.hit = op.hit * (1 - CLIFF);
+            w = simulate(me, soft, 800, 7).win;
+            if (w - r.win >= 0.15)
+                return String.format(java.util.Locale.US, "on the edge: if his hit is %.0f%% weaker than estimated your chance is %.0f%% (the estimate itself can be off that much)",
+                        CLIFF * 100, w * 100);
+            return null;
+        }
+        int n = r.theirHits;
+        double eff = op.hit / (1 + (op.ranged ? me.rangedDef : me.meleeDef) / 100);
+        if (n >= 1 && eff > 0) {
+            // the nearer of the two edges: one hit less if he hits harder, one hit more if he hits softer
+            double more = n >= 2 ? me.maxHp / (n - 1) / eff - 1 : Double.MAX_VALUE;
+            double less = 1 - me.maxHp / n / eff;
+            // one hit or two hardly matters when nearly every swing of his lands two (opponent A 2026-11-21: DH 91%, the note
+            // said "1 hit 1.46M vs your 1.42M HP", but the fight turned on his walk, not on that)
+            boolean twoPerSwing = op.doubleHit >= 50 || op.triple >= 50;
+            if (n == 1 && twoPerSwing) less = Double.MAX_VALUE;
+            if (less > 0 && less < 0.3 && less <= more)
+                return String.format(java.util.Locale.US, "on the edge: %s from him make %s, your health %s; if his hit is %.0f%% weaker he needs %s (chance %.0f%%-%.0f%%)",
+                        hits(n), k(n * eff), k(me.maxHp), Math.max(1, Math.ceil(less * 100)), hits(n + 1), r.lo * 100, r.hi * 100);
+            if (more > 0 && more < 0.3)
+                return String.format(java.util.Locale.US, "on the edge: if his hit is %.0f%% stronger he takes you down in %s (chance %.0f%%-%.0f%%)",
+                        Math.max(1, Math.ceil(more * 100)), hits(n - 1), r.lo * 100, r.hi * 100);
+        }
+        return String.format(java.util.Locale.US, "the result depends a lot on the estimate: chance %.0f%%-%.0f%%", r.lo * 100, r.hi * 100);
+    }
+
+    /**
+     * The chance to show: the bad case, not the middle of the estimate (2026-11-29, the user after 3 losses of 3 to
+     * opponent B at "%39": no "kıl payı" warnings, say the bad case directly). The low end of the plausible split (lo),
+     * and where the range is narrow, his hit 10% over the estimate (the model's own error: opponent B %39 -> %12). My
+     * past results against him do not move it (the user, same day: a chance that drops with each loss is absurd, a
+     * fight does not get harder because the last one was lost); they are in the log and on the badge.
+     */
+    static String hits(int n) { return n == 1 ? "1 hit" : n + " hits"; }
+
+    public static double cautious(Fighter me, Fighter op, Result r) {
+        double bad = r.lo;
+        if (r.hi - r.lo < 0.25) {
+            Fighter hard = op.copy();
+            hard.hit = op.hit * (1 + CLIFF);
+            double w = simulate(me, hard, 800, 7).win;
+            if (r.win - w >= 0.15) bad = Math.min(bad, w);
+        }
+        return bad;
+    }
+
+    /** How near the next hit count may be and still be called an edge with a narrow range (the model's error). */
+    static final double CLIFF = 0.10;
+
+    /** Projectile speed of a ranged weapon by its name; 8 when not known. */
+    public static double projectileSpeed(String weapon) {
+        if (weapon == null) return 8;
+        // the game's name for an OCR'd one ("lee Javelin [Range]" is the Ice Javelin, not a plain Javelin)
+        ItemNames.Entry known = ItemNames.find(weapon);
+        String n = (known != null ? known.name : weapon).toLowerCase(java.util.Locale.US);
+        if (n.contains("staff")) return 7;
+        if (n.contains("sling") || n.contains("throwing stick") || n.contains("primitive bow")) return 20;
+        if (n.contains("squire javelin") || n.contains("soldier bow") || n.contains("squire crossbow")
+                || n.contains("knight javelin") || n.contains("knight crossbow")) return 15;
+        if (n.matches(".*\\b(javelin|bow|viking spear|longbow)\\b.*") && !n.matches(".*(arcane|sacred|druidic|ice|frost|undying|void|eternal|mystic|celestial).*"))
+            return 10;   // Javelin, Bow, Viking Spear, Viking Bow, Longbow
+        return 8;
+    }
+
+    /** When each side's first attack starts (see the class comment): {me, opponent}. */
+    static double[] startTimes(Fighter me, Fighter op) {
+        double v0 = Math.max(0.1, me.moveSpeed), v1 = Math.max(0.1, op.moveSpeed);
+        double r0 = me.ranged ? RANGE_RANGED : RANGE_MELEE, r1 = op.ranged ? RANGE_RANGED : RANGE_MELEE;
+        double far = Math.max(r0, r1), near = Math.min(r0, r1);
+        double first = (SPAWN_GAP - far) / (v0 + v1);
+        if (r0 == r1) return new double[]{first, first};
+        // the one with the longer reach stops dead; the other walks the rest
+        boolean meStops = r0 > r1;
+        double walker = meStops ? v1 : v0;
+        double second = first + Math.max(0, far - near - MELEE_SHORTFALL) / walker;
+        return meStops ? new double[]{first, second} : new double[]{second, first};
+    }
+
+    /** One fight: {1 win / 0 loss / 0.5 timeout, duration, hits the opponent landed}. */
+    static double[] fight(Fighter me, Fighter op, Random rnd) {
+        Fighter[] f = {me, op};
+        double[] hp = {me.maxHp, op.maxHp};
+        double[] lastRegen = {0, 0};
+        int[] landed = {0, 0};
+        // walking: the melee side (against ranged) starts attacking after closing 2 units at 2/s
+        double[] start = startTimes(me, op);
+        double[] slowUntil = {-1, -1};
+        PriorityQueue<Ev> q = new PriorityQueue<>();
+        long seq = 0;
+        // simultaneous starts: random order (the game updates them in some fixed order we do not know)
+        int first = rnd.nextBoolean() ? 0 : 1;
+        long[] nextSeq = new long[2];       // the attack-start event that is current (older ones were moved by knockback)
+        boolean[] delayed = new boolean[2]; // a knockback delay already applied in this attack cycle
+        Ev e0 = new Ev(start[first], 0, first, seq++), e1 = new Ev(start[1 - first], 0, 1 - first, seq++);
+        nextSeq[first] = e0.seq;
+        nextSeq[1 - first] = e1.seq;
+        q.add(e0);
+        q.add(e1);
+        double[] nextAt = {start[0], start[1]};
+        double[] immortalUntil = {-1, -1}, blockUntil = {-1, -1}, blockBonus = {0, 0};
+        double[] cloneHp = {0, 0}, cloneUntil = {-1, -1};   // Halo Hare's clone of each side
+        // pets: the first ability when their starting cooldown is over (Pets.PET_START + initial delay)
+        for (int w = 0; w < 2; w++)
+            for (int i = 0; i < f[w].pets.size(); i++) {
+                Pets.Equipped pe = f[w].pets.get(i);
+                if (pe.def.rough >= 2) continue;
+                Ev pv = new Ev(Pets.PET_START + pe.def.initialDelay, 3, w, seq++);
+                pv.pet = i;
+                q.add(pv);
+            }
+        while (!q.isEmpty()) {
+            Ev e = q.poll();
+            if (e.t > MAX_TIME) return new double[]{0.5, MAX_TIME, landed[1]};
+            for (int k = 0; k < 2; k++) {       // regen up to now
+                if (hp[k] > 0) hp[k] = Math.min(f[k].maxHp, hp[k] + f[k].maxHp * f[k].regen / 100 * 0.5 * (e.t - lastRegen[k]));
+                lastRegen[k] = e.t;
+            }
+            int a = e.who, d = 1 - a;
+            Fighter A = f[a], D = f[d];
+            if (e.kind == 3) {
+                if (hp[a] <= 0 || hp[d] <= 0) continue;
+                Pets.Equipped pe = A.pets.get(e.pet);
+                Pets.Def pd = pe.def;
+                for (int k = 0; k < pd.hits; k++) {
+                    Ev h = new Ev(e.t + pd.delay + k * pd.interval, 4, a, seq++);
+                    h.amount = pd.damage(pe.level) * pe.dmgMult;
+                    h.pet = e.pet;
+                    q.add(h);
+                }
+                for (int k = 0; k < pd.healTicks; k++) {
+                    Ev h = new Ev(e.t + pd.delay + k * pd.healInterval, 5, a, seq++);
+                    h.amount = pd.heal(pe.level) * pe.dmgMult;   // heals get Companion Damage too
+                    q.add(h);
+                }
+                if (pd.immortalBase > 0) immortalUntil[a] = Math.max(immortalUntil[a], e.t + pd.immortalBase + pd.immortalScale * pe.level);
+                if (pd.blockBonus > 0) { blockBonus[a] = pd.blockBonus; blockUntil[a] = e.t + pd.blockDuration; }
+                if (pd.cloneLife > 0) {
+                    // Halo Hare: a copy of the owner joins after its walk and fights until its lifetime is over
+                    Ev c = new Ev(e.t + pd.cloneWalk, 6, a, seq++);
+                    c.amount = e.t + pd.cloneWalk + pd.cloneLife;
+                    q.add(c);
+                    cloneHp[a] = A.maxHp * pd.cloneHpPct(pe.level) / 100;
+                    cloneUntil[a] = c.amount;
+                }
+                Ev nx = new Ev(e.t + pd.effect + pd.cooldown * pe.cdMult, 3, a, seq++);
+                nx.pet = e.pet;
+                q.add(nx);
+                continue;
+            }
+            if (e.kind == 6) {
+                if (hp[a] <= 0 || hp[d] <= 0 || e.t >= e.amount || cloneHp[a] <= 0) continue;
+                double T = A.interval();
+                int n = roll(rnd, A.triple) ? 3 : roll(rnd, A.doubleHit) ? 2 : 1;
+                double fly = A.ranged ? 3.5 / Math.max(1, A.projectileSpeed) : 0;
+                for (int k = 1; k <= n; k++) q.add(new Ev(e.t + (n == 1 ? T / 2 : T * k / (2.0 * n)) + fly, 7, a, seq++));
+                Ev nx = new Ev(e.t + T, 6, a, seq++);
+                nx.amount = e.amount;
+                q.add(nx);
+                continue;
+            }
+            if (e.kind == 7) {
+                if (hp[a] <= 0 || hp[d] <= 0 || cloneHp[a] <= 0) continue;
+                if (roll(rnd, D.block + (e.t < blockUntil[d] ? blockBonus[d] : 0))) continue;
+                double dmg = A.hit;
+                if (roll(rnd, A.mega)) dmg *= 2 * A.critMult(D);
+                else if (roll(rnd, A.crit)) dmg *= A.critMult(D);
+                dmg /= 1 + (A.ranged ? D.rangedDef : D.meleeDef) / 100;
+                hp[d] -= dmg;
+                if (hp[d] <= 0 && e.t < immortalUntil[d]) hp[d] = 1;
+                if (hp[d] <= 0) return new double[]{d == 1 ? 1 : 0, e.t, landed[1]};
+                continue;
+            }
+            if (e.kind == 5) {
+                if (hp[a] > 0) hp[a] = Math.min(A.maxHp, hp[a] + e.amount);
+                continue;
+            }
+            if (e.kind == 4) {
+                if (hp[a] <= 0 || hp[d] <= 0) continue;
+                if (e.t < cloneUntil[d] && cloneHp[d] > 0) {
+                    // his clone is the enemy nearest to my pet's owner: single target abilities hit only the clone
+                    cloneHp[d] -= e.amount;
+                    if (!A.pets.get(e.pet).def.hitsBoth()) continue;
+                }
+                hp[d] -= e.amount;   // pet damage: no block, defence or crit (Pets)
+                if (A.pets.get(e.pet).def.slows()) {
+                    if (e.t < start[d] && e.t >= slowUntil[d]) {
+                        // still walking in: the rest of the walk goes at half speed while the slow lasts
+                        start[d] += Math.min(start[d] - e.t, SLOW_TIME / SLOW_FACTOR);
+                        Ev nx = new Ev(start[d], 0, d, seq++);
+                        nextSeq[d] = nx.seq;
+                        nextAt[d] = nx.t;
+                        q.add(nx);
+                    }
+                    slowUntil[d] = Math.max(slowUntil[d], e.t + SLOW_TIME);
+                }
+                if (hp[d] <= 0 && e.t < immortalUntil[d]) hp[d] = 1;
+                if (hp[d] <= 0) return new double[]{d == 1 ? 1 : 0, e.t, landed[1]};
+                continue;
+            }
+            if (e.kind == 0) {
+                if (hp[a] <= 0 || e.seq != nextSeq[a]) continue;
+                double T = A.interval() * (e.t < slowUntil[a] ? SLOW_FACTOR : 1);
+                int n = roll(rnd, A.triple) ? 3 : roll(rnd, A.doubleHit) ? 2 : 1;
+                for (int k = 1; k <= n; k++) q.add(new Ev(e.t + (n == 1 ? T / 2 : T * k / (2.0 * n)), 1, a, seq++));
+                Ev nx = new Ev(e.t + T, 0, a, seq++);
+                nextSeq[a] = nx.seq;
+                nextAt[a] = nx.t;
+                delayed[a] = false;
+                q.add(nx);
+            } else if (e.kind == 1) {
+                if (hp[a] <= 0 || hp[d] <= 0) continue;
+                double delay = 0;
+                if (A.ranged) {
+                    double dist = RANGE_RANGED, closing = 0;
+                    if (!D.ranged && e.t < start[d]) {
+                        dist = Math.min(RANGE_RANGED, RANGE_MELEE + D.moveSpeed * (start[d] - e.t));
+                        closing = D.moveSpeed;   // he walks into it
+                    } else if (!D.ranged) dist = RANGE_MELEE;
+                    delay = Math.max(0, dist - CONTACT) / (Math.max(1, A.projectileSpeed) + closing);
+                }
+                q.add(new Ev(e.t + delay, 2, a, seq++));
+            } else {
+                if (hp[d] <= 0) continue;
+                if (roll(rnd, D.block + (e.t < blockUntil[d] ? blockBonus[d] : 0))) continue;
+                landed[a]++;
+                double dmg = A.hit;
+                if (roll(rnd, A.mega)) dmg *= 2 * A.critMult(D);
+                else if (roll(rnd, A.crit)) dmg *= A.critMult(D);
+                dmg /= 1 + (A.ranged ? D.rangedDef : D.meleeDef) / 100;
+                if (e.t < cloneUntil[d] && cloneHp[d] > 0) {
+                    // his clone stands a grid cell in front of him, so it is the nearest target that every
+                    // attack picks anew until it falls or its time is over
+                    cloneHp[d] -= dmg;
+                    if (D.thorns > 0 && hp[a] > 0) hp[a] -= dmg * D.thorns / 100;
+                    if (hp[a] > 0 && A.lifesteal > 0) hp[a] = Math.min(A.maxHp, hp[a] + dmg * A.lifesteal / 100);
+                    if (hp[a] <= 0 && e.t < immortalUntil[a]) hp[a] = 1;
+                    if (hp[a] <= 0) return new double[]{a == 1 ? 1 : 0, e.t, landed[1]};
+                    continue;
+                }
+                hp[d] -= dmg;
+                if (D.thorns > 0 && hp[a] > 0) hp[a] -= dmg * D.thorns / 100;
+                if (hp[d] > 0 && roll(rnd, A.knockback)) {
+                    if (e.t < start[d]) {
+                        // still walking in: pushed back while walking
+                        start[d] += KB_WALK;
+                        Ev nx = new Ev(start[d], 0, d, seq++);
+                        nextSeq[d] = nx.seq;
+                        nextAt[d] = nx.t;
+                        q.add(nx);
+                    } else {
+                        double gap = (A.ranged && D.ranged ? 3.5 : 1.5) + KB_PUSH;
+                        double rangeD = D.ranged ? 3.5 : 1.5, rangeA = A.ranged ? 3.5 : 1.5;
+                        for (int x : new int[]{d, a}) {
+                            double range = x == d ? rangeD : rangeA;
+                            if (gap <= range || delayed[x]) continue;
+                            delayed[x] = true;
+                            Ev nx = new Ev(nextAt[x] + KB_ENGAGED, 0, x, seq++);
+                            nextSeq[x] = nx.seq;
+                            nextAt[x] = nx.t;
+                            q.add(nx);
+                        }
+                    }
+                }
+                if (hp[a] > 0 && A.lifesteal > 0) hp[a] = Math.min(A.maxHp, hp[a] + dmg * A.lifesteal / 100);
+                if (hp[d] <= 0 && e.t < immortalUntil[d]) hp[d] = 1;
+                if (hp[a] <= 0 && e.t < immortalUntil[a]) hp[a] = 1;
+                if (hp[d] <= 0) return new double[]{d == 1 ? 1 : 0, e.t, landed[1]};
+                if (hp[a] <= 0) return new double[]{a == 1 ? 1 : 0, e.t, landed[1]};
+            }
+        }
+        return new double[]{0.5, MAX_TIME, landed[1]};
+    }
+
+    /** My side, from the stored build. */
+    public static Fighter of(Build b) {
+        Build.Stats s = b.stats();
+        Fighter f = new Fighter();
+        f.name = "me";
+        f.hit = s.hit;
+        f.maxHp = s.hp;
+        f.attackSpeed = s.attackSpeed * 100;
+        f.crit = s.critChance * 100;
+        f.critDamage = s.critDamage * 100;
+        f.doubleHit = s.doubleHit * 100;
+        f.block = s.block * 100;
+        f.lifesteal = s.lifesteal * 100;
+        f.regen = s.regen * 100;
+        f.triple = s.triple * 100;
+        f.mega = s.mega * 100;
+        f.thorns = s.thorns * 100;
+        f.critTaken = s.critTaken * 100;
+        f.meleeDef = s.meleeDef * 100;
+        f.rangedDef = s.rangedDef * 100;
+        f.knockback = s.knockback * 100;
+        f.ranged = "ranged".equals(b.weaponType());
+        Item w = b.items.get(Slot.WEAPON);
+        if (w != null) f.projectileSpeed = projectileSpeed(w.name);
+        f.pets = b.equippedPets();
+        f.moveSpeed = walkSpeed(b.moveMastery, s.moveSpeed);
+        return f;
+    }
+
+    /** Everything of my side that changes a fight (to tell whether a saved win chance is still mine). */
+    public static String sig(Fighter f) {
+        StringBuilder sb = new StringBuilder(String.format(java.util.Locale.US, "%.0f|%.0f|%.2f|%.2f|%.2f|%.2f|%.2f|%.2f|%.2f|%.2f|%.2f|%b",
+                f.hit, f.maxHp, f.attackSpeed, f.doubleHit, f.crit, f.critDamage, f.mega, f.triple, f.lifesteal, f.block, f.regen, f.ranged));
+        // the assumed walk of the opponents changes every chance: a cached one from another assumption is stale
+        sb.append("|om").append(OPP_MASTERY);
+        for (Pets.Equipped pe : f.pets) sb.append('|').append(pe.def.name).append(pe.level).append('/').append(pe.dmgMult).append('/').append(pe.cdMult);
+        return sb.toString();
+    }
+
+    public static String k(double v) {
+        // the game's suffixes (ProfileParser.SUFFIXES)
+        String suf = ProfileParser.SUFFIXES;
+        for (int i = suf.length() - 1; i >= 3; i--) {
+            double m = Math.pow(1000, i + 1);
+            if (v >= m) return String.format(java.util.Locale.US, "%.2f%c", v / m, suf.charAt(i));
+        }
+        if (v >= 1e9) return String.format(java.util.Locale.US, "%.2fB", v / 1e9);
+        if (v >= 1e6) return String.format(java.util.Locale.US, "%.2fM", v / 1e6);
+        return String.format(java.util.Locale.US, "%.1fK", v / 1000);
+    }
+}

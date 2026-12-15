@@ -1,0 +1,249 @@
+# Texts of Facts of Dungeon Rush, part 2 (overlay notices, cloak, PvP, mastery, strategy, slots).
+# Order: en, tr, ar, fr, de, it, ja, ko, es, pt.
+
+# ---- notices (short, at the bottom of the game screen) ----
+k("note.forge", "Forge level read: {0}", "Forge seviyesi okundu: {0}", "تمت قراءة مستوى Forge: {0}", "Niveau de Forge lu : {0}",
+  "Forge-Stufe gelesen: {0}", "Livello Forge letto: {0}", "Forgeレベルを読み取り：{0}", "Forge 레벨 읽음: {0}", "Nivel de Forge leído: {0}", "Nível da Forge lido: {0}")
+k("note.forge.changed", "Forge level updated: {0} → {1}", "Forge seviyesi güncellendi: {0} → {1}", "تحدّث مستوى Forge: {0} ← {1}",
+  "Niveau de Forge mis à jour : {0} → {1}", "Forge-Stufe aktualisiert: {0} → {1}", "Livello Forge aggiornato: {0} → {1}",
+  "Forgeレベル更新：{0} → {1}", "Forge 레벨 갱신: {0} → {1}", "Nivel de Forge actualizado: {0} → {1}", "Nível da Forge atualizado: {0} → {1}")
+k("note.forge.same", "Forge level read: {0} · no change", "Forge seviyesi okundu: {0} · değişiklik yok", "تمت قراءة مستوى Forge: {0} · لا تغيير",
+  "Niveau de Forge lu : {0} · inchangé", "Forge-Stufe gelesen: {0} · unverändert", "Livello Forge letto: {0} · invariato",
+  "Forgeレベルを読み取り：{0} · 変化なし", "Forge 레벨 읽음: {0} · 변화 없음", "Nivel de Forge leído: {0} · sin cambios", "Nível da Forge lido: {0} · sem mudança")
+k("note.maxlevel", "Highest item level read: {0} (Max Item Level +{1})", "En yüksek eşya seviyesi okundu: {0} (Max Item Level +{1})",
+  "تمت قراءة أعلى مستوى للعتاد: {0} (Max Item Level +{1})", "Niveau d'objet max lu : {0} (Max Item Level +{1})",
+  "Höchste Item-Stufe gelesen: {0} (Max Item Level +{1})", "Livello massimo oggetti letto: {0} (Max Item Level +{1})",
+  "装備の最大レベルを読み取り：{0}（Max Item Level +{1}）", "최대 장비 레벨 읽음: {0} (Max Item Level +{1})",
+  "Nivel máximo de objeto leído: {0} (Max Item Level +{1})", "Nível máximo de item lido: {0} (Max Item Level +{1})")
+k("note.maxlevel.same", "Highest item level read: {0} · no change", "En yüksek eşya seviyesi okundu: {0} · değişiklik yok",
+  "تمت قراءة أعلى مستوى للعتاد: {0} · لا تغيير", "Niveau d'objet max lu : {0} · inchangé", "Höchste Item-Stufe gelesen: {0} · unverändert",
+  "Livello massimo oggetti letto: {0} · invariato", "装備の最大レベルを読み取り：{0} · 変化なし", "최대 장비 레벨 읽음: {0} · 변화 없음",
+  "Nivel máximo de objeto leído: {0} · sin cambios", "Nível máximo de item lido: {0} · sem mudança")
+k("note.move", "Movement Speed mastery read: {0} (your walking speed in PvP)", "Movement Speed mastery okundu: {0} (PvP'de yürüme hızın)",
+  "تمت قراءة إتقان Movement Speed: {0} (سرعة مشيك في PvP)", "Maîtrise Movement Speed lue : {0} (ta vitesse de marche en PvP)",
+  "Movement-Speed-Mastery gelesen: {0} (dein Lauftempo im PvP)", "Mastery Movement Speed letta: {0} (la tua velocità in PvP)",
+  "Movement Speedのマスタリーを読み取り：{0}（PvPでの移動速度）", "Movement Speed 마스터리 읽음: {0} (PvP 이동 속도)",
+  "Maestría Movement Speed leída: {0} (tu velocidad al caminar en PvP)", "Maestria Movement Speed lida: {0} (sua velocidade de andar no PvP)")
+k("note.item", "{0} updated: {1}", "{0} güncellendi: {1}", "تحدّث {0}: {1}", "{0} mis à jour : {1}", "{0} aktualisiert: {1}", "{0} aggiornato: {1}",
+  "{0}を更新：{1}", "{0} 갱신: {1}", "{0} actualizado: {1}", "{0} atualizado: {1}")
+k("note.item.same", "{0} read: {1} · no change", "{0} okundu: {1} · değişiklik yok", "تمت قراءة {0}: {1} · لا تغيير", "{0} lu : {1} · inchangé",
+  "{0} gelesen: {1} · unverändert", "{0} letto: {1} · invariato", "{0}を読み取り：{1} · 変化なし", "{0} 읽음: {1} · 변화 없음",
+  "{0} leído: {1} · sin cambios", "{0} lido: {1} · sem mudança")
+k("note.pet", "Pet updated: {0} · Damage {1} · Health {2} (total pet damage {3})", "Pet güncellendi: {0} · Hasar {1} · Can {2} (toplam pet hasarı {3})",
+  "تحدّث الرفيق: {0} · الضرر {1} · الصحة {2} (مجموع ضرر الرفاق {3})", "Familier mis à jour : {0} · dégâts {1} · vie {2} (dégâts totaux des familiers {3})",
+  "Begleiter aktualisiert: {0} · Schaden {1} · Leben {2} (Begleiterschaden gesamt {3})", "Compagno aggiornato: {0} · danni {1} · vita {2} (danni totali compagni {3})",
+  "ペットを更新：{0} · ダメージ {1} · 体力 {2}（ペットの合計ダメージ {3}）", "펫 갱신: {0} · 피해 {1} · 체력 {2} (펫 피해 합계 {3})",
+  "Mascota actualizada: {0} · daño {1} · vida {2} (daño total de mascotas {3})", "Mascote atualizado: {0} · dano {1} · vida {2} (dano total dos mascotes {3})")
+k("note.pet.same", "Pet read: {0} · no change", "Pet okundu: {0} · değişiklik yok", "تمت قراءة الرفيق: {0} · لا تغيير", "Familier lu : {0} · inchangé",
+  "Begleiter gelesen: {0} · unverändert", "Compagno letto: {0} · invariato", "ペットを読み取り：{0} · 変化なし", "펫 읽음: {0} · 변화 없음",
+  "Mascota leída: {0} · sin cambios", "Mascote lido: {0} · sem mudança")
+k("note.pet.marked", "Pet read: {0} · marked as equipped", "Pet okundu: {0} · takılı olarak işaretlendi", "تمت قراءة الرفيق: {0} · عُلّم كمجهز",
+  "Familier lu : {0} · marqué comme équipé", "Begleiter gelesen: {0} · als ausgerüstet markiert", "Compagno letto: {0} · segnato come equipaggiato",
+  "ペットを読み取り：{0} · 装備中にしました", "펫 읽음: {0} · 장착으로 표시", "Mascota leída: {0} · marcada como equipada", "Mascote lido: {0} · marcado como equipado")
+k("note.pet.unmarked", "Pet read: {0} · marked as not equipped", "Pet okundu: {0} · takılı değil olarak işaretlendi", "تمت قراءة الرفيق: {0} · عُلّم كغير مجهز",
+  "Familier lu : {0} · marqué comme non équipé", "Begleiter gelesen: {0} · als nicht ausgerüstet markiert", "Compagno letto: {0} · segnato come non equipaggiato",
+  "ペットを読み取り：{0} · 未装備にしました", "펫 읽음: {0} · 미장착으로 표시", "Mascota leída: {0} · marcada como no equipada", "Mascote lido: {0} · marcado como não equipado")
+k("pet.equipped", "{0} · equipped", "{0} · takılı", "{0} · مجهز", "{0} · équipé", "{0} · ausgerüstet", "{0} · equipaggiato", "{0} · 装備中",
+  "{0} · 장착 중", "{0} · equipada", "{0} · equipado")
+k("raw", "{0}", "{0}", "{0}", "{0}", "{0}", "{0}", "{0}", "{0}", "{0}", "{0}")
+k("join3", "{0} · {1} · {2}", "{0} · {1} · {2}", "{0} · {1} · {2}", "{0} · {1} · {2}", "{0} · {1} · {2}", "{0} · {1} · {2}",
+  "{0} · {1} · {2}", "{0} · {1} · {2}", "{0} · {1} · {2}", "{0} · {1} · {2}")
+k("note.runes", "Runes updated: {0}", "Rünler güncellendi: {0}", "تحدّثت الرونات: {0}", "Runes mises à jour : {0}", "Runen aktualisiert: {0}",
+  "Rune aggiornate: {0}", "ルーンを更新：{0}", "룬 갱신: {0}", "Runas actualizadas: {0}", "Runas atualizadas: {0}")
+
+k("note.autoloot", "Auto Loot read: {0} kept", "Auto Loot okundu: {0} tutuluyor", "تمت قراءة Auto Loot: يُحتفظ بـ {0}",
+  "Auto Loot lu : {0} gardé", "Auto Loot gelesen: {0} behalten", "Auto Loot letto: si tiene {0}", "Auto Lootを読み取り：{0}を残す",
+  "Auto Loot 읽음: {0} 보관", "Auto Loot leído: se guarda {0}", "Auto Loot lido: {0} mantido")
+k("note.autoloot.on", "Auto Loot read: {0} kept · Filter on", "Auto Loot okundu: {0} tutuluyor · Filter açık", "تمت قراءة Auto Loot: يُحتفظ بـ {0} · Filter مفعّل",
+  "Auto Loot lu : {0} gardé · Filter activé", "Auto Loot gelesen: {0} behalten · Filter an", "Auto Loot letto: si tiene {0} · Filter attivo",
+  "Auto Lootを読み取り：{0}を残す · Filterオン", "Auto Loot 읽음: {0} 보관 · Filter 켜짐", "Auto Loot leído: se guarda {0} · Filter activado", "Auto Loot lido: {0} mantido · Filter ligado")
+k("note.autoloot.off", "Auto Loot read: {0} kept · Filter off", "Auto Loot okundu: {0} tutuluyor · Filter kapalı", "تمت قراءة Auto Loot: يُحتفظ بـ {0} · Filter متوقف",
+  "Auto Loot lu : {0} gardé · Filter désactivé", "Auto Loot gelesen: {0} behalten · Filter aus", "Auto Loot letto: si tiene {0} · Filter disattivo",
+  "Auto Lootを読み取り：{0}を残す · Filterオフ", "Auto Loot 읽음: {0} 보관 · Filter 꺼짐", "Auto Loot leído: se guarda {0} · Filter desactivado", "Auto Loot lido: {0} mantido · Filter desligado")
+k("note.autoloot.fail", "Auto Loot could not be read", "Auto Loot okunamadı", "تعذرت قراءة Auto Loot", "Auto Loot non lu",
+  "Auto Loot nicht gelesen", "Auto Loot non letto", "Auto Lootを読み取れませんでした", "Auto Loot를 읽지 못했습니다", "No se pudo leer Auto Loot", "Não foi possível ler o Auto Loot")
+k("autoloot.none", "nothing", "hiçbir şey", "لا شيء", "rien", "nichts", "niente", "なし", "없음", "nada", "nada")
+
+# ---- own profile check ----
+k("own.ok", "Profile check: the stored gear matches the profile", "Profil kontrolü: kayıtlı ekipman profille uyuşuyor",
+  "فحص الملف: العتاد المحفوظ يطابق الملف", "Contrôle du profil : l'équipement enregistré correspond", "Profilprüfung: gespeicherte Ausrüstung passt zum Profil",
+  "Controllo profilo: l'equipaggiamento salvato corrisponde", "プロフィール確認：保存した装備と一致しています", "프로필 확인: 저장된 장비가 프로필과 일치합니다",
+  "Revisión del perfil: el equipo guardado coincide", "Verificação do perfil: o equipamento salvo confere")
+k("own.diffs1", "Profile check: 1 difference · {0}", "Profil kontrolü: 1 fark · {0}", "فحص الملف: اختلاف واحد · {0}", "Contrôle du profil : 1 différence · {0}",
+  "Profilprüfung: 1 Unterschied · {0}", "Controllo profilo: 1 differenza · {0}", "プロフィール確認：差が1件 · {0}", "프로필 확인: 차이 1개 · {0}",
+  "Revisión del perfil: 1 diferencia · {0}", "Verificação do perfil: 1 diferença · {0}")
+k("own.diffs2", "Profile check: {0} differences · {1} · {2}", "Profil kontrolü: {0} fark · {1} · {2}", "فحص الملف: {0} اختلافات · {1} · {2}",
+  "Contrôle du profil : {0} différences · {1} · {2}", "Profilprüfung: {0} Unterschiede · {1} · {2}", "Controllo profilo: {0} differenze · {1} · {2}",
+  "プロフィール確認：差が{0}件 · {1} · {2}", "프로필 확인: 차이 {0}개 · {1} · {2}", "Revisión del perfil: {0} diferencias · {1} · {2}", "Verificação do perfil: {0} diferenças · {1} · {2}")
+k("own.power", "Power: {0} on the profile, {1} with the stored gear", "Güç: profilde {0}, kayıtlı ekipmanla {1}", "القوة: {0} في الملف، {1} بالعتاد المحفوظ",
+  "Puissance : {0} sur le profil, {1} avec l'équipement enregistré", "Stärke: {0} im Profil, {1} mit gespeicherter Ausrüstung",
+  "Potenza: {0} nel profilo, {1} con l'equipaggiamento salvato", "戦力：プロフィール {0}、保存した装備 {1}", "전투력: 프로필 {0}, 저장된 장비 {1}",
+  "Poder: {0} en el perfil, {1} con el equipo guardado", "Poder: {0} no perfil, {1} com o equipamento salvo")
+k("own.stat", "{0}: profile {1}, stored gear {2}", "{0}: profilde {1}, kayıtlı ekipmanda {2}", "{0}: الملف {1}، العتاد المحفوظ {2}",
+  "{0} : profil {1}, équipement enregistré {2}", "{0}: Profil {1}, gespeicherte Ausrüstung {2}", "{0}: profilo {1}, equipaggiamento salvato {2}",
+  "{0}：プロフィール {1}、保存した装備 {2}", "{0}: 프로필 {1}, 저장된 장비 {2}", "{0}: perfil {1}, equipo guardado {2}", "{0}: perfil {1}, equipamento salvo {2}")
+k("own.where", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0}（{1}）", "{0} ({1})", "{0} ({1})", "{0} ({1})")
+k("own.level", "{0} level: profile {1}, stored {2}", "{0} seviyesi: profilde {1}, kayıtlı {2}", "مستوى {0}: الملف {1}، المحفوظ {2}",
+  "Niveau {0} : profil {1}, enregistré {2}", "{0}-Stufe: Profil {1}, gespeichert {2}", "Livello {0}: profilo {1}, salvato {2}",
+  "{0}のレベル：プロフィール {1}、保存 {2}", "{0} 레벨: 프로필 {1}, 저장 {2}", "Nivel de {0}: perfil {1}, guardado {2}", "Nível de {0}: perfil {1}, salvo {2}")
+k("own.rune", "{0} rune: profile +{1}, stored +{2} (open the Enchantment screen)", "{0} rünü: profilde +{1}, kayıtlı +{2} (Enchantment ekranını aç)",
+  "رونة {0}: الملف +{1}، المحفوظ +{2} (افتح شاشة Enchantment)", "Rune {0} : profil +{1}, enregistrée +{2} (ouvre l'écran Enchantment)",
+  "{0}-Rune: Profil +{1}, gespeichert +{2} (Enchantment-Bildschirm öffnen)", "Runa {0}: profilo +{1}, salvata +{2} (apri la schermata Enchantment)",
+  "{0}のルーン：プロフィール +{1}、保存 +{2}（Enchantment画面を開いてください）", "{0} 룬: 프로필 +{1}, 저장 +{2} (Enchantment 화면을 여세요)",
+  "Runa de {0}: perfil +{1}, guardada +{2} (abre la pantalla Enchantment)", "Runa de {0}: perfil +{1}, salva +{2} (abra a tela Enchantment)")
+k("own.rarity", "{0} rarity: profile {1}, stored {2}", "{0} nadirliği: profilde {1}, kayıtlı {2}", "ندرة {0}: الملف {1}، المحفوظ {2}",
+  "Rareté {0} : profil {1}, enregistrée {2}", "{0}-Seltenheit: Profil {1}, gespeichert {2}", "Rarità {0}: profilo {1}, salvata {2}",
+  "{0}のレア度：プロフィール {1}、保存 {2}", "{0} 등급: 프로필 {1}, 저장 {2}", "Rareza de {0}: perfil {1}, guardada {2}", "Raridade de {0}: perfil {1}, salva {2}")
+k("own.open.wing", "open the Wing screen", "kanat ekranını aç", "افتح شاشة الجناح", "ouvre l'écran des ailes", "Flügel-Bildschirm öffnen",
+  "apri la schermata delle ali", "翼の画面を開いてください", "날개 화면을 여세요", "abre la pantalla de alas", "abra a tela de asas")
+k("own.open.cape", "open the Cape screen", "pelerin ekranını aç", "افتح شاشة العباءة", "ouvre l'écran des capes", "Umhang-Bildschirm öffnen",
+  "apri la schermata dei mantelli", "マントの画面を開いてください", "망토 화면을 여세요", "abre la pantalla de capas", "abra a tela de capas")
+k("own.changed", "{0} may have changed", "{0} değişmiş olabilir", "ربما تغيّر {0}", "{0} a peut-être changé", "{0} hat sich vielleicht geändert",
+  "{0} potrebbe essere cambiato", "{0}が変わったかもしれません", "{0}이(가) 바뀌었을 수 있습니다", "{0} puede haber cambiado", "{0} pode ter mudado")
+
+# ---- cape advice ----
+k("cape.title", "CAPE", "PELERİN", "العباءة", "CAPE", "UMHANG", "MANTELLO", "マント", "망토", "CAPA", "CAPA")
+k("cape.nocur", "Your equipped cape is not read yet: open its popup first.", "Takılı pelerin henüz okunmadı: önce onun penceresini aç.",
+  "لم تُقرأ عباءتك المجهزة بعد: افتح نافذتها أولًا.", "Ta cape équipée n'est pas encore lue : ouvre d'abord sa fenêtre.",
+  "Dein angelegter Umhang ist noch nicht gelesen: öffne zuerst sein Fenster.", "Il mantello equipaggiato non è ancora letto: apri prima la sua finestra.",
+  "装備中のマントをまだ読んでいません：先にそのウィンドウを開いてください。", "장착한 망토를 아직 읽지 않았습니다: 먼저 그 창을 여세요.",
+  "Tu capa equipada aún no se ha leído: abre primero su ventana.", "Sua capa equipada ainda não foi lida: abra a janela dela primeiro.")
+k("cape.working", "CALCULATING…", "HESAPLANIYOR…", "جارٍ الحساب…", "CALCUL…", "BERECHNE…", "CALCOLO…", "計算中…", "계산 중…", "CALCULANDO…", "CALCULANDO…")
+k("cape.vs", "{0} vs equipped {1}", "{0} ve takılı {1}", "{0} مقابل المجهزة {1}", "{0} contre l'équipée {1}", "{0} gegen angelegten {1}",
+  "{0} contro l'equipaggiato {1}", "{0} と装備中の {1}", "{0} 대 장착 중인 {1}", "{0} frente a la equipada {1}", "{0} contra a equipada {1}")
+k("cape.l1", "{0} Lvl {1}: win {2} · equipped {3} Lvl {4}: {5}", "{0} Lvl {1}: kazanma {2} · takılı {3} Lvl {4}: {5}",
+  "{0} Lvl {1}: الفوز {2} · المجهزة {3} Lvl {4}: {5}", "{0} Lvl {1} : victoire {2} · équipée {3} Lvl {4} : {5}",
+  "{0} Lvl {1}: Sieg {2} · angelegt {3} Lvl {4}: {5}", "{0} Lvl {1}: vittoria {2} · equipaggiato {3} Lvl {4}: {5}",
+  "{0} Lvl {1}：勝率 {2} · 装備中 {3} Lvl {4}：{5}", "{0} Lvl {1}: 승률 {2} · 장착 {3} Lvl {4}: {5}",
+  "{0} Lvl {1}: victoria {2} · equipada {3} Lvl {4}: {5}", "{0} Lvl {1}: vitória {2} · equipada {3} Lvl {4}: {5}")
+k("cape.better", "Better than the equipped one even as it is.", "Şu haliyle bile takılıdan iyi.", "أفضل من المجهزة حتى على حالها.",
+  "Meilleure que l'équipée même telle quelle.", "Schon so besser als der angelegte.", "Già così migliore di quello equipaggiato.",
+  "今のままでも装備中より上です。", "지금 그대로도 장착한 것보다 낫습니다.", "Ya así es mejor que la equipada.", "Mesmo assim já é melhor que a equipada.")
+k("cape.needs", "Level it needs to pass: Lvl {0} (main stat {1}; if the equipped one stays Lvl {2}).",
+  "Geçmesi için gereken seviye: Lvl {0} (ana stat {1}; takılı Lvl {2} kalırsa).",
+  "المستوى اللازم لتتفوق: Lvl {0} (الإحصائية الرئيسية {1}؛ إذا بقيت المجهزة Lvl {2}).",
+  "Niveau nécessaire pour passer devant : Lvl {0} (stat principale {1} ; si l'équipée reste Lvl {2}).",
+  "Nötige Stufe zum Überholen: Lvl {0} (Hauptwert {1}; wenn der angelegte Lvl {2} bleibt).",
+  "Livello necessario per superarlo: Lvl {0} (stat principale {1}; se quello equipaggiato resta Lvl {2}).",
+  "上回るのに必要なレベル：Lvl {0}（メインステータス {1}、装備中がLvl {2}のままの場合）。",
+  "앞서려면 필요한 레벨: Lvl {0} (주 스탯 {1}, 장착한 것이 Lvl {2}로 유지될 때).",
+  "Nivel que necesita para superarla: Lvl {0} (stat principal {1}; si la equipada sigue en Lvl {2}).",
+  "Nível necessário para passar: Lvl {0} (atributo principal {1}; se a equipada ficar no Lvl {2}).")
+k("cape.never", "Cannot pass the equipped one even at Lvl {0}.", "Lvl {0} olsa bile takılıyı geçemiyor.", "لا تتفوق على المجهزة حتى في Lvl {0}.",
+  "Ne dépasse pas l'équipée même au Lvl {0}.", "Überholt den angelegten nicht einmal auf Lvl {0}.", "Non supera quello equipaggiato nemmeno al Lvl {0}.",
+  "Lvl {0}でも装備中を上回れません。", "Lvl {0}이어도 장착한 것을 넘지 못합니다.", "No supera a la equipada ni en Lvl {0}.", "Não passa a equipada nem no Lvl {0}.")
+k("cape.same", "Both at Lvl {0}: this one {1}, equipped {2}.", "İkisi de Lvl {0} olsa: bu {1}, takılı {2}.", "كلتاهما في Lvl {0}: هذه {1}، المجهزة {2}.",
+  "Toutes deux au Lvl {0} : celle-ci {1}, l'équipée {2}.", "Beide auf Lvl {0}: dieser {1}, angelegt {2}.", "Entrambi al Lvl {0}: questo {1}, equipaggiato {2}.",
+  "両方Lvl {0}なら：これ {1}、装備中 {2}。", "둘 다 Lvl {0}이면: 이것 {1}, 장착 {2}.", "Ambas en Lvl {0}: esta {1}, la equipada {2}.", "As duas no Lvl {0}: esta {1}, a equipada {2}.")
+k("cape.go", "SWITCH · {0} is better", "GEÇ · {0} daha iyi", "بدّل · {0} أفضل", "CHANGE · {0} est meilleure", "WECHSELN · {0} ist besser",
+  "CAMBIA · {0} è migliore", "替える · {0}の方が上", "교체 · {0}이(가) 더 좋음", "CAMBIA · {0} es mejor", "TROQUE · {0} é melhor")
+k("cape.nogo", "DON'T SWITCH · {0} is better", "GEÇME · {0} daha iyi", "لا تبدّل · {0} أفضل", "NE CHANGE PAS · {0} est meilleure",
+  "NICHT WECHSELN · {0} ist besser", "NON CAMBIARE · {0} è migliore", "替えない · {0}の方が上", "교체 안 함 · {0}이(가) 더 좋음",
+  "NO CAMBIES · {0} es mejor", "NÃO TROQUE · {0} é melhor")
+k("cape.win", "Win {0} → {1}", "Kazanma {0} → {1}", "الفوز {0} ← {1}", "Victoire {0} → {1}", "Sieg {0} → {1}", "Vittoria {0} → {1}",
+  "勝率 {0} → {1}", "승률 {0} → {1}", "Victoria {0} → {1}", "Vitória {0} → {1}")
+k("cape.from", "Passes at Lvl {0} (now Lvl {1})", "Lvl {0} olunca geçer (şimdi Lvl {1})", "تتفوق عند Lvl {0} (الآن Lvl {1})",
+  "Passe devant au Lvl {0} (maintenant Lvl {1})", "Überholt ab Lvl {0} (jetzt Lvl {1})", "Supera al Lvl {0} (ora Lvl {1})",
+  "Lvl {0}で上回ります（今はLvl {1}）", "Lvl {0}에서 앞섭니다 (지금 Lvl {1})", "Supera en Lvl {0} (ahora Lvl {1})", "Passa no Lvl {0} (agora Lvl {1})")
+k("cape.noburn", "{0}: upgrading by burning not counted", "{0}: yakarak yükseltme hesaba katılmadı", "{0}: لم يُحسب التطوير بالحرق",
+  "{0} : l'amélioration en brûlant n'est pas comptée", "{0}: Aufwerten durch Verbrennen nicht eingerechnet", "{0}: il potenziamento bruciando non è contato",
+  "{0}：燃やして強化する分は計算していません", "{0}: 태워서 강화하는 것은 계산하지 않았습니다", "{0}: no se cuenta mejorar quemando", "{0}: melhorar queimando não foi contado")
+k("cape.nb.cur", "equipped cape unknown", "takılı pelerin bilinmiyor", "العباءة المجهزة غير معروفة", "cape équipée inconnue", "angelegter Umhang unbekannt",
+  "mantello equipaggiato sconosciuto", "装備中のマントが不明", "장착한 망토를 모름", "capa equipada desconocida", "capa equipada desconhecida")
+k("cape.nb.rarity", "this cape's rarity not read", "bu pelerinin nadirliği okunamadı", "لم تُقرأ ندرة هذه العباءة", "rareté de cette cape non lue",
+  "Seltenheit dieses Umhangs nicht gelesen", "rarità di questo mantello non letta", "このマントのレア度を読めず", "이 망토의 등급을 읽지 못함",
+  "rareza de esta capa no leída", "raridade desta capa não lida")
+k("cape.nb.currarity", "equipped cape's rarity unknown", "takılı pelerinin nadirliği bilinmiyor", "ندرة العباءة المجهزة غير معروفة",
+  "rareté de la cape équipée inconnue", "Seltenheit des angelegten Umhangs unbekannt", "rarità del mantello equipaggiato sconosciuta",
+  "装備中のマントのレア度が不明", "장착한 망토의 등급을 모름", "rareza de la capa equipada desconocida", "raridade da capa equipada desconhecida")
+k("cape.nb.level", "this cape's level not read", "bu pelerinin seviyesi okunamadı", "لم يُقرأ مستوى هذه العباءة", "niveau de cette cape non lu",
+  "Stufe dieses Umhangs nicht gelesen", "livello di questo mantello non letto", "このマントのレベルを読めず", "이 망토의 레벨을 읽지 못함",
+  "nivel de esta capa no leído", "nível desta capa não lido")
+k("cape.nb.curlevel", "equipped cape's level unknown", "takılı pelerinin seviyesi bilinmiyor", "مستوى العباءة المجهزة غير معروف",
+  "niveau de la cape équipée inconnu", "Stufe des angelegten Umhangs unbekannt", "livello del mantello equipaggiato sconosciuto",
+  "装備中のマントのレベルが不明", "장착한 망토의 레벨을 모름", "nivel de la capa equipada desconocido", "nível da capa equipada desconhecido")
+k("cape.nb.main", "this cape's main stat not read", "bu pelerinin ana statı okunamadı", "لم تُقرأ الإحصائية الرئيسية لهذه العباءة",
+  "stat principale de cette cape non lue", "Hauptwert dieses Umhangs nicht gelesen", "stat principale di questo mantello non letta",
+  "このマントのメインステータスを読めず", "이 망토의 주 스탯을 읽지 못함", "stat principal de esta capa no leída", "atributo principal desta capa não lido")
+k("cape.nb.curmain", "equipped cape's main stat unknown", "takılı pelerinin ana statı bilinmiyor", "الإحصائية الرئيسية للعباءة المجهزة غير معروفة",
+  "stat principale de la cape équipée inconnue", "Hauptwert des angelegten Umhangs unbekannt", "stat principale del mantello equipaggiato sconosciuta",
+  "装備中のマントのメインステータスが不明", "장착한 망토의 주 스탯을 모름", "stat principal de la capa equipada desconocida", "atributo principal da capa equipada desconhecido")
+k("cape.switch", "Switch to this cape", "Bu pelerine geç", "بدّل إلى هذه العباءة", "Passe à cette cape", "Zu diesem Umhang wechseln",
+  "Passa a questo mantello", "このマントに替える", "이 망토로 교체", "Cambia a esta capa", "Troque para esta capa")
+k("cape.stay", "Stay with your cape", "Mevcut pelerinde kal", "ابقَ على عباءتك", "Garde ta cape", "Bei deinem Umhang bleiben",
+  "Tieni il tuo mantello", "今のマントのまま", "지금 망토 유지", "Quédate con tu capa", "Fique com sua capa")
+k("cape.burn.switch", "Switch and burn the old one: {0} Lvl {1}, win {2}", "Geçip eskisini yakarsan: {0} Lvl {1}, kazanma {2}",
+  "بدّل واحرق القديمة: {0} Lvl {1}، الفوز {2}", "Change et brûle l'ancienne : {0} Lvl {1}, victoire {2}",
+  "Wechseln und den alten verbrennen: {0} Lvl {1}, Sieg {2}", "Cambia e brucia il vecchio: {0} Lvl {1}, vittoria {2}",
+  "替えて古い方を燃やす：{0} Lvl {1}、勝率 {2}", "교체하고 예전 것을 태우면: {0} Lvl {1}, 승률 {2}",
+  "Cambia y quema la vieja: {0} Lvl {1}, victoria {2}", "Troque e queime a antiga: {0} Lvl {1}, vitória {2}")
+k("cape.burn.keep", "Stay and burn this one: {0} Lvl {1}, win {2}", "Kalıp bunu yakarsan: {0} Lvl {1}, kazanma {2}",
+  "ابقَ واحرق هذه: {0} Lvl {1}، الفوز {2}", "Garde la tienne et brûle celle-ci : {0} Lvl {1}, victoire {2}",
+  "Bleiben und diesen verbrennen: {0} Lvl {1}, Sieg {2}", "Resta e brucia questo: {0} Lvl {1}, vittoria {2}",
+  "そのままでこれを燃やす：{0} Lvl {1}、勝率 {2}", "유지하고 이것을 태우면: {0} Lvl {1}, 승률 {2}",
+  "Quédate y quema esta: {0} Lvl {1}, victoria {2}", "Fique e queime esta: {0} Lvl {1}, vitória {2}")
+k("cape.burn.keep.rarer", "Stay and burn this one: {0} Lvl {1}, win {2} (no difference, this one is rarer)",
+  "Kalıp bunu yakarsan: {0} Lvl {1}, kazanma {2} (fark yok, bu daha nadir)",
+  "ابقَ واحرق هذه: {0} Lvl {1}، الفوز {2} (لا فرق، هذه أندر)", "Garde la tienne et brûle celle-ci : {0} Lvl {1}, victoire {2} (pas de différence, celle-ci est plus rare)",
+  "Bleiben und diesen verbrennen: {0} Lvl {1}, Sieg {2} (kein Unterschied, dieser ist seltener)", "Resta e brucia questo: {0} Lvl {1}, vittoria {2} (nessuna differenza, questo è più raro)",
+  "そのままでこれを燃やす：{0} Lvl {1}、勝率 {2}（差なし、こちらの方がレア）", "유지하고 이것을 태우면: {0} Lvl {1}, 승률 {2} (차이 없음, 이것이 더 희귀)",
+  "Quédate y quema esta: {0} Lvl {1}, victoria {2} (sin diferencia, esta es más rara)", "Fique e queime esta: {0} Lvl {1}, vitória {2} (sem diferença, esta é mais rara)")
+k("cape.burn.keep.even", "Stay and burn this one: {0} Lvl {1}, win {2} (no difference)", "Kalıp bunu yakarsan: {0} Lvl {1}, kazanma {2} (fark yok)",
+  "ابقَ واحرق هذه: {0} Lvl {1}، الفوز {2} (لا فرق)", "Garde la tienne et brûle celle-ci : {0} Lvl {1}, victoire {2} (pas de différence)",
+  "Bleiben und diesen verbrennen: {0} Lvl {1}, Sieg {2} (kein Unterschied)", "Resta e brucia questo: {0} Lvl {1}, vittoria {2} (nessuna differenza)",
+  "そのままでこれを燃やす：{0} Lvl {1}、勝率 {2}（差なし）", "유지하고 이것을 태우면: {0} Lvl {1}, 승률 {2} (차이 없음)",
+  "Quédate y quema esta: {0} Lvl {1}, victoria {2} (sin diferencia)", "Fique e queime esta: {0} Lvl {1}, vitória {2} (sem diferença)")
+
+# ---- mastery, strategy ----
+k("mastery.best", "BEST", "ÖNERİ", "الأفضل", "CONSEIL", "TIPP", "MEGLIO", "おすすめ", "추천", "MEJOR", "MELHOR")
+k("plan.short", "STRATEGY: now {0}, {1} in ~{2} Pick Ones", "STRATEJİ: şimdi {0}, {1} ~{2} Pick One'da", "استراتيجية: الآن {0}، {1} خلال ~{2} من Pick One",
+  "STRATÉGIE : maintenant {0}, {1} dans ~{2} Pick One", "STRATEGIE: jetzt {0}, {1} in ~{2} Pick Ones", "STRATEGIA: ora {0}, {1} in ~{2} Pick One",
+  "戦略：今 {0}、~{2}回のPick Oneで{1}", "전략: 지금 {0}, ~{2}번의 Pick One 안에 {1}", "ESTRATEGIA: ahora {0}, {1} en ~{2} Pick One", "ESTRATÉGIA: agora {0}, {1} em ~{2} Pick One")
+k("plan.short.pts", "STRATEGY: now {0} pts, {1} in ~{2} Pick Ones", "STRATEJİ: şimdi {0} puan, {1} ~{2} Pick One'da",
+  "استراتيجية: الآن {0} نقطة، {1} خلال ~{2} من Pick One", "STRATÉGIE : maintenant {0} pts, {1} dans ~{2} Pick One",
+  "STRATEGIE: jetzt {0} Pkt., {1} in ~{2} Pick Ones", "STRATEGIA: ora {0} pt, {1} in ~{2} Pick One",
+  "戦略：今 {0}pt、~{2}回のPick Oneで{1}", "전략: 지금 {0}점, ~{2}번의 Pick One 안에 {1}",
+  "ESTRATEGIA: ahora {0} pts, {1} en ~{2} Pick One", "ESTRATÉGIA: agora {0} pts, {1} em ~{2} Pick One")
+k("plan.short.tie", "STRATEGY: even later, the rarer one", "STRATEJİ: ileride berabere, daha nadir olan", "استراتيجية: تعادل لاحقًا، الأندر",
+  "STRATÉGIE : égalité ensuite, la plus rare", "STRATEGIE: später gleich, die seltenere", "STRATEGIA: pari in seguito, la più rara",
+  "戦略：先は互角、レアな方", "전략: 앞으로 동점, 더 희귀한 쪽", "ESTRATEGIA: empate después, la más rara", "ESTRATÉGIA: empate depois, a mais rara")
+k("plan.anyitem", "a fitting item", "uygun eşya", "قطعة مناسبة", "un objet adapté", "ein passendes Item", "un oggetto adatto",
+  "合う装備", "맞는 장비", "un objeto adecuado", "um item adequado")
+k("plan.partner", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0}（{1}）", "{0} ({1})", "{0} ({1})", "{0} ({1})")
+
+# ---- PvP ----
+k("pvp.win", "WIN", "KAZANMA", "الفوز", "VICTOIRE", "SIEG", "VITTORIA", "勝率", "승률", "VICTORIA", "VITÓRIA")
+k("pvp.items", "ITEMS", "EŞYA", "العتاد", "OBJETS", "ITEMS", "OGGETTI", "装備", "장비", "OBJETOS", "ITENS")
+k("pvp.pets", "PETS", "PET", "الرفاق", "FAMILIERS", "BEGLEITER", "COMPAGNI", "ペット", "펫", "MASCOTAS", "MASCOTES")
+k("pvp.you", "YOU", "SEN", "أنت", "TOI", "DU", "TU", "あなた", "나", "TÚ", "VOCÊ")
+k("pvp.record", "{0}W {1}L", "{0}G {1}M", "{0}ف {1}خ", "{0}V {1}D", "{0}S {1}N", "{0}V {1}S", "{0}勝{1}敗", "{0}승 {1}패", "{0}V {1}D", "{0}V {1}D")
+k("pvp.warn.pets", "Your pets are not read: open your equipped pets' popups", "Kendi petlerin okunmadı: takılı petlerinin penceresini aç",
+  "لم تُقرأ رفاقك: افتح نوافذ رفاقك المجهزين", "Tes familiers ne sont pas lus : ouvre les fenêtres de tes familiers équipés",
+  "Deine Begleiter sind nicht gelesen: öffne die Fenster deiner ausgerüsteten Begleiter", "I tuoi compagni non sono letti: apri le finestre di quelli equipaggiati",
+  "自分のペットを読んでいません：装備中のペットのウィンドウを開いてください", "내 펫을 읽지 않았습니다: 장착한 펫의 창을 여세요",
+  "Tus mascotas no están leídas: abre las ventanas de tus mascotas equipadas", "Seus mascotes não foram lidos: abra as janelas dos mascotes equipados")
+k("pvp.warn.kind", "Weapon type unknown: {0} if melee, {1} if ranged", "Silah türü belirsiz: yakınsa {0}, menzilliyse {1}",
+  "نوع السلاح غير معروف: {0} إن كان melee، و{1} إن كان ranged", "Type d'arme inconnu : {0} si melee, {1} si ranged",
+  "Waffentyp unbekannt: {0} bei Melee, {1} bei Ranged", "Tipo d'arma sconosciuto: {0} se melee, {1} se ranged",
+  "武器の種類が不明：meleeなら{0}、rangedなら{1}", "무기 종류 불명: melee면 {0}, ranged면 {1}",
+  "Tipo de arma desconocido: {0} si es melee, {1} si es ranged", "Tipo de arma desconhecido: {0} se melee, {1} se ranged")
+k("pvp.warn.results", "Your results contradict the estimate", "Sonuçların tahminle çelişiyor", "نتائجك تناقض التقدير",
+  "Tes résultats contredisent l'estimation", "Deine Ergebnisse widersprechen der Schätzung", "I tuoi risultati contraddicono la stima",
+  "あなたの戦績が予測と食い違っています", "내 결과가 예측과 어긋납니다", "Tus resultados contradicen la estimación", "Seus resultados contradizem a estimativa")
+k("pvp.warn.stat", "A stat line was not read: the estimate may be incomplete", "Stat satırı okunamadı: tahmin eksik olabilir",
+  "لم يُقرأ سطر إحصائية: قد يكون التقدير ناقصًا", "Une ligne de stat non lue : l'estimation peut être incomplète",
+  "Eine Wertezeile ungelesen: die Schätzung kann unvollständig sein", "Una riga di stat non letta: la stima può essere incompleta",
+  "読めないステータス行あり：予測が不完全かもしれません", "읽지 못한 스탯 줄이 있어 예측이 불완전할 수 있습니다",
+  "Una línea de stat no leída: la estimación puede estar incompleta", "Uma linha de atributo não lida: a estimativa pode estar incompleta")
+k("pvp.openprofile", "open profile", "profili aç", "افتح الملف", "ouvre le profil", "Profil öffnen", "apri profilo", "プロフィールを開く",
+  "프로필 열기", "abre el perfil", "abra o perfil")
+
+# ---- slots (the game's English names: Weapon, Helmet, Gloves, Wing, Backpack, Necklace, Ring, Cape) ----
+k("slot.WEAPON", "Weapon", "Silah", "السلاح", "Arme", "Waffe", "Arma", "武器", "무기", "Arma", "Arma")
+k("slot.HELMET", "Helmet", "Kask", "الخوذة", "Casque", "Helm", "Elmo", "兜", "투구", "Casco", "Elmo")
+k("slot.GLOVES", "Gloves", "Eldiven", "القفازات", "Gants", "Handschuhe", "Guanti", "手袋", "장갑", "Guantes", "Luvas")
+k("slot.WINGS", "Wing", "Kanat", "الجناح", "Ailes", "Flügel", "Ali", "翼", "날개", "Alas", "Asas")
+k("slot.OFFHAND", "Backpack", "Kalkan", "الحقيبة", "Sac", "Rucksack", "Zaino", "バッグ", "가방", "Mochila", "Mochila")
+k("slot.NECKLACE", "Necklace", "Kolye", "القلادة", "Collier", "Halskette", "Collana", "首飾り", "목걸이", "Collar", "Colar")
+k("slot.RING", "Ring", "Yüzük", "الخاتم", "Anneau", "Ring", "Anello", "指輪", "반지", "Anillo", "Anel")
+k("slot.CLOAK", "Cape", "Pelerin", "العباءة", "Cape", "Umhang", "Mantello", "マント", "망토", "Capa", "Capa")

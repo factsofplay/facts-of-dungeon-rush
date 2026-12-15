@@ -1,0 +1,112 @@
+plugins {
+    id 'com.android.application'
+    id 'jacoco'
+}
+
+// Release signing: the key never enters the repository. A properties file outside it (storeFile, storePassword,
+// keyAlias, keyPassword) signs the release build; FOP_RELEASE_SIGNING overrides the default path. Without the file the
+// release build stays unsigned, so F-Droid's build server can sign it with its own key.
+def releaseSigning = file(System.getenv('FOP_RELEASE_SIGNING')
+        ?: "${System.getProperty('user.home')}/.config/factsofplay/release-signing.properties")
+
+android {
+    namespace 'com.factsofplay.dungeonrush'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.factsofplay.dungeonrush'
+        minSdk 26
+        targetSdk 34
+        versionCode 244
+        versionName '1.0.0'
+        // onnxruntime's native library is about 36 MB per ABI: 64-bit ARM only for now (his phone and nearly every
+        // phone sold in recent years); other ABIs (armeabi-v7a, x86_64) go in when the F-Droid build is set up, as
+        // separate APKs per ABI
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (releaseSigning.exists()) {
+                def p = new Properties()
+                releaseSigning.withInputStream { p.load(it) }
+                storeFile file(p.getProperty('storeFile'))
+                storePassword p.getProperty('storePassword')
+                keyAlias p.getProperty('keyAlias')
+                keyPassword p.getProperty('keyPassword')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (releaseSigning.exists()) signingConfig signingConfigs.release
+        }
+        // The APK he installs is the debug build (assembleDebug). Debuggable apps run their Java with most of ART's
+        // compiler optimisations off (Android Developers Blog, "Accurately measure Android app performance with
+        // profileable builds", 2022): the OCR's Java steps (detection input, crops, decoding) measured several
+        // times slower than on the desktop. Still signed with the debug key, so it installs over the old one.
+        debug {
+            debuggable false
+            jniDebuggable false
+            // Line coverage of the unit tests; engineCoverageVerification below holds the engine package at 80%
+            enableUnitTestCoverage true
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // On-device text recognition: PP-OCR's models (assets/ocr, Apache 2.0) run on onnxruntime (MIT), offline
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'
+
+    // Engine tests (pure Java, no device needed): ./gradlew test
+    testImplementation 'junit:junit:4.13.2'
+}
+
+// Engine coverage: the reading and calculation code (package engine) as the debug unit tests run it. Screens,
+// services and drawing code are not counted. `check` fails below 80% line coverage.
+def engineClasses = fileTree(layout.buildDirectory.dir('intermediates/javac/debug/compileDebugJavaWithJavac/classes')) {
+    include 'com/factsofplay/dungeonrush/engine/**'
+}
+def engineExecutionData = layout.buildDirectory.file('outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec')
+
+tasks.register('engineCoverageReport', JacocoReport) {
+    group = 'verification'
+    description = 'HTML and XML line coverage report of the engine package from the debug unit tests.'
+    dependsOn 'testDebugUnitTest'
+    classDirectories.from(engineClasses)
+    sourceDirectories.from('src/main/java')
+    executionData.from(engineExecutionData)
+    reports {
+        html.required = true
+        xml.required = true
+    }
+}
+
+tasks.register('engineCoverageVerification', JacocoCoverageVerification) {
+    group = 'verification'
+    description = 'Fails when the debug unit tests cover less than 80% of the engine package lines.'
+    dependsOn 'testDebugUnitTest'
+    classDirectories.from(engineClasses)
+    sourceDirectories.from('src/main/java')
+    executionData.from(engineExecutionData)
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.80
+            }
+        }
+    }
+}
+
+tasks.named('check') { dependsOn 'engineCoverageVerification' }
