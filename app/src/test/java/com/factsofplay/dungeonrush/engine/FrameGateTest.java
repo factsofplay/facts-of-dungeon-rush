@@ -77,7 +77,7 @@ public class FrameGateTest {
     int settleOnBattle(long ms) {
         int reads = 0;
         for (long end = t + ms; t < end; t += 200)
-            if (look(battle(t, 0)) == Act.READ) { g.done(Need.IDLE, null); reads++; }
+            if (look(battle(t, 0)) == Act.READ) { g.done(Need.IDLE, null, null); reads++; }
         return reads;
     }
 
@@ -87,7 +87,7 @@ public class FrameGateTest {
         t += 80;
         assertEquals(Act.READ, look(popup(t, 1, 0)));
         assertNull(g.ignored());
-        assertFalse(g.done(Need.SCREEN, focus));
+        assertFalse(g.done(Need.SCREEN, focus, null));
     }
 
     @Test
@@ -99,7 +99,7 @@ public class FrameGateTest {
         for (long end = t + 60_000; t < end; t += 200, looks++) {
             Act a = look(battle(t, 0));
             if (a == Act.SKIP) skipped++;
-            if (a == Act.READ) { reads++; assertNull(g.ignored()); g.done(Need.IDLE, null); }
+            if (a == Act.READ) { reads++; assertNull(g.ignored()); g.done(Need.IDLE, null, null); }
         }
         // only the safety reads: one in DEEP_IDLE_MS
         assertEquals(4, reads);
@@ -137,7 +137,7 @@ public class FrameGateTest {
             assertEquals(Act.WAIT, look(popup(t, 1, 0)));
             t += 80;
             assertEquals(Act.READ, look(popup(t, 1, 0)));
-            g.done(Need.SCREEN, CARDS);
+            g.done(Need.SCREEN, CARDS, null);
             t += 2000;
             assertEquals(Act.HOME, look(battle(t, 0)));
             t += 800;
@@ -152,7 +152,7 @@ public class FrameGateTest {
             Act a = look(battle(t, 0));
             t += 200;
             if (a == Act.WAIT) g.settled(t);
-            if (a == Act.WAIT || a == Act.READ) { g.done(Need.IDLE, null); reads++; t += 1000; }
+            if (a == Act.WAIT || a == Act.READ) { g.done(Need.IDLE, null, null); reads++; t += 1000; }
         }
         assertTrue("reads " + reads, reads <= 8);
     }
@@ -187,7 +187,7 @@ public class FrameGateTest {
         open(CARDS);
         t += 330;
         assertEquals(Act.READ, look(popup(t, 1, 5), true, false));
-        g.done(Need.SCREEN, CARDS);
+        g.done(Need.SCREEN, CARDS, null);
         t += 200;                                    // not wanted at once: at the usual pace
         assertEquals(Act.WAIT, look(popup(t, 1, 9)));
         assertEquals(Repeat.NONE, g.repeat(t));
@@ -219,17 +219,17 @@ public class FrameGateTest {
     @Test
     public void anUnknownScreenIsReadTwice() {
         assertEquals(Act.READ, look(popup(t, 1, 0)));
-        g.done(Need.SCREEN, null);
+        g.done(Need.SCREEN, null, null);
         t += 700;
         assertEquals(Act.WAIT, look(battle(t, 0)));
         while (look(battle(t, 0)) == Act.WAIT) t += 80;   // the fight counts as movement here: MAX_WAIT_MS at most
-        assertFalse(g.done(Need.IDLE, null));
+        assertFalse(g.done(Need.IDLE, null, null));
         t += 200;
         assertEquals(Act.WAIT, look(battle(t, 0)));
         assertEquals(Repeat.NONE, g.repeat(t));      // one read can miss a popup: no second miss from it
         t += 500;
         assertEquals(Act.READ, look(battle(t, 0)));
-        assertTrue(g.done(Need.IDLE, null));
+        assertTrue(g.done(Need.IDLE, null, null));
     }
 
     @Test
@@ -246,7 +246,7 @@ public class FrameGateTest {
         assertNotNull(g.ignored());
         assertTrue(g.ignored()[5 * 10 + 4]);         // the fight
         assertFalse(g.ignored()[17 * 10 + 1]);       // the counter
-        assertTrue(g.done(Need.IDLE, null));
+        assertTrue(g.done(Need.IDLE, null, null));
         t += 200;
         assertEquals(Act.SKIP, look(battle(t, 1)));
     }
@@ -257,7 +257,7 @@ public class FrameGateTest {
         long from = t;
         Act a;
         while ((a = look(battle(t, 1))) != Act.READ || g.ignored() == null) {
-            if (a == Act.READ) g.done(Need.IDLE, null);
+            if (a == Act.READ) g.done(Need.IDLE, null, null);
             t += 200;
             assertTrue(t - from <= 2 * FrameGate.IDLE_SMALL_MS);
             if (g.repeat(t) == Repeat.NONE) assertEquals(Act.READ, a);   // its lines still stand
@@ -273,7 +273,7 @@ public class FrameGateTest {
         t += 200;
         g.settled(t);
         assertNull(g.ignored());
-        g.done(Need.SCREEN, null);
+        g.done(Need.SCREEN, null, null);
         t += 200;
         assertFalse(look(popup(0, 0.5, 0)) == Act.HOME);
     }
@@ -286,7 +286,7 @@ public class FrameGateTest {
         int late = 0;
         for (int i = 0; i < 20; i++) {
             t += 200;
-            if (look(popup(t, 1, 0)) == Act.READ) { g.done(Need.SCREEN, null); if (i >= 8) late++; }
+            if (look(popup(t, 1, 0)) == Act.READ) { g.done(Need.SCREEN, null, null); if (i >= 8) late++; }
         }
         assertEquals(0, late);
         t += 200;
@@ -299,16 +299,16 @@ public class FrameGateTest {
     @Test
     public void aValueChangedByHandStaysWatched() {
         look(popup(0, 1, 0));
-        g.done(Need.SCREEN, null);
+        g.done(Need.SCREEN, null, null);
         t += 600;
         for (int i = 1; i <= 6; i++) {
             t += 200;
             assertEquals("change " + i, Act.READ, look(popup(0, 1, i % 2 * 9)));
-            g.done(Need.SCREEN, null);
+            g.done(Need.SCREEN, null, null);
             for (int k = 0; k < 4; k++) {
                 t += 200;
                 Act a = look(popup(0, 1, i % 2 * 9));
-                if (a == Act.READ && g.ignored() == null) g.done(Need.SCREEN, null);   // the safety read
+                if (a == Act.READ && g.ignored() == null) g.done(Need.SCREEN, null, null);   // the safety read
                 else assertEquals(Act.SKIP, a);
             }
         }
@@ -317,7 +317,7 @@ public class FrameGateTest {
     @Test
     public void aKnownScreenIsReadWholeNowAndThen() {
         look(popup(0, 1, 0));
-        g.done(Need.SCREEN, null);
+        g.done(Need.SCREEN, null, null);
         long from = t;
         do t += 200; while (look(popup(0, 1, 0)) == Act.SKIP);
         assertEquals(FrameGate.DEEP_SCREEN_MS, t - from);
@@ -327,11 +327,11 @@ public class FrameGateTest {
     @Test
     public void anUnfinishedReadingKeepsTheOldPaceForAWhile() {
         look(popup(0, 1, 0));
-        g.done(Need.EVERY, null);
+        g.done(Need.EVERY, null, null);
         List<Long> reads = new ArrayList<>();
         for (int i = 0; i < 40; i++) {
             t += 200;
-            if (look(popup(0, 1, 0)) == Act.READ) { reads.add(t); g.done(Need.EVERY, null); }
+            if (look(popup(0, 1, 0)) == Act.READ) { reads.add(t); g.done(Need.EVERY, null, null); }
         }
         assertEquals(800, reads.get(1) - reads.get(0));
         assertTrue("" + reads.size(), reads.size() >= FrameGate.EVERY_MAX && reads.size() <= FrameGate.EVERY_MAX + 1);
@@ -402,14 +402,71 @@ public class FrameGateTest {
         assertEquals(Act.SKIP, look(battle(t, 0)));
     }
 
+    /** The level label, in a tile with a bar that never stands still. */
+    static final int[] LEVEL = {80, 1096, 110, 1112};
+
+    /** The battle with a level label in it. */
+    static int[] levelled(long t, int level) {
+        int[] p = battle(t, 0);
+        fill(p, 64, 1088, 128, 1152, 0x505050);
+        fill(p, 66, 1130, 66 + (int) (t / 200 % 50), 1150, 0xFFA000);   // the bar
+        fill(p, LEVEL[0], LEVEL[1], LEVEL[2], LEVEL[3], level * 0x303030);
+        return p;
+    }
+
+    void settleOnLevel() {
+        for (long end = t + 8000; t < end; t += 200)
+            if (look(levelled(t, 1)) == Act.READ) g.done(Need.IDLE, null, LEVEL);
+    }
+
+    @Test
+    public void aNewForgeLevelIsReadAtOnce() {
+        settleOnLevel();
+        long from = t;
+        Act a;
+        while ((a = look(levelled(t, 3))) != Act.READ) t += 200;
+        assertTrue("after " + (t - from) + " ms", t - from <= 200);
+        assertNotNull(g.ignored());
+        assertFalse(g.ignored()[17 * 10 + 1]);       // the label's tile, though the bar moves in it
+        assertTrue(g.ignored()[5 * 10 + 4]);         // not the fight
+        g.done(Need.IDLE, null, LEVEL);
+        for (int i = 0; i < 20; i++) {
+            t += 200;
+            assertEquals("look " + i, Act.SKIP, look(levelled(t, 3)));
+        }
+    }
+
+    @Test
+    public void whatFliesOverTheLevelIsNotReadAgainAndAgain() {
+        settleOnLevel();
+        int reads = 0;
+        for (int i = 0; i < 100; i++, t += 200)      // 20 s: another picture on the label every second
+            if (look(levelled(t, 1 + i / 5 % 4)) == Act.READ) { g.done(Need.IDLE, null, i % 2 == 0 ? LEVEL : null); reads++; }
+        assertTrue("reads " + reads, reads <= 6);
+    }
+
+    @Test
+    public void theLevelIsWatchedAgainAfterAPopup() {
+        settleOnLevel();
+        open(CARDS);
+        t += 2000;
+        assertEquals(Act.HOME, look(levelled(t, 1)));
+        t += 3000;
+        look(levelled(t, 3));
+        t += 200;
+        Act a = look(levelled(t, 3));
+        assertEquals(Act.READ, a);
+        assertFalse(g.ignored()[17 * 10 + 1]);
+    }
+
     @Test
     public void afterAResetTheNextFrameIsReadWhole() {
         settleOnBattle(6000);
         g.reset();
         assertEquals(Act.READ, look(battle(t, 0)));
         assertNull(g.ignored());
-        assertFalse(g.done(Need.IDLE, null));
-        assertFalse(g.done(Need.IDLE, null));        // reported once
+        assertFalse(g.done(Need.IDLE, null, null));
+        assertFalse(g.done(Need.IDLE, null, null));        // reported once
         assertTrue(g.toString(), g.toString().startsWith("IDLE"));
     }
 }

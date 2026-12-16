@@ -16,6 +16,8 @@ import java.util.Arrays;
  *   lines are taken back, nothing is read;
  * - some calm tiles changed: only they are read again (the Tracker gets the restless ones as ignored()). On a Pick One
  *   only a change inside its cards counts;
+ * - the idle screen's watched rectangle (the forge level) reads something else and stands: its tiles are read at once,
+ *   whatever moves next to it;
  * - nothing of that: the frame is skipped, except that the whole frame is read every DEEP_*_MS whatever the tiles say.
  *
  * What the app's own overlay covers (OverlayCover) never counts as a change: the advice drawn over a Pick One, or left
@@ -107,6 +109,9 @@ public final class FrameGate {
     private int[] heatBefore;
     private long readAt, deepAt;
     private boolean moving, quick, standing;
+    /** The rectangle {x0, y0, x1, y1} of an idle screen whose change does not wait; null: none. When it was last read. */
+    private int[] watch;
+    private long watchReadAt;
     private int againLeft;
 
     /** The read handed out by look(): its kind and the tiles left out of it. */
@@ -116,6 +121,7 @@ public final class FrameGate {
     // the idle screen to come back to
     private int[] homeRef, homeHeat;
     private boolean[] homeCover;
+    private int[] homeWatch;
     private long homeDeepAt;
     private boolean atHome;
 
@@ -124,6 +130,8 @@ public final class FrameGate {
         ref = null;
         homeRef = homeHeat = null;
         refCover = homeCover = null;
+        watch = homeWatch = null;
+        watchReadAt = -IDLE_SMALL_MS;
         atHome = reading = moving = standing = mass = false;
         need = Need.IDLE;
         focus = null;
@@ -224,6 +232,15 @@ public final class FrameGate {
         if (every || need == Need.EVERY || (idle && idleReads < IDLE_READS) || calm < 0.1 * changed.length)
             return due ? read(now, null, false) : Act.WAIT;
         if (few) return due ? read(now, null, false) : Act.WAIT;
+        // once in IDLE_SMALL_MS: something flying over it must not be read again and again
+        if (idle && watch != null && due && now - watchReadAt >= IDLE_SMALL_MS && differsIn(watch, ref, seen, refCover)
+                && !first && !differsIn(watch, cur, seen, null)) {
+            watchReadAt = now;
+            boolean[] left = restless.clone();
+            for (int j = watch[1] / TILE; j <= Math.min(ty - 1, (watch[3] - 1) / TILE); j++)
+                for (int i = watch[0] / TILE; i <= Math.min(tx - 1, (watch[2] - 1) / TILE); i++) left[j * tx + i] = false;
+            return read(now, left, false);
+        }
         if (focus != null ? changedIn(focus) : some) {
             if (idle && !quick) due = now - readAt >= IDLE_SMALL_MS;
             // until then the lines stand for what an idle screen's handlers look at
@@ -264,10 +281,11 @@ public final class FrameGate {
      * The frame of the last READ was read and handled.
      *
      * @param focus the rectangles {x0, y0, x1, y1} that alone matter on this screen (a Pick One's cards), or null
+     * @param level the idle screen's rectangle {x0, y0, x1, y1} whose change is read at once, or null when not seen
      * @return true when the frame shows the idle screen to come back to: keep its lines (and the Tracker's state) for
      *         HOME, in place of the ones before
      */
-    public boolean done(Need shown, int[][] focus) {
+    public boolean done(Need shown, int[][] focus, int[] level) {
         if (!reading || prev == null) return false;
         reading = false;
         boolean wasHome = atHome;
@@ -293,7 +311,10 @@ public final class FrameGate {
         quick = false;
         againLeft = AGAIN;
         atHome = need == Need.IDLE && idleReads >= IDLE_READS;
+        // a number flying over the label can hide it from one read
+        if (level != null || !(wasHome && atHome)) watch = level;
         if (atHome) {
+            homeWatch = watch;
             homeRef = ref;
             homeHeat = heat;
             homeCover = refCover;
@@ -337,6 +358,7 @@ public final class FrameGate {
     private void goHome(long now) {
         ref = homeRef;
         refCover = homeCover;
+        watch = homeWatch;
         heat = homeHeat;
         hist = new int[hist.length];
         deepAt = homeDeepAt;
@@ -369,14 +391,28 @@ public final class FrameGate {
         for (int y = j * TILE / STEP_Y, y1 = Math.min(rows, y + TILE / STEP_Y); y < y1; y++) {
             for (int o = y * cols + x0, e = y * cols + x1; o < e; o++) {
                 int p = a[o], q = b[o];
-                if (p == q) continue;
-                if (Math.abs((p >> 16 & 255) - (q >> 16 & 255)) <= TOL && Math.abs((p >> 8 & 255) - (q >> 8 & 255)) <= TOL
-                        && Math.abs((p & 255) - (q & 255)) <= TOL) continue;
+                if (p == q || !differs(p, q)) continue;
                 int cell = OverlayCover.cell((o - y * cols) * STEP_X, y * STEP_Y, w);
                 if (!covered(coverA, cell) && !covered(coverB, cell)) return true;
             }
         }
         return false;
+    }
+
+    /** A pixel of the rectangle differs where the overlay covers neither picture. */
+    private boolean differsIn(int[] rect, int[] a, int[] b, boolean[] coverA) {
+        for (int y = (rect[1] + STEP_Y - 1) / STEP_Y; y < Math.min(rows, (rect[3] + STEP_Y - 1) / STEP_Y); y++)
+            for (int x = (rect[0] + STEP_X - 1) / STEP_X; x < Math.min(cols, (rect[2] + STEP_X - 1) / STEP_X); x++)
+                if (differs(a[y * cols + x], b[y * cols + x])) {
+                    int cell = OverlayCover.cell(x * STEP_X, y * STEP_Y, w);
+                    if (!covered(coverA, cell) && !covered(cover, cell)) return true;
+                }
+        return false;
+    }
+
+    private static boolean differs(int p, int q) {
+        return Math.abs((p >> 16 & 255) - (q >> 16 & 255)) > TOL || Math.abs((p >> 8 & 255) - (q >> 8 & 255)) > TOL
+                || Math.abs((p & 255) - (q & 255)) > TOL;
     }
 
     private static boolean covered(boolean[] cells, int cell) {

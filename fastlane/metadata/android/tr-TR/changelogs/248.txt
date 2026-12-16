@@ -1,0 +1,1 @@
+- Yeni forge seviyesi yeniden hemen fark ediliyor. 1.1.2'de savaş ekranında bu yaklaşık 5 saniye sürüyordu. Telefon bunun için daha fazla yorulmuyor.
