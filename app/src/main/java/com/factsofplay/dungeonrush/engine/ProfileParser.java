@@ -83,6 +83,44 @@ public final class ProfileParser {
         /** What the font reading changed against ML Kit (for the report). */
         public final List<String> statFixes = new ArrayList<>();
 
+        /** This reading as it is now: PvpScreen fills the one it gets from earlier frames and popups. */
+        public Profile copy() {
+            Profile c = new Profile();
+            c.name = name;
+            c.power = power;
+            c.powerAlts = powerAlts;
+            c.stats.putAll(stats);
+            for (int i = 0; i < tiles.length; i++) {
+                if (tiles[i] == null) continue;
+                Tile t = c.tiles[i] = new Tile();
+                t.rarity = tiles[i].rarity;
+                t.rune = tiles[i].rune;
+                t.runeDigits = tiles[i].runeDigits;
+                t.levels.addAll(tiles[i].levels);
+                t.cx = tiles[i].cx;
+                t.cy = tiles[i].cy;
+            }
+            c.pitch = pitch;
+            c.petY = petY;
+            c.petXs.addAll(petXs);
+            c.petCircles = petCircles;
+            c.weaponName = weaponName;
+            c.weaponRanged = weaponRanged;
+            c.powerBox = powerBox;
+            c.nameBox = nameBox;
+            c.statLines.addAll(statLines);
+            c.own = own;
+            c.pets.addAll(pets);
+            c.petLevels.putAll(petLevels);
+            c.knownItems.putAll(knownItems);
+            c.knownWeapon = knownWeapon;
+            c.buttonsTop = buttonsTop;
+            c.statRows = statRows;
+            c.fontStats.putAll(fontStats);
+            c.statFixes.addAll(statFixes);
+            return c;
+        }
+
         /** Stat lines on screen that neither the font nor ML Kit could read. */
         public int unreadStats() {
             return Math.max(0, statRows - stats.size());

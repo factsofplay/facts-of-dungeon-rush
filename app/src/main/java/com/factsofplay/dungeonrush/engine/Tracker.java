@@ -34,6 +34,10 @@ import java.util.List;
  *
  * The frame the lines stand for is kept tile by tile: a changed tile is copied in when its part is read, an unchanged
  * one keeps its old pixels, so a slow change (a fade) adds up until its tile counts as changed.
+ *
+ * Which frames come here at all is FrameGate's decision; it may name tiles whose changes are to be left out (the fight
+ * behind a popup): they keep their old lines and pixels until a frame is read without leaving them out. keep() and
+ * back() hold the state of one screen, so that returning to it needs no reading.
  */
 public final class Tracker {
     /** Detection input pixels of context on each side of a changed part (about 110 frame pixels at 1600). */
@@ -61,14 +65,43 @@ public final class Tracker {
     private final PaddleOcr.RecCache cache = new PaddleOcr.RecCache();
 
     public void reset() {
-        base = null;
+        base = keptBase = null;
         lines = new ArrayList<>();
         crops = new ArrayList<>();
         cache.clear();
     }
 
+    private int[] keptBase;
+    private List<PaddleOcr.Line> keptLines;
+    private List<PaddleOcr.Crop> keptCrops;
+
+    /**
+     * Keeps the last frame's state for back() (one at a time). Its pixels are not copied: a whole read takes new ones,
+     * and after a read in parts of this same screen keep() is to be called again (or the state is not used).
+     */
+    public void keep() {
+        keptBase = base;
+        keptLines = lines;
+        keptCrops = crops;
+    }
+
+    /** The kept screen is on again: the next frame is compared with it. */
+    public void back() {
+        if (keptBase == null || keptBase.length != bw * bh) return;
+        base = keptBase;
+        lines = keptLines;
+        crops = keptCrops;
+    }
+
     public PaddleOcr.Result read(int[] argb, int w, int h, PaddleOcr.Config cfg, PaddleOcr.Runner det,
                                  PaddleOcr.Runner rec, String[] chars, PaddleOcr.Runner rec2, String[] chars2) throws Exception {
+        return read(argb, w, h, cfg, det, rec, chars, rec2, chars2, null);
+    }
+
+    /** @param ignored tiles (TILE, row by row) whose changes do not count in this frame, or null */
+    public PaddleOcr.Result read(int[] argb, int w, int h, PaddleOcr.Config cfg, PaddleOcr.Runner det,
+                                 PaddleOcr.Runner rec, String[] chars, PaddleOcr.Runner rec2, String[] chars2,
+                                 boolean[] ignored) throws Exception {
         long t0 = System.nanoTime();
         PaddleOcr.Result r = new PaddleOcr.Result();
         int[] size = PaddleOcr.detSize(w, h, cfg.limitType, cfg.side);
@@ -78,6 +111,8 @@ public final class Tracker {
             return whole(argb, w, h, cfg, det, rec, chars, rec2, chars2, r, t0, "colour blocks off the 32 pixel steps");
         boolean[] changed = FrameDiff.changedTiles(base, argb, w, h, TILE);
         int tx = (w + TILE - 1) / TILE, ty = (h + TILE - 1) / TILE;
+        if (ignored != null && ignored.length == changed.length)
+            for (int i = 0; i < changed.length; i++) if (ignored[i]) changed[i] = false;
         int n = 0;
         for (boolean b : changed) if (b) n++;
         r.changedTiles = n;
@@ -148,23 +183,23 @@ public final class Tracker {
             r.grown++;
         }
         // old lines stay unless they sit on a changed tile, inside a part, or under a new line
-        List<PaddleOcr.Line> keptLines = new ArrayList<>();
-        List<PaddleOcr.Crop> keptCrops = new ArrayList<>();
+        List<PaddleOcr.Line> oldLines = new ArrayList<>();
+        List<PaddleOcr.Crop> oldCrops = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             PaddleOcr.Line l = lines.get(i);
             double[] b = bounds(l.quad);
             if (onChanged(changed, tx, ty, b) || insideAPart(b, parts, w, h, dw, dh) || underANew(b, fresh)) continue;
-            keptLines.add(l);
-            keptCrops.add(crops.get(i));
+            oldLines.add(l);
+            oldCrops.add(crops.get(i));
         }
         r.mode = "parts";
         r.parts = parts.size();
         r.why = parts.size() + " part" + (parts.size() == 1 ? "" : "s") + ", " + Math.round(100.0 * area / dw / dh) + "% of the frame";
         PaddleOcr.Result fr = new PaddleOcr.Result();
         PaddleOcr.Crop[] freshCrops = PaddleOcr.readLines(argb, w, h, fresh, cfg, rec, chars, rec2, chars2, cache, fr);
-        for (int i = 0; i < keptLines.size(); i++) cache.put(keptCrops.get(i), keptLines.get(i));
+        for (int i = 0; i < oldLines.size(); i++) cache.put(oldCrops.get(i), oldLines.get(i));
         cache.endFrame();
-        r.cached = fr.cached + keptLines.size();
+        r.cached = fr.cached + oldLines.size();
         r.reread = fr.reread;
         r.rec2PreMs = fr.rec2PreMs;
         r.rec2RunMs = fr.rec2RunMs;
@@ -173,7 +208,7 @@ public final class Tracker {
         r.recRunMs = fr.recRunMs;
         // all lines in reading order (as PaddleOcr.boxes sorts them)
         List<Object[]> all = new ArrayList<>();
-        for (int i = 0; i < keptLines.size(); i++) all.add(new Object[]{keptLines.get(i), keptCrops.get(i)});
+        for (int i = 0; i < oldLines.size(); i++) all.add(new Object[]{oldLines.get(i), oldCrops.get(i)});
         for (int i = 0; i < fresh.size(); i++) all.add(new Object[]{fr.lines.get(i), freshCrops[i]});
         order(all);
         lines = new ArrayList<>();

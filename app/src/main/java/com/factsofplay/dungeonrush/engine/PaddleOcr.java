@@ -301,8 +301,13 @@ public final class PaddleOcr {
      * its threads spinning or sleeping, pinned or not; sleeping made a whole read 650 ms instead of 390. On the
      * desktop (2 cores, 15 frames) two reader threads on one 1-thread session against one 2-thread session: 745
      * against 903 ms of CPU a frame, 397 against 466 ms, the same lines.
+     * v1.1.2: two threads for everything (detection, readers, the Java steps: Ocr.read), and detection's second one
+     * sleeps instead of spinning. The phone heated up (issue #8), and weaker phones have fewer fast cores. On the
+     * desktop (6 screens, 261 lines, each setting in its own process, two rounds of three): 0.86 to 1.03 s of CPU a
+     * whole read against 2.0 to 2.4 with four, 473 to 559 ms against 356 to 436, the same lines. One thread: 0.77 to
+     * 1.35 s of CPU, 761 to 1262 ms.
      */
-    public static final Config LIVE = REREAD98.recModels("am").pin().batch(1).par(4, 1);
+    public static final Config LIVE = REREAD98.recModels("am").pin().batch(1).threads(2).par(2, 1).noSpin();
 
     /** A model's dictionary: the model's name without a variant suffix (v6s_rec_f16 reads with v6s_rec's). */
     public static String dictOf(String model) {

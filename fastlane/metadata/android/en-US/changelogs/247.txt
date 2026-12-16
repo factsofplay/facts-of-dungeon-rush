@@ -1,0 +1,3 @@
+- The app makes the phone work less (#8). It reads the screen only when something new shows up, so the fight on the battle screen is no longer read over and over. Popups, cards and lists are still read when they open or change.
+- Reading the screen now takes two CPU threads instead of four. One reading takes a little longer but costs less.
+- Bug reports now also count the screen frames that were not read.

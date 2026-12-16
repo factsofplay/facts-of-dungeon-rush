@@ -29,6 +29,8 @@ import android.view.Gravity;
 import android.view.WindowManager;
 
 import com.factsofplay.dungeonrush.engine.EnchantParser;
+import com.factsofplay.dungeonrush.engine.FrameGate;
+import com.factsofplay.dungeonrush.engine.OverlayCover;
 import com.factsofplay.dungeonrush.engine.BadgeSampler;
 import com.factsofplay.dungeonrush.engine.GlyphBank;
 import com.factsofplay.dungeonrush.engine.GlyphLearner;
@@ -38,6 +40,8 @@ import com.factsofplay.dungeonrush.engine.OcrWords;
 import com.factsofplay.dungeonrush.engine.PaddleOcr;
 import com.factsofplay.dungeonrush.engine.PickParser;
 import com.factsofplay.dungeonrush.engine.ProfileParser;
+import com.factsofplay.dungeonrush.engine.ReaderStats;
+import com.factsofplay.dungeonrush.engine.ScreenNeed;
 import com.factsofplay.dungeonrush.engine.Slot;
 
 import java.nio.ByteBuffer;
@@ -46,9 +50,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Foreground service: captures the screen ~1.5x per second, OCRs it and hands each frame to the
- * screen handlers (Pick One, item detail, Enchantment, Companion). Owns capture, threads, the overlay
- * window and its visibility; what happens on each screen lives in the *Screen classes.
+ * Foreground service: looks at the screen 5x per second, reads the frames that may show something new with OCR
+ * (FrameGate decides) and hands each to the screen handlers (Pick One, item detail, Enchantment, Companion). Owns
+ * capture, threads, the overlay window and its visibility; what happens on each screen lives in the *Screen classes.
  */
 public class CaptureService extends Service implements ScreenHost {
     public static final String EXTRA_CODE = "code";
@@ -58,7 +62,12 @@ public class CaptureService extends Service implements ScreenHost {
 
     private static final String TAG = "FactsOfPlay";
     private static final String CHANNEL = "capture";
-    private static final long INTERVAL_MS = 650;
+    /** A look is cheap (FrameGate: no model, no full copy of the frame); a popup is found sooner than at the old 650 ms. */
+    private static final long LOOK_MS = 200;
+    /** While a popup is still opening. */
+    private static final long LOOK_SOON_MS = 80;
+    /** Asking Android which app is in front costs calls into the system: not on every look. */
+    private static final long VISIBILITY_MS = 650;
     // Android sends no frames while the screen does not change (the game pauses on Pick One).
     // After this long without a new frame, the last frame is final.
     private static final long SETTLE_MS = 400;
@@ -73,9 +82,15 @@ public class CaptureService extends Service implements ScreenHost {
     private volatile Ocr ocr;
     private HandlerThread ocrThread;
     private Handler ocrHandler;
-    /** Reading times of the last frames, for a summary line in the log every STATS_EVERY frames. */
-    private final List<long[]> ocrStats = new ArrayList<>();
-    private static final int STATS_EVERY = 100;
+    /** The frames of the current block, for a summary line in the log. Worker thread. */
+    private final ReaderStats stats = new ReaderStats();
+    /** Whether a frame is read at all. Worker thread. */
+    private final FrameGate gate = new FrameGate();
+    /** A frame to be read if no newer one comes (FrameGate.Act.WAIT); its buffer stays open until then. */
+    private Image held;
+    private int[] rowBuf;
+    /** The last read frame for the handlers, to hand out again (FrameGate.Repeat.AGAIN), and the idle screen's. */
+    private Runnable lastFrame, homeFrame;
     private WindowManager wm;
     private OverlayView overlay;
     private int width, height;
@@ -145,7 +160,7 @@ public class CaptureService extends Service implements ScreenHost {
         width = size.x;
         height = size.y;
 
-        reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2);
+        reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3);   // one may be held
         display = projection.createVirtualDisplay("factsofplay", width, height, dm.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader.getSurface(), null, worker);
         ocrThread = new HandlerThread("ocr");
@@ -213,7 +228,7 @@ public class CaptureService extends Service implements ScreenHost {
         public void run() {
             if (!running) return;
             if (!busy) captureOnce();
-            worker.postDelayed(this, INTERVAL_MS);
+            worker.postDelayed(this, LOOK_MS);
         }
     };
 
@@ -225,66 +240,178 @@ public class CaptureService extends Service implements ScreenHost {
     private static final long HIDDEN_INTERVAL_MS = 3000;
     private long hiddenReadAt;
 
+    private long visibilityAt;
+
     private void captureOnce() {
         Image img = null;
         try {
-            updateVisibility();
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - visibilityAt >= VISIBILITY_MS) {
+                visibilityAt = now;
+                updateVisibility();
+            }
             img = reader.acquireLatestImage();
             if (img != null && hiddenStale) {
-                long now = android.os.SystemClock.uptimeMillis();
                 if (now - hiddenReadAt < HIDDEN_INTERVAL_MS) return;   // the frame is let go (closed below)
                 hiddenReadAt = now;
             }
             if (img == null) {
-                // Screen is still: the last frame we saw is final.
-                if (System.currentTimeMillis() - lastFrameAt > SETTLE_MS) {
-                    pick.onStill();
-                    detail.onStill();
-                    enchant.onStill();
-                    pet.onStill();
-                    pvp.onStill();
-                    own.onStill();
-                    ownItem.onStill();
+                long quiet = System.currentTimeMillis() - lastFrameAt;
+                // the change that was still going on (or waiting for its turn) ended with the frame held
+                if (held != null && quiet >= LOOK_SOON_MS) {
+                    gate.settled(now);
+                    img = held;
+                    held = null;
+                    read(img);
+                    return;
                 }
+                // Screen is still: the last frame we saw is final.
+                if (quiet > SETTLE_MS) still();
                 return;
             }
             lastFrameAt = System.currentTimeMillis();
-            Bitmap bmp = toBitmap(img);
-            busy = true;
-            ocrHandler.post(() -> {
-                try {
-                    Ocr o = ocr;
-                    if (o == null) return;   // still loading, or failed to load (logged)
-                    final long ocrStart = android.os.SystemClock.uptimeMillis();
-                    PaddleOcr.Result r;
-                    try {
-                        r = o.read(bmp);
-                    } catch (Throwable e) {
-                        Log.w(TAG, "ocr", e);
-                        o.reset();   // the next frame is read as a whole
-                        logOnceAMinute("Text reader failed on a frame: " + e);
-                        return;
+            release();
+            if (ocr == null) return;   // the text reader is still loading
+            long cpu = android.os.Debug.threadCpuTimeNanos();
+            thin(img);
+            OverlayView drawn = overlay;
+            boolean[] covered = drawn == null ? null : drawn.cover.at(now);
+            // another size: the screen turned, the overlay is not drawn anew yet
+            gate.cover(covered != null && covered.length == OverlayCover.cells(img.getWidth()) * OverlayCover.cells(img.getHeight()) ? covered : null);
+            // behind another app a look comes only every HIDDEN_INTERVAL_MS: nothing to wait for
+            FrameGate.Act act = gate.look(now, eager || hiddenStale, pvp.fightExpected());
+            stats.looked(android.os.Debug.threadCpuTimeNanos() - cpu);
+            eager = false;
+            switch (act) {
+                case READ:
+                    read(img);
+                    break;
+                case HOME:
+                    stats.known();
+                    forgePopupSeen = maxItemSeen = pickUp = false;
+                    lastFrame = homeFrame;
+                    ocrHandler.post(() -> { Ocr o = ocr; if (o != null) o.back(); });
+                    again(now);
+                    break;
+                case WAIT:
+                    held = img;
+                    img = null;
+                    if (gate.moving()) {
+                        worker.removeCallbacks(soon);
+                        worker.postDelayed(soon, LOOK_SOON_MS);
                     }
-                    lastOcrMs = android.os.SystemClock.uptimeMillis() - ocrStart;
-                    noteOcr(r);
-                    learnGlyphs(r, bmp);
-                    onText(OcrWords.text(r.lines), OcrWords.boxes(r.lines), bmp);
-                } catch (Throwable e) {
-                    Log.w(TAG, "frame", e);
-                    logOnceAMinute("A frame could not be handled: " + e);
-                } finally {
-                    busy = false;
-                    bmp.recycle();
-                    // a Pick One seen once: the next frame now (lookSoon)
-                    if (wantNext) worker.post(soonNow);
-                }
-            });
+                    // fall through: an idle screen's lines still count
+                default:
+                    stats.skipped();
+                    again(now);
+            }
+            noteBlock();
         } catch (Exception e) {
             busy = false;
+            gate.reset();
             Log.w(TAG, "capture", e);
         } finally {
             if (img != null) img.close();
         }
+    }
+
+    private void release() {
+        if (held != null) held.close();
+        held = null;
+    }
+
+    /** Every few rows of the frame into the gate, straight from the image's buffer. */
+    private void thin(Image img) {
+        Image.Plane plane = img.getPlanes()[0];
+        int w = img.getWidth(), h = img.getHeight(), stride = plane.getRowStride() / 4;
+        java.nio.IntBuffer px = plane.getBuffer().order(java.nio.ByteOrder.nativeOrder()).asIntBuffer();
+        if (rowBuf == null || rowBuf.length < w) rowBuf = new int[w];
+        gate.size(w, h);
+        for (int y = 0; y < h; y += FrameGate.rowStep()) {
+            px.position(y * stride);
+            px.get(rowBuf, 0, w);
+            gate.row(y, rowBuf, 0);
+        }
+    }
+
+    /** A frame that was not read: what the handlers get for it (FrameGate.repeat). */
+    private void again(long now) {
+        switch (gate.repeat(now)) {
+            case AGAIN:
+                if (lastFrame != null) lastFrame.run();
+                break;
+            case STILL:
+                // the tracker of the foreground app is corrected by a Pick One on a fresh frame (pickFrameSeen)
+                if (pickUp) pickFrameSeen();
+                still();
+                break;
+            default:
+        }
+    }
+
+    /** The last frame read shows a Pick One. */
+    private boolean pickUp;
+
+    private void still() {
+        pick.onStill();
+        detail.onStill();
+        enchant.onStill();
+        pet.onStill();
+        pvp.onStill();
+        own.onStill();
+        ownItem.onStill();
+    }
+
+    /** Reads the frame on the OCR thread; onText hands it to the handlers and ends with readDone. */
+    private void read(Image img) {
+        Bitmap bmp = toBitmap(img);
+        boolean[] ignored = gate.ignored();
+        busy = true;
+        boolean posted = ocrHandler.post(() -> {
+            boolean handed = false;
+            try {
+                Ocr o = ocr;
+                if (o == null) return;   // still loading, or failed to load (logged)
+                final long ocrStart = android.os.SystemClock.uptimeMillis();
+                PaddleOcr.Result r;
+                try {
+                    r = o.read(bmp, ignored);
+                } catch (Throwable e) {
+                    Log.w(TAG, "ocr", e);
+                    o.reset();   // the next frame is read as a whole
+                    logOnceAMinute("Text reader failed on a frame: " + e);
+                    return;
+                }
+                final long ms = android.os.SystemClock.uptimeMillis() - ocrStart;
+                lastOcrMs = ms;
+                worker.post(() -> noteOcr(r, ms));
+                learnGlyphs(r, bmp);
+                onText(OcrWords.text(r.lines), OcrWords.boxes(r.lines), bmp);
+                handed = true;
+            } catch (Throwable e) {
+                Log.w(TAG, "frame", e);
+                logOnceAMinute("A frame could not be handled: " + e);
+            } finally {
+                bmp.recycle();
+                if (!handed) worker.post(() -> {
+                    gate.reset();   // nothing is known of this frame: the next one is read whole
+                    busy = false;
+                });
+            }
+        });
+        if (!posted) busy = false;
+    }
+
+    /** The handlers had the frame just read (worker thread). */
+    private void readDone(FrameGate.Need need, int[][] focus, Runnable frame) {
+        lastFrame = frame;
+        if (gate.done(need, focus)) {
+            homeFrame = frame;
+            ocrHandler.post(() -> { Ocr o = ocr; if (o != null) o.keep(); });
+        }
+        busy = false;
+        // a Pick One seen once: the next frame now (lookSoon)
+        if (wantNext) worker.post(soonNow);
     }
 
     /** The text reader (on the OCR thread). */
@@ -298,7 +425,7 @@ public class CaptureService extends Service implements ScreenHost {
         try {
             Ocr o = Ocr.open(this);
             ocr = o;
-            startBlock();
+            worker.post(this::startBlock);
             Store.log(this, "Text reader ready: PP-OCR " + PaddleOcr.LIVE.id + ", loaded in "
                     + (android.os.SystemClock.uptimeMillis() - t0) + " ms; " + o.readers + " lines read side by side"
                     + (o.pinnedTo.isEmpty() ? "" : "; detection's extra threads on cores " + o.pinnedTo + " (ids from 1)"));
@@ -363,16 +490,17 @@ public class CaptureService extends Service implements ScreenHost {
         }
     }
 
-    // the current block of STATS_EVERY frames: from when, the app's CPU time then, battery current samples
+    // the current block of frames: from when, the app's CPU time then, battery current samples
     private long blockWall, blockCpu, currentSum;
     private int currentN;
 
     private void startBlock() {
-        ocrStats.clear();
+        stats.clear();
         blockWall = android.os.SystemClock.elapsedRealtime();
         blockCpu = android.os.Process.getElapsedCpuTime();
         currentSum = 0;
         currentN = 0;
+        currentAt = 0;
     }
 
     private long failLoggedAt;
@@ -385,57 +513,33 @@ public class CaptureService extends Service implements ScreenHost {
         Store.log(this, line);
     }
 
+    private long currentAt;
+
+    private void noteOcr(PaddleOcr.Result r, long ms) {
+        stats.read(r, ms);
+        noteBlock();
+    }
+
     /**
-     * Every STATS_EVERY frames a log line: the reading times (a whole read's detection and readers), how the Tracker
-     * read the frames, the app's CPU time (all its threads) and the battery.
+     * Every ReaderStats.BLOCK_MS a log line: the frames skipped and read, the reading times, the app's CPU time (all
+     * its threads) and the battery. While the screen stands still no frame comes and the block goes on.
      */
-    private void noteOcr(PaddleOcr.Result r) {
-        ocrStats.add(new long[]{lastOcrMs, "same".equals(r.mode) ? 0 : "parts".equals(r.mode) ? 1 : 2, r.lines.size(), r.cached,
-                r.detPreMs + r.detRunMs + r.detPostMs, r.cropMs + r.recPreMs + r.recRunMs, r.rec2PreMs + r.rec2RunMs});
+    private void noteBlock() {
+        if (blockWall == 0) return;   // the text reader is not loaded yet
         android.os.BatteryManager bm = (android.os.BatteryManager) getSystemService(BATTERY_SERVICE);
-        if (bm != null) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (bm != null && now - currentAt >= 700) {   // as often as before: once a frame, then 650 ms apart
+            currentAt = now;
             long ua = bm.getLongProperty(android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
             if (ua != Long.MIN_VALUE && ua != Integer.MIN_VALUE) {
                 currentSum += ua;
                 currentN++;
             }
         }
-        if (ocrStats.size() < STATS_EVERY) return;
-        long[] ms = new long[ocrStats.size()];
-        List<Long> whole = new ArrayList<>(), dets = new ArrayList<>(), reads = new ArrayList<>(), rereads = new ArrayList<>();
-        int[] modes = new int[3];
-        long lines = 0, cached = 0;
-        for (int i = 0; i < ms.length; i++) {
-            long[] e = ocrStats.get(i);
-            ms[i] = e[0];
-            modes[(int) e[1]]++;
-            if (e[1] == 2) {
-                whole.add(e[0]);
-                dets.add(e[4]);
-                reads.add(e[5]);
-                rereads.add(e[6]);
-            }
-            lines += e[2];
-            cached += e[3];
-        }
-        java.util.Arrays.sort(ms);
-        java.util.Collections.sort(whole);
-        java.util.Collections.sort(dets);
-        java.util.Collections.sort(reads);
-        java.util.Collections.sort(rereads);
-        double wallS = (android.os.SystemClock.elapsedRealtime() - blockWall) / 1000.0;
+        if (now - blockWall < ReaderStats.BLOCK_MS) return;
         long cpuMs = android.os.Process.getElapsedCpuTime() - blockCpu;
-        StringBuilder line = new StringBuilder("Text reader, last " + ms.length + " frames: median "
-                + ms[ms.length / 2] + " ms" + (whole.isEmpty() ? "" : " (whole reads " + whole.get(whole.size() / 2)
-                + ": detection " + dets.get(dets.size() / 2) + ", tiny reader " + reads.get(reads.size() / 2)
-                + ", small reader " + rereads.get(rereads.size() / 2) + ")")
-                + ", slowest " + ms[ms.length - 1] + " ms; unchanged " + modes[0] + ", read in parts " + modes[1]
-                + ", read whole " + modes[2] + "; lines " + lines + ", taken from the frame before " + cached);
-        line.append(String.format(java.util.Locale.US, "; app CPU %.2f s a second, %d ms a frame (%.0f s)",
-                cpuMs / 1000.0 / Math.max(wallS, 0.001), cpuMs / ms.length, wallS));
-        line.append(battery(bm));
-        Store.log(this, line.toString());
-        ocrStats.clear();
+        Store.log(this, stats.line((now - blockWall) / 1000.0, cpuMs) + battery(bm));
+        startBlock();
     }
 
     /** "; battery 36.5 °C, battery current -812345 on average, not charging; thermal status 0, headroom 0.61". */
@@ -459,10 +563,6 @@ public class CaptureService extends Service implements ScreenHost {
             }
         } catch (Exception ignored) {
         }
-        currentSum = 0;
-        currentN = 0;
-        blockWall = android.os.SystemClock.elapsedRealtime();
-        blockCpu = android.os.Process.getElapsedCpuTime();
         return b.toString();
     }
 
@@ -501,7 +601,7 @@ public class CaptureService extends Service implements ScreenHost {
         }
         final com.factsofplay.dungeonrush.engine.AutoLootParser.Result autoLoot = loot;
         final String autoLootFail = lootFail;
-        // half size, kept only if a reading of this frame fails (Store.endFrame)
+        // half size, saved only if a reading of this frame fails, now or when it is handed out again (Store.endFrame)
         Bitmap shot = null;
         try {
             shot = Bitmap.createScaledBitmap(bmp, bmp.getWidth() / 2, bmp.getHeight() / 2, true);
@@ -542,28 +642,61 @@ public class CaptureService extends Service implements ScreenHost {
         }
         final BadgeSampler.Pixels popup = popPx;
         com.factsofplay.dungeonrush.engine.Evidence.use(null);
+        final int screenH = bmp.getHeight();
         worker.post(() -> {
-            com.factsofplay.dungeonrush.engine.Evidence.use(ev);
-            pick.setCards(cards);
-            com.factsofplay.dungeonrush.engine.DetailParser.pixels = popup;
-            com.factsofplay.dungeonrush.engine.OtherItemParser.pixels = popup;
+            FrameGate.Need need = FrameGate.Need.IDLE;
+            int[][] focus = null;
             try {
-                Store.setFrame(boxes, ev);   // the log lines this frame leads to keep its raw OCR and pixels
-                pvp.profileFail = profFail;
-                if (autoLoot != null || !autoLootFail.isEmpty()) onAutoLoot(autoLoot, autoLootFail);
-                else {
-                    autoLootOpen = false;
-                    handle(boxes, badges, profile, screenW, pic);
-                }
-                long failed = Store.endFrame(this);
-                if (failed > 0) Store.saveFailShot(this, failed, frameShot);
+                toHandlers(boxes, ev, cards, popup, profFail, autoLoot, autoLootFail, badges, profile, screenW, pic, frameShot, false);
+                need = needOf(boxes, popup, autoLoot == null && !autoLootFail.isEmpty(), screenW, screenH);
+                if (pickUp) focus = ScreenNeed.cards(boxes, screenW, screenH);
             } finally {
-                com.factsofplay.dungeonrush.engine.DetailParser.pixels = null;
-                com.factsofplay.dungeonrush.engine.OtherItemParser.pixels = null;
-                com.factsofplay.dungeonrush.engine.Evidence.use(null);
-                if (frameShot != null) frameShot.recycle();
+                readDone(need, focus, () -> toHandlers(boxes, ev, cards, popup, profFail, autoLoot, autoLootFail, badges, profile,
+                        screenW, pic, frameShot, true));
             }
         });
+    }
+
+    /** What the screen just handled asks of the next frames. */
+    private FrameGate.Need needOf(List<PickParser.Box> boxes, BadgeSampler.Pixels popup, boolean autoLootUnread, int screenW, int screenH) {
+        pickUp = PickParser.parse(boxes) != null;
+        if (autoLootUnread || (pickUp ? pick.wantsFrames() : pvp.wantsFrames())) return FrameGate.Need.EVERY;
+        com.factsofplay.dungeonrush.engine.DetailParser.pixels = popup;
+        try {
+            return ScreenNeed.of(boxes, screenW, screenH);
+        } finally {
+            com.factsofplay.dungeonrush.engine.DetailParser.pixels = null;
+        }
+    }
+
+    /**
+     * A read frame to the screen handlers (worker thread).
+     * @param again the same frame once more, for one that looked the same and was not read
+     */
+    private void toHandlers(List<PickParser.Box> boxes, com.factsofplay.dungeonrush.engine.Evidence.Frame ev, BadgeSampler.Pixels cards,
+                            BadgeSampler.Pixels popup, String profFail, com.factsofplay.dungeonrush.engine.AutoLootParser.Result autoLoot,
+                            String autoLootFail, Map<Slot, EnchantParser.Badge> badges, ProfileParser.Profile profile, int screenW,
+                            float[] pic, Bitmap frameShot, boolean again) {
+        com.factsofplay.dungeonrush.engine.Evidence.use(ev);
+        pick.setCards(cards);
+        com.factsofplay.dungeonrush.engine.DetailParser.pixels = popup;
+        com.factsofplay.dungeonrush.engine.OtherItemParser.pixels = popup;
+        try {
+            Store.setFrame(boxes, ev);   // the log lines this frame leads to keep its raw OCR and pixels
+            pvp.profileFail = profFail;
+            if (autoLoot != null || !autoLootFail.isEmpty()) onAutoLoot(autoLoot, autoLootFail);
+            else {
+                autoLootOpen = false;
+                // a copy: PvpScreen fills the profile it gets from earlier frames
+                handle(boxes, badges, profile == null ? null : profile.copy(), screenW, pic, again);
+            }
+            long failed = Store.endFrame(this);
+            if (failed > 0) Store.saveFailShot(this, failed, frameShot);
+        } finally {
+            com.factsofplay.dungeonrush.engine.DetailParser.pixels = null;
+            com.factsofplay.dungeonrush.engine.OtherItemParser.pixels = null;
+            com.factsofplay.dungeonrush.engine.Evidence.use(null);
+        }
     }
 
     private Bitmap toBitmap(Image img) {
@@ -633,10 +766,10 @@ public class CaptureService extends Service implements ScreenHost {
 
     /** Runs on the worker thread. Each screen handler gets the frame in turn until one recognises it. */
     private void handle(List<PickParser.Box> boxes, Map<Slot, EnchantParser.Badge> badges,
-                        ProfileParser.Profile profile, int screenW, float[] picture) {
+                        ProfileParser.Profile profile, int screenW, float[] picture, boolean again) {
         enchantSeen = false;
         try {
-            handleScreens(boxes, badges, profile, screenW, picture);
+            handleScreens(boxes, badges, profile, screenW, picture, again);
         } finally {
             // another screen took the frame: the rune layout on the Enchantment screen goes
             if (!enchantSeen) enchant.miss();
@@ -657,8 +790,53 @@ public class CaptureService extends Service implements ScreenHost {
                 : "Game updated: " + old + " -> " + v + " (item names, drop odds and sub stats may have changed)");
     }
 
+    /** The forge level and the popups whose values go into the settings. */
+    private void forgeAndMasteryPopups(List<PickParser.Box> boxes, int screenW) {
+        // forge level: saved silently from the main screen's XP bar; a notice when it changes, and whenever the
+        // Drop Chances / Max Item Level popup is opened (so it is seen that the app read it)
+        int forge = com.factsofplay.dungeonrush.engine.ForgeLevelParser.parse(boxes, screenW);
+        boolean forgePopup = forge > 0 && com.factsofplay.dungeonrush.engine.ForgeLevelParser.lastFromPopup;
+        if (forge > 0) {
+            int old = Store.forgeLevel(this);
+            if (forge != old) {
+                Store.saveForgeLevel(this, forge);
+                notifyUser(old > 0 ? com.factsofplay.dungeonrush.engine.T.m("note.forge.changed", old, forge) : com.factsofplay.dungeonrush.engine.T.m("note.forge", forge));
+            } else if (forgePopup && !forgePopupSeen) {
+                notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.forge.same", forge));
+            }
+        }
+        forgePopupSeen = forgePopup;
+        int bonus = com.factsofplay.dungeonrush.engine.ForgeLevelParser.maxItemLevelBonus(boxes);
+        if (bonus >= 0) {
+            int old = Store.maxItemLevel(this);
+            if (100 + bonus != old) {
+                Store.saveMaxItemLevel(this, 100 + bonus);
+                notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.maxlevel", 100 + bonus, bonus));
+            } else if (!maxItemSeen) {
+                notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.maxlevel.same", 100 + bonus));
+            }
+        } else if (!com.factsofplay.dungeonrush.engine.ForgeLevelParser.lastBonusFailure.isEmpty()
+                && System.currentTimeMillis() - bonusFailLoggedAt > 30000) {
+            bonusFailLoggedAt = System.currentTimeMillis();
+            log(com.factsofplay.dungeonrush.engine.ForgeLevelParser.lastBonusFailure);
+        }
+        maxItemSeen = bonus >= 0;
+        double move = com.factsofplay.dungeonrush.engine.ForgeLevelParser.moveMastery(boxes);
+        if (move > 0) {
+            double oldMove = Store.moveMastery(this);
+            if (Math.abs(move - oldMove) > 1e-3) {
+                Store.saveMoveMastery(this, move);
+                notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.move", String.format(java.util.Locale.US, "x%.2f", move)));
+            }
+        } else if (!com.factsofplay.dungeonrush.engine.ForgeLevelParser.lastMoveFailure.isEmpty()
+                && System.currentTimeMillis() - bonusFailLoggedAt > 30000) {
+            bonusFailLoggedAt = System.currentTimeMillis();
+            log(com.factsofplay.dungeonrush.engine.ForgeLevelParser.lastMoveFailure);
+        }
+    }
+
     private void handleScreens(List<PickParser.Box> boxes, Map<Slot, EnchantParser.Badge> badges,
-                               ProfileParser.Profile profile, int screenW, float[] picture) {
+                               ProfileParser.Profile profile, int screenW, float[] picture, boolean again) {
         try {
             if (pick.maybeConfirm(boxes)) return;
             if (pick.onFrame(boxes)) return;
@@ -682,47 +860,9 @@ public class CaptureService extends Service implements ScreenHost {
             ownItem.miss();
             // another player's profile: never my own gear. Not while the game is behind another app (no panel over it)
             if (!hiddenStale && pvp.onFrame(boxes, profile, screenW, picture)) return;
-            // forge level: saved silently from the main screen's XP bar; a notice when it changes, and whenever the
-            // Drop Chances / Max Item Level popup is opened (so it is seen that the app read it)
-            int forge = com.factsofplay.dungeonrush.engine.ForgeLevelParser.parse(boxes, screenW);
-            boolean forgePopup = forge > 0 && com.factsofplay.dungeonrush.engine.ForgeLevelParser.lastFromPopup;
-            if (forge > 0) {
-                int old = Store.forgeLevel(this);
-                if (forge != old) {
-                    Store.saveForgeLevel(this, forge);
-                    notifyUser(old > 0 ? com.factsofplay.dungeonrush.engine.T.m("note.forge.changed", old, forge) : com.factsofplay.dungeonrush.engine.T.m("note.forge", forge));
-                } else if (forgePopup && !forgePopupSeen) {
-                    notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.forge.same", forge));
-                }
-            }
-            forgePopupSeen = forgePopup;
-            int bonus = com.factsofplay.dungeonrush.engine.ForgeLevelParser.maxItemLevelBonus(boxes);
-            if (bonus >= 0) {
-                int old = Store.maxItemLevel(this);
-                if (100 + bonus != old) {
-                    Store.saveMaxItemLevel(this, 100 + bonus);
-                    notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.maxlevel", 100 + bonus, bonus));
-                } else if (!maxItemSeen) {
-                    notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.maxlevel.same", 100 + bonus));
-                }
-            } else if (!com.factsofplay.dungeonrush.engine.ForgeLevelParser.lastBonusFailure.isEmpty()
-                    && System.currentTimeMillis() - bonusFailLoggedAt > 30000) {
-                bonusFailLoggedAt = System.currentTimeMillis();
-                log(com.factsofplay.dungeonrush.engine.ForgeLevelParser.lastBonusFailure);
-            }
-            maxItemSeen = bonus >= 0;
-            double move = com.factsofplay.dungeonrush.engine.ForgeLevelParser.moveMastery(boxes);
-            if (move > 0) {
-                double oldMove = Store.moveMastery(this);
-                if (Math.abs(move - oldMove) > 1e-3) {
-                    Store.saveMoveMastery(this, move);
-                    notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.move", String.format(java.util.Locale.US, "x%.2f", move)));
-                }
-            } else if (!com.factsofplay.dungeonrush.engine.ForgeLevelParser.lastMoveFailure.isEmpty()
-                    && System.currentTimeMillis() - bonusFailLoggedAt > 30000) {
-                bonusFailLoggedAt = System.currentTimeMillis();
-                log(com.factsofplay.dungeonrush.engine.ForgeLevelParser.lastMoveFailure);
-            }
+            // not from lines handed out again: the battle screen's, kept from before a popup, may show the forge level
+            // of before it
+            if (!again) forgeAndMasteryPopups(boxes, screenW);
             if (mastery.onFrame(boxes, screenW)) return;
             if (detail.onFrame(boxes)) return;
             enchantSeen = true;
@@ -797,6 +937,7 @@ public class CaptureService extends Service implements ScreenHost {
             enchant.hide();
         } else if (visible && hiddenStale) {
             hiddenStale = false;
+            gate.reset();   // the handlers let go of everything when it was hidden: the next frame is read whole
             log("Shown again (game in front)");
             pick.reshow();
         }
@@ -853,9 +994,8 @@ public class CaptureService extends Service implements ScreenHost {
     }
 
     /**
-     * A Pick One read once waits for a second frame or a still screen (SETTLE_MS without one). The usual pace
-     * (INTERVAL_MS) looks again only after 650 ms: this looks once right after the settle time instead
-     * (2026-12-07, "Pick Ones take me too much time").
+     * A Pick One read once waits for a second frame or a still screen (SETTLE_MS without one): this looks once right
+     * after the settle time (2026-12-07, "Pick Ones take me too much time"). Also the quick look while a popup opens.
      */
     private final Runnable soon = () -> {
         if (running && !busy) captureOnce();
@@ -872,9 +1012,12 @@ public class CaptureService extends Service implements ScreenHost {
      * against ML Kit's 1.07 s, 2026-12-11).
      */
     private volatile boolean wantNext;
+    /** The next look is for that second frame: no waiting in the gate. Worker thread. */
+    private boolean eager;
     private final Runnable soonNow = () -> {
         if (running && !busy && wantNext) {
             wantNext = false;
+            eager = true;
             captureOnce();
         }
     };
@@ -922,6 +1065,7 @@ public class CaptureService extends Service implements ScreenHost {
         running = false;
         if (worker != null) worker.removeCallbacksAndMessages(null);
         if (display != null) display.release();
+        release();
         if (reader != null) reader.close();
         if (projection != null) projection.stop();
         if (ocrHandler != null) {

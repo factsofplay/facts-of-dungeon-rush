@@ -1,0 +1,415 @@
+package com.factsofplay.dungeonrush.engine;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import com.factsofplay.dungeonrush.engine.FrameGate.Act;
+import com.factsofplay.dungeonrush.engine.FrameGate.Need;
+import com.factsofplay.dungeonrush.engine.FrameGate.Repeat;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+import org.junit.Test;
+
+/** Which frames are read (issue #8): drawn screens with a fight that never stands still, looked at every 200 ms. */
+public class FrameGateTest {
+    static final int W = 640, H = 1280, T = FrameGate.TILE;
+
+    /** The battle screen: a fight in the middle, a level label and a counter under it. */
+    static int[] battle(long t, int counter) {
+        int[] p = new int[W * H];
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) p[y * W + x] = (x / 20 + y / 20) % 2 == 0 ? 0x404040 : 0x909090;
+        fight(p, t, 1);
+        fill(p, 64, 1088, 100, 1110, 0x200000 + counter * 0x4000);
+        return p;
+    }
+
+    /** Tiles 2..7 x 3..9: another picture at every look. */
+    static void fight(int[] p, long t, int dim) {
+        Random r = new Random(t);
+        for (int y = 3 * T; y < 10 * T; y += 8) for (int x = 2 * T; x < 8 * T; x += 8) {
+            int c = r.nextInt(256) / dim;
+            fill(p, x, y, x + 8, y + 8, c << 16 | c << 8 | c);
+        }
+    }
+
+    static void fill(int[] p, int x0, int y0, int x1, int y1, int c) {
+        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) p[y * W + x] = c;
+    }
+
+    static final int[][] CARDS = {{64, 512, 320, 1152}, {320, 512, 576, 1152}};
+
+    /** The battle dimmed, the fight going on, two cards over its lower part. */
+    static int[] popup(long t, double open, int value) {
+        int[] p = battle(0, 0);
+        fight(p, t, 1);
+        for (int i = 0; i < p.length; i++) {
+            int c = (int) ((p[i] & 255) * (1 - open / 2));
+            p[i] = c << 16 | c << 8 | c;
+        }
+        for (int[] r : CARDS) {
+            int c = (int) (0x30 * open);
+            fill(p, r[0], r[1], r[2], r[3], c << 16 | c << 8 | 0x80);
+        }
+        fill(p, 200, 800, 206, 808, 0x100000 * value);   // a digit on the left card
+        return p;
+    }
+
+    final FrameGate g = new FrameGate();
+    long t = 1000;
+
+    Act look(int[] px, boolean eager, boolean every) {
+        g.size(W, H);
+        for (int y = 0; y < H; y += FrameGate.rowStep()) g.row(y, px, y * W);
+        return g.look(t, eager, every);
+    }
+
+    Act look(int[] px) {
+        return look(px, false, false);
+    }
+
+    /** The battle until it counts as idle and the fight's tiles are learned; returns the reads it took. */
+    int settleOnBattle(long ms) {
+        int reads = 0;
+        for (long end = t + ms; t < end; t += 200)
+            if (look(battle(t, 0)) == Act.READ) { g.done(Need.IDLE, null); reads++; }
+        return reads;
+    }
+
+    /** A popup opens over the battle and is read: it has to stand for one look first. */
+    void open(int[][] focus) {
+        assertEquals(Act.WAIT, look(popup(t, 1, 0)));
+        t += 80;
+        assertEquals(Act.READ, look(popup(t, 1, 0)));
+        assertNull(g.ignored());
+        assertFalse(g.done(Need.SCREEN, focus));
+    }
+
+    @Test
+    public void theFightAloneIsSkipped() {
+        int reads = settleOnBattle(6000);
+        assertTrue("reads while learning " + reads, reads <= 5);
+        int skipped = 0, looks = 0;
+        reads = 0;
+        for (long end = t + 60_000; t < end; t += 200, looks++) {
+            Act a = look(battle(t, 0));
+            if (a == Act.SKIP) skipped++;
+            if (a == Act.READ) { reads++; assertNull(g.ignored()); g.done(Need.IDLE, null); }
+        }
+        // only the safety reads: one in DEEP_IDLE_MS
+        assertEquals(4, reads);
+        assertEquals(looks - 4, skipped);
+    }
+
+    @Test
+    public void aPopupIsReadOnItsSecondFrame() {
+        settleOnBattle(6000);
+        open(null);
+    }
+
+    @Test
+    public void anOpeningPopupIsReadOnceItStands() {
+        settleOnBattle(6000);
+        assertEquals(Act.WAIT, look(popup(t, 0.5, 0)));
+        assertTrue(g.moving());
+        assertEquals(Repeat.NONE, g.repeat(t));      // the battle's lines do not stand for it
+        t += 80;
+        assertEquals(Act.WAIT, look(popup(t, 1, 0)));
+        t += 80;
+        assertEquals(Act.READ, look(popup(t, 1, 0)));
+    }
+
+    /** The first step of a fade changes only some tiles: not read as a small change, and not learned as movement. */
+    @Test
+    public void aPopupsFirstStepIsNotReadByItself() {
+        settleOnBattle(6000);
+        for (int open = 0; open < 3; open++) {
+            int[] first = battle(t, 0);
+            fill(first, 0, 15 * T, W, 20 * T, 0x101010);       // 50 of the 158 calm tiles
+            assertEquals(Act.WAIT, look(first));
+            assertTrue(g.moving());
+            t += 80;
+            assertEquals(Act.WAIT, look(popup(t, 1, 0)));
+            t += 80;
+            assertEquals(Act.READ, look(popup(t, 1, 0)));
+            g.done(Need.SCREEN, CARDS);
+            t += 2000;
+            assertEquals(Act.HOME, look(battle(t, 0)));
+            t += 800;
+        }
+    }
+
+    /** Few frames come (a slow phone): each one that waits is read as the last one, and the fight is learned all the same. */
+    @Test
+    public void theFightIsLearnedFromFramesThatWaited() {
+        int reads = 0;
+        for (int i = 0; i < 60; i++) {
+            Act a = look(battle(t, 0));
+            t += 200;
+            if (a == Act.WAIT) g.settled(t);
+            if (a == Act.WAIT || a == Act.READ) { g.done(Need.IDLE, null); reads++; t += 1000; }
+        }
+        assertTrue("reads " + reads, reads <= 8);
+    }
+
+    @Test
+    public void aPopupThatNeverStandsIsReadAnyway() {
+        settleOnBattle(6000);
+        long from = t;
+        Act a;
+        int i = 0;
+        do {
+            a = look(popup(t, i++ % 2 == 0 ? 0.6 : 1, 0));
+            t += 80;
+        } while (a == Act.WAIT);
+        assertEquals(Act.READ, a);
+        assertTrue(t - 80 - from <= FrameGate.MAX_WAIT_MS + 80);
+    }
+
+    /** Pick One: the second frame confirms the first without another read, whatever the fight around it does. */
+    @Test
+    public void theSecondFrameOfAPickOneNeedsNoRead() {
+        settleOnBattle(6000);
+        open(CARDS);
+        t += 330;
+        assertEquals(Act.SKIP, look(popup(t, 1, 0), true, false));
+        assertEquals(Repeat.AGAIN, g.repeat(t));
+    }
+
+    @Test
+    public void anotherValueOnTheCardIsReadAtOnce() {
+        settleOnBattle(6000);
+        open(CARDS);
+        t += 330;
+        assertEquals(Act.READ, look(popup(t, 1, 5), true, false));
+        g.done(Need.SCREEN, CARDS);
+        t += 200;                                    // not wanted at once: at the usual pace
+        assertEquals(Act.WAIT, look(popup(t, 1, 9)));
+        assertEquals(Repeat.NONE, g.repeat(t));
+        t += 500;
+        assertEquals(Act.READ, look(popup(t, 1, 9)));
+    }
+
+    /** Issues #4 and #6: what was drawn for a screen goes after two frames without it, also when those are not read. */
+    @Test
+    public void theBattleScreenIsKnownAgainAndClearsWhatThePopupLeft() {
+        settleOnBattle(6000);
+        ListPresence tags = new ListPresence();
+        open(null);
+        tags.listFrame();
+        t += 2000;
+        assertEquals(Act.HOME, look(battle(t, 0)));
+        assertEquals(Repeat.AGAIN, g.repeat(t));
+        assertFalse(tags.otherFrame(false));
+        t += 200;
+        assertEquals(Act.SKIP, look(battle(t, 0)));
+        assertEquals(Repeat.AGAIN, g.repeat(t));
+        assertTrue(tags.otherFrame(false));
+        t += 200;
+        assertEquals(Act.SKIP, look(battle(t, 0)));
+        assertEquals(Repeat.STILL, g.repeat(t));     // twice is enough; the handlers' still check goes on
+    }
+
+    /** The same when the screen behind the popup is not known: it is read twice, as before. */
+    @Test
+    public void anUnknownScreenIsReadTwice() {
+        assertEquals(Act.READ, look(popup(t, 1, 0)));
+        g.done(Need.SCREEN, null);
+        t += 700;
+        assertEquals(Act.WAIT, look(battle(t, 0)));
+        while (look(battle(t, 0)) == Act.WAIT) t += 80;   // the fight counts as movement here: MAX_WAIT_MS at most
+        assertFalse(g.done(Need.IDLE, null));
+        t += 200;
+        assertEquals(Act.WAIT, look(battle(t, 0)));
+        assertEquals(Repeat.NONE, g.repeat(t));      // one read can miss a popup: no second miss from it
+        t += 500;
+        assertEquals(Act.READ, look(battle(t, 0)));
+        assertTrue(g.done(Need.IDLE, null));
+    }
+
+    @Test
+    public void whatChangedBehindThePopupIsReadSoonWithoutTheFight() {
+        settleOnBattle(6000);
+        open(null);
+        t += 2000;
+        assertEquals(Act.HOME, look(battle(t, 1)));  // the counter went on
+        t += 200;
+        assertEquals(Act.WAIT, look(battle(t, 1)));
+        assertEquals(Repeat.AGAIN, g.repeat(t));     // the second miss does not wait for it
+        t += 500;
+        assertEquals(Act.READ, look(battle(t, 1)));
+        assertNotNull(g.ignored());
+        assertTrue(g.ignored()[5 * 10 + 4]);         // the fight
+        assertFalse(g.ignored()[17 * 10 + 1]);       // the counter
+        assertTrue(g.done(Need.IDLE, null));
+        t += 200;
+        assertEquals(Act.SKIP, look(battle(t, 1)));
+    }
+
+    @Test
+    public void aCounterOnTheBattleScreenCanWait() {
+        settleOnBattle(6000);
+        long from = t;
+        Act a;
+        while ((a = look(battle(t, 1))) != Act.READ || g.ignored() == null) {
+            if (a == Act.READ) g.done(Need.IDLE, null);
+            t += 200;
+            assertTrue(t - from <= 2 * FrameGate.IDLE_SMALL_MS);
+            if (g.repeat(t) == Repeat.NONE) assertEquals(Act.READ, a);   // its lines still stand
+        }
+        assertFalse(g.ignored()[17 * 10 + 1]);
+    }
+
+    /** No image comes while the screen is still: the frame that had to wait is read then. */
+    @Test
+    public void aHeldFrameIsReadWhenTheScreenStands() {
+        settleOnBattle(6000);
+        assertEquals(Act.WAIT, look(popup(t, 0.5, 0)));
+        t += 200;
+        g.settled(t);
+        assertNull(g.ignored());
+        g.done(Need.SCREEN, null);
+        t += 200;
+        assertFalse(look(popup(0, 0.5, 0)) == Act.HOME);
+    }
+
+    /** A moving picture on a popup (a profile's preview) is left out after a few looks; a value next to it is not. */
+    @Test
+    public void aMovingPreviewIsLearnedAndValuesAreStillRead() {
+        settleOnBattle(6000);
+        open(null);
+        int late = 0;
+        for (int i = 0; i < 20; i++) {
+            t += 200;
+            if (look(popup(t, 1, 0)) == Act.READ) { g.done(Need.SCREEN, null); if (i >= 8) late++; }
+        }
+        assertEquals(0, late);
+        t += 200;
+        assertEquals(Act.READ, look(popup(t, 1, 7)));
+        assertTrue(g.ignored()[5 * 10 + 4]);
+        assertFalse(g.ignored()[12 * 10 + 3]);
+    }
+
+    /** A switch flipped a few times does not count as a moving picture. */
+    @Test
+    public void aValueChangedByHandStaysWatched() {
+        look(popup(0, 1, 0));
+        g.done(Need.SCREEN, null);
+        t += 600;
+        for (int i = 1; i <= 6; i++) {
+            t += 200;
+            assertEquals("change " + i, Act.READ, look(popup(0, 1, i % 2 * 9)));
+            g.done(Need.SCREEN, null);
+            for (int k = 0; k < 4; k++) {
+                t += 200;
+                Act a = look(popup(0, 1, i % 2 * 9));
+                if (a == Act.READ && g.ignored() == null) g.done(Need.SCREEN, null);   // the safety read
+                else assertEquals(Act.SKIP, a);
+            }
+        }
+    }
+
+    @Test
+    public void aKnownScreenIsReadWholeNowAndThen() {
+        look(popup(0, 1, 0));
+        g.done(Need.SCREEN, null);
+        long from = t;
+        do t += 200; while (look(popup(0, 1, 0)) == Act.SKIP);
+        assertEquals(FrameGate.DEEP_SCREEN_MS, t - from);
+        assertNull(g.ignored());
+    }
+
+    @Test
+    public void anUnfinishedReadingKeepsTheOldPaceForAWhile() {
+        look(popup(0, 1, 0));
+        g.done(Need.EVERY, null);
+        List<Long> reads = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            t += 200;
+            if (look(popup(0, 1, 0)) == Act.READ) { reads.add(t); g.done(Need.EVERY, null); }
+        }
+        assertEquals(800, reads.get(1) - reads.get(0));
+        assertTrue("" + reads.size(), reads.size() >= FrameGate.EVERY_MAX && reads.size() <= FrameGate.EVERY_MAX + 1);
+    }
+
+    /** After the opponent list a fight may start: a screen like the known one is read all the same. */
+    @Test
+    public void anExpectedFightIsNotTakenForTheKnownScreen() {
+        settleOnBattle(6000);
+        open(null);
+        t += 1000;
+        Act a = look(battle(t, 0), false, true);
+        assertEquals(Act.WAIT, a);                   // not HOME
+        while ((a = look(battle(t, 0), false, true)) == Act.WAIT) t += 80;
+        assertEquals(Act.READ, a);
+    }
+
+    /** The advice over the cards: a panel over their upper edge, a star on a button. */
+    static int[] advice(int[] px) {
+        fill(px, 72, 480, 568, 560, 0x2B2B2E);
+        fill(px, 280, 1060, 330, 1110, 0xFFD040);
+        return px;
+    }
+
+    /** The cells of advice(). */
+    static boolean[] adviceCells() {
+        int cols = OverlayCover.cells(W), rows = OverlayCover.cells(H);
+        int[] argb = new int[cols * rows];
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
+            if (x >= 72 && x < 568 && y >= 480 && y < 560 || x >= 280 && x < 330 && y >= 1060 && y < 1110)
+                argb[OverlayCover.cell(x, y, W)] = 0xFF000000;
+        return OverlayCover.around(argb, cols, rows);
+    }
+
+    @Test
+    public void theAppsOwnAdviceIsNotReadAgain() {
+        settleOnBattle(6000);
+        open(CARDS);
+        OverlayCover drawn = new OverlayCover();
+        t += 700;
+        drawn.drawn(adviceCells(), t);
+        for (int i = 0; i < 10; i++) {
+            t += 200;
+            g.cover(drawn.at(t));
+            assertEquals("look " + i, Act.SKIP, look(advice(popup(t, 1, 0))));
+        }
+        // a value beside it still counts
+        t += 200;
+        g.cover(drawn.at(t));
+        assertEquals(Act.READ, look(advice(popup(t, 1, 5))));
+    }
+
+    @Test
+    public void theBattleScreenIsKnownWithTheAdviceStillOnIt() {
+        settleOnBattle(6000);
+        open(CARDS);
+        OverlayCover drawn = new OverlayCover();
+        drawn.drawn(adviceCells(), t);
+        t += 1000;
+        g.cover(drawn.at(t));
+        assertEquals(Act.HOME, look(advice(battle(t, 0))));
+        t += 200;
+        drawn.drawn(null, t);                        // gone, but this frame was taken before
+        g.cover(drawn.at(t));
+        assertEquals(Act.SKIP, look(advice(battle(t, 0))));
+        t += 400;
+        g.cover(drawn.at(t));
+        assertEquals(Act.SKIP, look(battle(t, 0)));
+    }
+
+    @Test
+    public void afterAResetTheNextFrameIsReadWhole() {
+        settleOnBattle(6000);
+        g.reset();
+        assertEquals(Act.READ, look(battle(t, 0)));
+        assertNull(g.ignored());
+        assertFalse(g.done(Need.IDLE, null));
+        assertFalse(g.done(Need.IDLE, null));        // reported once
+        assertTrue(g.toString(), g.toString().startsWith("IDLE"));
+    }
+}
