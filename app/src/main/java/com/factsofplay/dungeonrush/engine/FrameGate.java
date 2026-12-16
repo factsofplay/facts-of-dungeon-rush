@@ -1,0 +1,399 @@
+package com.factsofplay.dungeonrush.engine;
+
+import java.util.Arrays;
+
+/**
+ * Decides, before any model runs, whether a captured frame has to be read at all (issue #8, the phone heating up: of
+ * 1600 frames in 20 minutes of Auto loot 1535 were read whole, and most of them showed the battle screen, where there
+ * is nothing to read). Each look compares a thinned copy of the frame (every STEP_X-th pixel of every STEP_Y-th row)
+ * tile by tile with the frame the kept lines were read from and with the look before:
+ *
+ * - tiles that move all the time (the fight, glows, the XP bar) are learned as restless and left out; the others are
+ *   the calm ones;
+ * - most calm tiles changed (a popup dims the whole screen, another screen replaces it): read the whole frame, once it
+ *   stands (at most MAX_WAIT_MS later);
+ * - the calm tiles are those of the last screen nobody needed (HOME, normally the battle after a popup closes): its
+ *   lines are taken back, nothing is read;
+ * - some calm tiles changed: only they are read again (the Tracker gets the restless ones as ignored()). On a Pick One
+ *   only a change inside its cards counts;
+ * - nothing of that: the frame is skipped, except that the whole frame is read every DEEP_*_MS whatever the tiles say.
+ *
+ * What the app's own overlay covers (OverlayCover) never counts as a change: the advice drawn over a Pick One, or left
+ * over the battle for a moment after it closed, asks for no read.
+ *
+ * A skipped frame stands for "the same lines again": see repeat().
+ * Not thread safe: one thread looks and reports the reads.
+ */
+public final class FrameGate {
+    /** What to do with the frame just looked at. */
+    public enum Act {
+        /** The kept lines still stand for it. */
+        SKIP,
+        /** Something is to be read, but not yet: keep the frame, it is the one to read if no other comes (settled). */
+        WAIT,
+        /** Read it (ignored() to the Tracker), then report with done(). */
+        READ,
+        /** The idle screen kept with remembered() is back: take its lines (and the Tracker's state) again. */
+        HOME
+    }
+
+    /** What the last read frame showed. */
+    public enum Need {
+        /** No handler knows it (the battle screen, the shop...). */
+        IDLE,
+        /** A handler read it. */
+        SCREEN,
+        /** A handler knows it but is not done (a line unread, a name still missing): read at the old pace for a while. */
+        EVERY
+    }
+
+    /** What the handlers get for a frame that was not read. */
+    public enum Repeat { NONE, AGAIN, STILL }
+
+    static final int TILE = Tracker.TILE, STEP_X = 2, STEP_Y = 4;
+    /** A pixel's channel differing by more than this has changed (as FrameDiff). */
+    static final int TOL = FrameDiff.TOL;
+    /**
+     * Share of the calm tiles that makes a change another screen. On screenshots of his phone a popup or another screen
+     * changes 80 to 98% of the battle screen's tiles, two battle frames differ in 20 to 26%.
+     */
+    static final double MASS = 0.35;
+    /** Share of the calm tiles moving since the look before that says the change is still going on. */
+    static final double MOVING = 0.05;
+    /** An idle screen with a smaller share of changed tiles than this can wait (a counter, a level). */
+    static final double FEW = 0.08;
+    /** The idle screen is back when at most this share of its calm tiles differs, with at least CALM_MIN calm ones. */
+    static final double HOME_SHARE = 0.02, CALM_MIN = 0.25;
+    static final long MAX_WAIT_MS = 300;
+    /** The pace of reading while something keeps changing (the pace of every frame before this class). */
+    static final long GAP_MS = 650;
+    /** Between two reads of such small changes on an idle screen. */
+    static final long IDLE_SMALL_MS = 5000;
+    /** The whole frame is read at least this often, on an idle screen and on one a handler knows. */
+    static final long DEEP_IDLE_MS = 15000, DEEP_SCREEN_MS = 5000;
+    /** Frames in a row read for EVERY before the screen counts as any other. */
+    static final int EVERY_MAX = 8;
+    /** Reads without a handler before a screen counts as idle (one can miss a popup). */
+    static final int IDLE_READS = 2;
+    /** How often the lines of a read frame are handed out again (handlers count two equal frames or two misses). */
+    static final int AGAIN = 2;
+    /** The screen has stood this long since it was read: the handlers may take it as still. */
+    static final long STILL_MS = 400;
+
+    /**
+     * Idle screens: a change adds HEAT_UP, a look without one takes 1. From HEAT_ON on the tile is restless: one change
+     * is enough for about 5 s (nobody waits for a counter; what changed for good is read when the tile has cooled).
+     * Whether another screen came is asked of all tiles below HEAT_HOT (three changes lately), so a popup that comes in
+     * step by step does not hide behind its own movement.
+     */
+    static final int HEAT_UP = 40, HEAT_ON = 16, HEAT_HOT = 100, HEAT_MAX = 240;
+    /** Other screens, where a value may change by hand: restless only while 4 of the last 8 looks changed. */
+    static final int BUSY_WINDOW = 0xFF, BUSY_MIN = 4;
+
+    private int w, h, cols, rows, tx, ty;
+    private int[] cur, prev, ref;
+    private int[] heat, hist;
+    private boolean[] moved, changed, restless;
+    /** Cells (OverlayCover) the app's overlay covers: on the frame to come, on prev and on ref; null: none. */
+    private boolean[] cover, prevCover, refCover;
+
+    private Need need = Need.IDLE;
+    private int[][] focus;
+    private int idleReads, everyReads;
+    /** Since when many calm tiles differ (0: they do not), and whether they are enough for another screen. */
+    private long changeSince;
+    private boolean mass;
+    /** The idle screen's heat when that began. */
+    private int[] heatBefore;
+    private long readAt, deepAt;
+    private boolean moving, quick, standing;
+    private int againLeft;
+
+    /** The read handed out by look(): its kind and the tiles left out of it. */
+    private boolean reading, readMass;
+    private boolean[] readIgnored;
+
+    // the idle screen to come back to
+    private int[] homeRef, homeHeat;
+    private boolean[] homeCover;
+    private long homeDeepAt;
+    private boolean atHome;
+
+    /** Starts over: the next frame is read whole (the first frame, a failed read, the game in front again). */
+    public void reset() {
+        ref = null;
+        homeRef = homeHeat = null;
+        refCover = homeCover = null;
+        atHome = reading = moving = standing = mass = false;
+        need = Need.IDLE;
+        focus = null;
+        idleReads = everyReads = againLeft = 0;
+        changeSince = 0;
+    }
+
+    /** A frame of this size is coming: give its rows 0, STEP_Y, 2 STEP_Y... to row(), then look(). */
+    public void size(int w, int h) {
+        if (this.w == w && this.h == h && cur != null) return;
+        this.w = w;
+        this.h = h;
+        cols = (w + STEP_X - 1) / STEP_X;
+        rows = (h + STEP_Y - 1) / STEP_Y;
+        tx = (w + TILE - 1) / TILE;
+        ty = (h + TILE - 1) / TILE;
+        cur = new int[cols * rows];
+        prev = null;
+        cover = prevCover = null;
+        heat = new int[tx * ty];
+        hist = new int[tx * ty];
+        moved = new boolean[tx * ty];
+        changed = new boolean[tx * ty];
+        restless = new boolean[tx * ty];
+        reset();
+    }
+
+    /** Row y (a multiple of STEP_Y) of the frame, w pixels from src[off]; any order of the colour channels. */
+    public void row(int y, int[] src, int off) {
+        int o = y / STEP_Y * cols;
+        for (int x = 0; x < w; x += STEP_X) cur[o++] = src[off + x];
+    }
+
+    /** What the app's overlay covers on this frame (OverlayCover.at); null: nothing. Before look(). */
+    public void cover(boolean[] cells) {
+        cover = cells;
+    }
+
+    public static int rowStep() {
+        return STEP_Y;
+    }
+
+    /**
+     * @param eager a second frame is wanted now (a Pick One read once): no waiting for the pace or for a standing screen
+     * @param every a screen is expected that must not be taken for the idle one (a fight just started from the list)
+     */
+    public Act look(long now, boolean eager, boolean every) {
+        boolean first = prev == null;
+        if (!first) {
+            compare(prev, cur, prevCover, cover, moved);
+            for (int i = 0; i < moved.length; i++) hist[i] = hist[i] << 1 | (moved[i] ? 1 : 0);
+        }
+        int[] seen = cur;
+        cur = first ? new int[seen.length] : prev;
+        prev = seen;
+        prevCover = cover;
+        standing = moving = false;
+        if (ref == null) return read(now, null, true);
+
+        compare(ref, seen, refCover, cover, changed);
+        boolean idle = need == Need.IDLE;
+        int calm = 0, calmChanged = 0, calmMoved = 0;
+        for (int i = 0; i < changed.length; i++) {
+            if (idle ? heat[i] >= HEAT_HOT : busy(i)) continue;
+            calm++;
+            if (changed[i]) calmChanged++;
+            if (moved[i]) calmMoved++;
+        }
+        if (calmChanged > 0 && !atHome && !every && isHome(seen)) {
+            goHome(now);
+            return Act.HOME;
+        }
+        mass = calmChanged > 0 && calmChanged >= MASS * calm;
+        // less than another screen so far, but maybe the first step of a popup's fade: it changes only the bright tiles
+        boolean few = idle && !mass && calmChanged > 0 && calmChanged >= FEW * calm;
+        boolean wait = false;
+        if (mass || few) {
+            if (changeSince == 0) {
+                changeSince = now;
+                heatBefore = atHome ? heat.clone() : null;
+            }
+            moving = calmMoved > MOVING * calm;
+            wait = moving && !eager && now - changeSince < MAX_WAIT_MS;
+        } else changeSince = 0;
+        if (mass) {
+            // what moved on the way here was the popup, not the idle screen
+            if (atHome && heatBefore != null) homeHeat = heatBefore;
+            return wait ? Act.WAIT : read(now, null, true);
+        }
+        boolean some = false;
+        for (int i = 0; i < changed.length; i++) {
+            heat[i] = moved[i] ? Math.min(HEAT_MAX, heat[i] + HEAT_UP) : Math.max(0, heat[i] - 1);
+            restless[i] = idle ? heat[i] >= HEAT_ON : busy(i);
+            if (changed[i] && !restless[i]) some = true;
+        }
+        if (wait) return Act.WAIT;
+        boolean due = eager || now - readAt >= GAP_MS;
+        if (every || need == Need.EVERY || (idle && idleReads < IDLE_READS) || calm < 0.1 * changed.length)
+            return due ? read(now, null, false) : Act.WAIT;
+        if (few) return due ? read(now, null, false) : Act.WAIT;
+        if (focus != null ? changedIn(focus) : some) {
+            if (idle && !quick) due = now - readAt >= IDLE_SMALL_MS;
+            // until then the lines stand for what an idle screen's handlers look at
+            standing = idle;
+            return due ? read(now, restless.clone(), false) : Act.WAIT;
+        }
+        if (now - deepAt >= (idle ? DEEP_IDLE_MS : DEEP_SCREEN_MS)) return read(now, null, false);
+        standing = true;
+        return Act.SKIP;
+    }
+
+    /** No frame came after one kept with WAIT: the screen stands, that frame is read now. */
+    public void settled(long now) {
+        read(now, null, mass);
+    }
+
+    private Act read(long now, boolean[] ignored, boolean mass) {
+        reading = true;
+        readMass = mass;
+        readIgnored = ignored;
+        readAt = now;
+        changeSince = 0;
+        standing = false;
+        return Act.READ;
+    }
+
+    /** The tiles (Tracker.TILE, row by row) the read need not look at; null: none. */
+    public boolean[] ignored() {
+        return readIgnored;
+    }
+
+    /** The change is still going on: look again soon. */
+    public boolean moving() {
+        return moving;
+    }
+
+    /**
+     * The frame of the last READ was read and handled.
+     *
+     * @param focus the rectangles {x0, y0, x1, y1} that alone matter on this screen (a Pick One's cards), or null
+     * @return true when the frame shows the idle screen to come back to: keep its lines (and the Tracker's state) for
+     *         HOME, in place of the ones before
+     */
+    public boolean done(Need shown, int[][] focus) {
+        if (!reading || prev == null) return false;
+        reading = false;
+        boolean wasHome = atHome;
+        if (readIgnored == null) {
+            ref = prev.clone();
+            refCover = prevCover;
+            deepAt = readAt;
+        } else {
+            for (int j = 0; j < ty; j++)
+                for (int i = 0; i < tx; i++) if (!readIgnored[j * tx + i]) copyTile(prev, ref, i, j);
+            // the tiles not copied keep their old picture: what was covered on either is unknown
+            refCover = OverlayCover.union(refCover, prevCover);
+        }
+        if (readMass) {
+            heat = new int[heat.length];
+            hist = new int[hist.length];
+            idleReads = everyReads = 0;
+        }
+        everyReads = shown == Need.EVERY ? everyReads + 1 : 0;
+        need = shown == Need.EVERY && everyReads > EVERY_MAX ? Need.SCREEN : shown;
+        idleReads = need == Need.IDLE ? idleReads + 1 : 0;
+        this.focus = need == Need.SCREEN ? focus : null;
+        quick = false;
+        againLeft = AGAIN;
+        atHome = need == Need.IDLE && idleReads >= IDLE_READS;
+        if (atHome) {
+            homeRef = ref;
+            homeHeat = heat;
+            homeCover = refCover;
+            homeDeepAt = deepAt;
+        } else if (wasHome) {
+            heat = heat.clone();
+            // read in parts into the idle screen's own picture: that one is gone
+            if (readIgnored != null) homeRef = homeHeat = null;
+        }
+        return atHome;
+    }
+
+    /**
+     * For a frame that was looked at and not read, and for HOME. AGAIN: the handlers get the kept lines once more, as
+     * from a second equal frame (confirmations on two frames, tags cleared after two misses). STILL: they had them
+     * often enough and the screen has stood: as when no frame comes. NONE: the lines may not stand for this frame.
+     */
+    public Repeat repeat(long now) {
+        if (!standing) return Repeat.NONE;
+        if (againLeft > 0) {
+            againLeft--;
+            return Repeat.AGAIN;
+        }
+        return now - readAt >= STILL_MS ? Repeat.STILL : Repeat.NONE;
+    }
+
+    private boolean busy(int i) {
+        return Integer.bitCount(hist[i] & BUSY_WINDOW) >= BUSY_MIN;
+    }
+
+    private boolean isHome(int[] seen) {
+        if (homeRef == null) return false;
+        int calm = 0, off = 0, n = homeHeat.length;
+        for (int i = 0; i < n; i++) if (homeHeat[i] == 0) calm++;   // not moved for a while when it was left
+        if (calm < CALM_MIN * n) return false;
+        for (int i = 0; i < n; i++)
+            if (homeHeat[i] == 0 && differs(homeRef, seen, homeCover, cover, i % tx, i / tx) && ++off > HOME_SHARE * calm) return false;
+        return true;
+    }
+
+    private void goHome(long now) {
+        ref = homeRef;
+        refCover = homeCover;
+        heat = homeHeat;
+        hist = new int[hist.length];
+        deepAt = homeDeepAt;
+        need = Need.IDLE;
+        focus = null;
+        idleReads = IDLE_READS;
+        everyReads = 0;
+        changeSince = 0;
+        readAt = now;
+        againLeft = AGAIN;
+        // what little differs (a title, the level) is read soon, not after IDLE_SMALL_MS
+        quick = standing = atHome = true;
+    }
+
+    private boolean changedIn(int[][] rects) {
+        for (int[] r : rects)
+            for (int j = (r[1] + TILE - 1) / TILE; j < Math.min(ty, r[3] / TILE); j++)
+                for (int i = (r[0] + TILE - 1) / TILE; i < Math.min(tx, r[2] / TILE); i++)
+                    if (changed[j * tx + i]) return true;
+        return false;
+    }
+
+    private void compare(int[] a, int[] b, boolean[] coverA, boolean[] coverB, boolean[] out) {
+        for (int j = 0; j < ty; j++) for (int i = 0; i < tx; i++) out[j * tx + i] = differs(a, b, coverA, coverB, i, j);
+    }
+
+    /** Tile (i, j) differs where neither picture is covered by the overlay. */
+    private boolean differs(int[] a, int[] b, boolean[] coverA, boolean[] coverB, int i, int j) {
+        int x0 = i * TILE / STEP_X, x1 = Math.min(cols, x0 + TILE / STEP_X);
+        for (int y = j * TILE / STEP_Y, y1 = Math.min(rows, y + TILE / STEP_Y); y < y1; y++) {
+            for (int o = y * cols + x0, e = y * cols + x1; o < e; o++) {
+                int p = a[o], q = b[o];
+                if (p == q) continue;
+                if (Math.abs((p >> 16 & 255) - (q >> 16 & 255)) <= TOL && Math.abs((p >> 8 & 255) - (q >> 8 & 255)) <= TOL
+                        && Math.abs((p & 255) - (q & 255)) <= TOL) continue;
+                int cell = OverlayCover.cell((o - y * cols) * STEP_X, y * STEP_Y, w);
+                if (!covered(coverA, cell) && !covered(coverB, cell)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean covered(boolean[] cells, int cell) {
+        return cells != null && cells[cell];
+    }
+
+    private void copyTile(int[] from, int[] to, int i, int j) {
+        int x0 = i * TILE / STEP_X, n = Math.min(cols, x0 + TILE / STEP_X) - x0;
+        for (int y = j * TILE / STEP_Y, y1 = Math.min(rows, y + TILE / STEP_Y); y < y1; y++)
+            System.arraycopy(from, y * cols + x0, to, y * cols + x0, n);
+    }
+
+    @Override
+    public String toString() {
+        int r = 0;
+        if (restless != null) for (boolean b : restless) if (b) r++;
+        return need + (atHome ? " home" : "") + ", " + r + " restless tiles of " + (restless == null ? 0 : restless.length)
+                + (focus == null ? "" : ", focus " + Arrays.deepToString(focus));
+    }
+}

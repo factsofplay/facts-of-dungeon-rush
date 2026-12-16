@@ -175,4 +175,53 @@ public class TrackerTest {
                     }
         }
     }
+
+    /** FrameGate's tiles to leave out: their lines stay as they were, the rest is read. */
+    @Test
+    public void ignoredTilesKeepTheirOldLines() throws Exception {
+        int[][] a = {{50, 100, 250, 140, RED}, {60, 1000, 260, 1040, RED}};
+        int[][] b = {{50, 100, 250, 140, GREEN}, {60, 1000, 260, 1040, GREEN}};
+        int[] runs = new int[1], read = new int[1];
+        long[] area = new long[1];
+        Tracker t = new Tracker();
+        t.read(frame(a), W, H, CFG, det(runs, area), rec(read), CHARS, null, null);
+        boolean[] ignored = new boolean[10 * 19];
+        Arrays.fill(ignored, 0, 5 * 10, true);   // the top
+        PaddleOcr.Result r = t.read(frame(b), W, H, CFG, det(runs, area), rec(read), CHARS, null, null, ignored);
+        assertEquals("parts", r.mode);
+        assertEquals("a", r.lines.get(0).text);
+        assertEquals("b", r.lines.get(1).text);
+        // nothing else changed: no model runs
+        int before = runs[0];
+        r = t.read(frame(b), W, H, CFG, det(runs, area), rec(read), CHARS, null, null, ignored);
+        assertEquals("same", r.mode);
+        assertEquals(before, runs[0]);
+        // without leaving them out the old line is found to be old
+        r = t.read(frame(b), W, H, CFG, det(runs, area), rec(read), CHARS, null, null);
+        assertEquals("b", r.lines.get(0).text);
+    }
+
+    /** A screen kept and gone back to is not read again, and the next change on it is seen. */
+    @Test
+    public void backToAKeptScreen() throws Exception {
+        int[][] a = {{50, 100, 250, 140, RED}, {60, 1000, 260, 1040, RED}};
+        int[] runs = new int[1], read = new int[1];
+        long[] area = new long[1];
+        Tracker t = new Tracker();
+        t.back();                                // nothing kept yet
+        t.read(frame(a), W, H, CFG, det(runs, area), rec(read), CHARS, null, null);
+        t.keep();
+        int[] popup = frame(new int[][]{{0, 0, W, H, 0xff000080}, {100, 500, 300, 540, GREEN}});
+        assertEquals("whole", t.read(popup, W, H, CFG, det(runs, area), rec(read), CHARS, null, null).mode);
+        t.back();
+        int before = runs[0];
+        PaddleOcr.Result r = t.read(frame(a), W, H, CFG, det(runs, area), rec(read), CHARS, null, null);
+        assertEquals("same", r.mode);
+        assertEquals(before, runs[0]);
+        assertEquals(2, r.lines.size());
+        int[][] b = {a[0], {60, 1000, 280, 1040, GREEN}};
+        r = t.read(frame(b), W, H, CFG, det(runs, area), rec(read), CHARS, null, null);
+        assertEquals("parts", r.mode);
+        assertEquals("b", r.lines.get(1).text);
+    }
 }

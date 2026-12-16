@@ -147,7 +147,7 @@ public class PaddleOcrTest {
     @Test
     public void liveSetting() {
         PaddleOcr.Config c = PaddleOcr.LIVE;
-        assertEquals("t1600_reread98_c8_ram_pin_b1_p4x1", c.id);
+        assertEquals("t1600_reread98_c8_ram_pin_b1_t2_p2x1_ns", c.id);
         assertEquals("v6t_det", c.det);
         assertEquals("v6t_rec_am", c.rec);
         assertEquals("v6s_rec_am", c.rec2);
@@ -155,12 +155,12 @@ public class PaddleOcrTest {
         assertEquals("max", c.limitType);
         assertEquals(1600, c.side);
         assertEquals(8, c.chroma);
-        assertEquals(4, c.threads);
+        assertEquals(2, c.threads);
         assertEquals(1, c.batch);
-        assertEquals(4, c.workers);
+        assertEquals(2, c.workers);
         assertEquals(1, c.recThreads);
         assertEquals(1, c.detSplit);
-        assertTrue(c.pinned && c.spin && !c.xnnDet && !c.xnnRec && !c.warm && !c.tracked && !c.profile);
+        assertTrue(c.pinned && !c.spin && !c.xnnDet && !c.xnnRec && !c.warm && !c.tracked && !c.profile);
         assertEquals("v6s_rec", PaddleOcr.dictOf("v6s_rec_am"));
         assertEquals("v6t_rec", PaddleOcr.dictOf("v6t_rec"));
         // every model of the setting, and their dictionaries, are in the app's assets

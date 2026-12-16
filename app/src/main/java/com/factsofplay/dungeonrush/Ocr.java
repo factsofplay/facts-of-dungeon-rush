@@ -39,6 +39,8 @@ final class Ocr {
     /** How many lines are read side by side (threads of the readers' pool). */
     final int readers;
     private final java.util.concurrent.ExecutorService readPool;
+    /** The reading's Java steps (parallel streams) run in here: outside a pool of their own they take every core. */
+    private final java.util.concurrent.ForkJoinPool steps;
 
     /**
      * Detection: one run on cfg.threads threads (its extra threads pinned to the fastest cores). Readers: one session
@@ -58,6 +60,7 @@ final class Ocr {
         chars2 = PaddleOcr.dict(new String(asset(c, DIR + "/" + PaddleOcr.dictOf(cfg.rec2) + ".txt"), "UTF-8"));
         detR = runner(det);
         readers = Math.max(1, Math.min(cfg.workers, Runtime.getRuntime().availableProcessors()));
+        steps = new java.util.concurrent.ForkJoinPool(cfg.threads);
         final int[] n = {0};
         readPool = java.util.concurrent.Executors.newFixedThreadPool(readers, r -> {
             Thread t = new Thread(r, "ocr-read-" + (++n[0]));
@@ -77,13 +80,21 @@ final class Ocr {
         return new Ocr(c.getApplicationContext());
     }
 
-    /** The bitmap's lines (frame pixels), with where the time went and what the Tracker did. */
-    PaddleOcr.Result read(Bitmap bmp) throws Exception {
+    /**
+     * The bitmap's lines (frame pixels), with where the time went and what the Tracker did.
+     * @param ignored the tiles FrameGate leaves out, or null
+     */
+    PaddleOcr.Result read(Bitmap bmp, boolean[] ignored) throws Exception {
         int w = bmp.getWidth(), h = bmp.getHeight();
         if (px == null || px.length != w * h) px = new int[w * h];
         bmp.getPixels(px, 0, w, 0, 0, w, h);
         PaddleOcr.Config cfg = PaddleOcr.LIVE;
-        return tracker.read(px, w, h, cfg, detR, recR, chars, rec2R, chars2);
+        try {
+            return steps.submit(() -> tracker.read(px, w, h, cfg, detR, recR, chars, rec2R, chars2, ignored)).get();
+        } catch (java.util.concurrent.ExecutionException e) {
+            if (e.getCause() instanceof Exception) throw (Exception) e.getCause();
+            throw e;
+        }
     }
 
     /** The next frame is read as a whole (after the screen was off, the projection restarted, ...). */
@@ -91,7 +102,18 @@ final class Ocr {
         tracker.reset();
     }
 
+    /** The last frame read is the screen to come back to (FrameGate.Act.HOME). */
+    void keep() {
+        tracker.keep();
+    }
+
+    /** That screen is on again. */
+    void back() {
+        tracker.back();
+    }
+
     void close() {
+        steps.shutdownNow();
         readPool.shutdownNow();
         for (OrtSession s : new OrtSession[]{det, rec, rec2}) {
             try {
@@ -108,6 +130,7 @@ final class Ocr {
         if (file == null) throw new IllegalStateException("model missing: " + model);
         OrtSession.SessionOptions so = new OrtSession.SessionOptions();
         so.setIntraOpNumThreads(threads);
+        if (!PaddleOcr.LIVE.spin) so.addConfigEntry("session.intra_op.allow_spinning", "0");
         if (!affinities.isEmpty()) so.addConfigEntry("session.intra_op_thread_affinities", affinities);
         return env.createSession(asset(c, DIR + "/" + file), so);
     }

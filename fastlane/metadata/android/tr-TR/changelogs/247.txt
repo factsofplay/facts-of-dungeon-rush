@@ -1,0 +1,3 @@
+- Uygulama telefonu daha az yoruyor (#8). Ekranı yalnız yeni bir şey görününce okuyor; savaş ekranını artık sürekli baştan okumuyor. Pencereler, kartlar ve listeler açılınca ya da değişince yine okunuyor.
+- Okuma dört yerine iki işlemci iş parçacığı kullanıyor. Bir okuma biraz uzun sürüyor ama telefonu daha az yoruyor.
+- Hata raporu artık okunmadan geçilen kareleri de sayıyor.

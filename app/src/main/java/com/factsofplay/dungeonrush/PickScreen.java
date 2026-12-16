@@ -129,6 +129,11 @@ final class PickScreen {
         if (candidate != null && pending != null) accept(pending, true);
     }
 
+    /** A line of this Pick One is unreadable so far: the next frames may read it (SUSPECT_GRACE_MS). */
+    boolean wantsFrames() {
+        return pending != null && pending.suspect;
+    }
+
     void hide() {
         overlayShown = false;
         host.runOnMain(() -> { if (host.overlay() != null) host.overlay().clear(); });

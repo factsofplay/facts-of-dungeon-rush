@@ -8,6 +8,7 @@ import android.graphics.RectF;
 import android.view.View;
 
 import com.factsofplay.dungeonrush.engine.Evaluator;
+import com.factsofplay.dungeonrush.engine.OverlayCover;
 import com.factsofplay.dungeonrush.engine.PickParser;
 import com.factsofplay.dungeonrush.ui.Theme;
 
@@ -263,9 +264,38 @@ public class OverlayView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
+        drawAll(c);
+        cover.drawn(coveredCells(), android.os.SystemClock.uptimeMillis());
+    }
+
+    private void drawAll(Canvas c) {
         drawMain(c);
         drawNotice(c);
         drawTick(c);
+    }
+
+    /** What this view covers on the screen, for the frames captured with it (FrameGate). */
+    final OverlayCover cover = new OverlayCover();
+    private android.graphics.Bitmap small;
+    private int[] smallPx;
+
+    /** The same drawing once more, a pixel for each cell: whatever is drawn here is covered, with a cell around it. */
+    private boolean[] coveredCells() {
+        getLocationOnScreen(loc);
+        android.graphics.Point screen = new android.graphics.Point();
+        getDisplay().getRealSize(screen);
+        int cw = OverlayCover.cells(screen.x), ch = OverlayCover.cells(screen.y);
+        if (small == null || small.getWidth() != cw || small.getHeight() != ch) {
+            small = android.graphics.Bitmap.createBitmap(cw, ch, android.graphics.Bitmap.Config.ARGB_8888);
+            smallPx = new int[cw * ch];
+        }
+        small.eraseColor(0);
+        Canvas c = new Canvas(small);
+        c.scale(1f / OverlayCover.CELL, 1f / OverlayCover.CELL);
+        c.translate(loc[0], loc[1]);
+        drawAll(c);
+        small.getPixels(smallPx, 0, cw, 0, 0, cw, ch);
+        return OverlayCover.around(smallPx, cw, ch);
     }
 
     private void drawMain(Canvas c) {

@@ -91,7 +91,9 @@ final class PvpScreen {
     /** @param picture an item / pet popup's picture corner found in the pixels (OtherItemParser.pictureCorner), or null */
     boolean onFrame(List<PickParser.Box> boxes, ProfileParser.Profile sampled, int screenW, float[] picture) {
         this.picture = picture;
-        if (ProfileParser.isProfileContext(boxes)) {
+        onProfile = ProfileParser.isProfileContext(boxes);
+        fightUnnamed = false;
+        if (onProfile) {
             boolean listWasShowing = list.showing();
             list.profileFrame();
             if (listWasShowing) {
@@ -252,6 +254,22 @@ final class PvpScreen {
         popupFrames = 0;
         popupOcrMs = 0;
         popupFailLogged = false;
+    }
+
+    /** The last frame was a profile; it was the fight screen and the opponent's name was not found on it. */
+    private boolean onProfile, fightUnnamed;
+    private long listAt;
+    /** How long after the opponent list a fight may start. */
+    static final long FIGHT_STARTS_MS = 10_000;
+
+    /** Something on the last frame is still to be read: the profile, the popup over it, or whom the fight is against. */
+    boolean wantsFrames() {
+        return onProfile ? unusable != null || (popupSince > 0 && !popupLogged) : fightUnnamed;
+    }
+
+    /** The list was left just now: the fight screen must be read, not taken for the battle screen known from before. */
+    boolean fightExpected() {
+        return !list.showing() && !onProfile && battleOpp == null && System.currentTimeMillis() - listAt < FIGHT_STARTS_MS;
     }
 
     void onStill() {
@@ -640,6 +658,7 @@ final class PvpScreen {
         }
         if (!shown.isEmpty()) host.tip(clan ? "clan" : "list");
         list.listFrame();
+        listAt = now;
         panelShown = false;
         host.runOnMain(() -> { if (host.overlay() != null) host.overlay().showPvp(v); });
     }
@@ -655,7 +674,10 @@ final class PvpScreen {
         List<String> texts = new java.util.ArrayList<>();
         for (PickParser.Box b : boxes) texts.add(b.text);
         String name = com.factsofplay.dungeonrush.engine.BattleName.find(texts, seenOpps.keySet());
-        if (name == null) return progress;
+        if (name == null) {
+            fightUnnamed = progress;
+            return progress;
+        }
         if (!name.equals(battleOpp) || now - battleAt > BATTLE_MS) host.log("PvP fight screen: opponent " + name);
         battleOpp = name;
         battleAt = now;
@@ -762,6 +784,7 @@ final class PvpScreen {
 
     /** The game is not in front any more (home screen, another app): nothing of PvP may stay on screen. */
     void hide() {
+        onProfile = false;
         boxesKey = null;
         merged = null;
         levelVotes = null;

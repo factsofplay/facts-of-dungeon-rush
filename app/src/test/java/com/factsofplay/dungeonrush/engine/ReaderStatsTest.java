@@ -1,0 +1,37 @@
+package com.factsofplay.dungeonrush.engine;
+
+import static org.junit.Assert.assertEquals;
+
+import org.junit.Test;
+
+public class ReaderStatsTest {
+    private static PaddleOcr.Result r(String mode, int lines, int cached, long det, long rec, long rec2) {
+        PaddleOcr.Result r = new PaddleOcr.Result();
+        r.mode = mode;
+        for (int i = 0; i < lines; i++) r.lines.add(null);
+        r.cached = cached;
+        r.detRunMs = det;
+        r.recRunMs = rec;
+        r.rec2RunMs = rec2;
+        return r;
+    }
+
+    @Test
+    public void countsReadAndSkippedFrames() {
+        ReaderStats s = new ReaderStats();
+        s.read(r("whole", 30, 10, 200, 110, 70), 330);
+        s.read(r("parts", 31, 29, 20, 10, 0), 40);
+        s.read(r("same", 31, 31, 0, 0, 0), 8);
+        for (int i = 0; i < 6; i++) s.skipped();
+        s.known();
+        for (int i = 0; i < 10; i++) s.looked(1_500_000);
+        assertEquals(10, s.frames());
+        assertEquals("Text reader, last 10 frames: median 40 ms (whole reads 330: detection 200, tiny reader 110, small reader 70), "
+                + "slowest 330 ms; skipped 7 (battle screen known 1), unchanged 1, read in parts 1, read whole 1; lines 92, taken from "
+                + "the frame before 70; a look 1.5 ms; app CPU 0.50 s a second, 200 ms a frame (4 s)", s.line(4.0, 2000));
+        s.clear();
+        s.skipped();
+        assertEquals("Text reader, last 1 frames: none read; skipped 1 (battle screen known 0), unchanged 0, read in parts 0, read "
+                + "whole 0; lines 0, taken from the frame before 0; a look 0.0 ms; app CPU 0.00 s a second, 0 ms a frame (1 s)", s.line(1, 0));
+    }
+}
