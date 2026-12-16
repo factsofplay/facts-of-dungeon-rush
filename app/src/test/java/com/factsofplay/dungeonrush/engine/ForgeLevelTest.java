@@ -1,6 +1,9 @@
 package com.factsofplay.dungeonrush.engine;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +41,34 @@ public class ForgeLevelTest {
         assertEquals(93.59, r[5], 1e-9);
         assertEquals(6.25, r[6], 1e-9);
         assertEquals(0.16, r[7], 1e-9);
+    }
+
+    /** Items just sold: the XP gained stands behind the XP, and that is when the level goes up. */
+    @Test
+    public void levelWhileXpIsGained() {
+        for (String xp : new String[]{"1.00M/1.03M", "1.00M/1.03M(+14)", "609.68K/1.06M(+98)", "1.00M/1.03M (+1.2K)"}) {
+            List<PickParser.Box> bar = new ArrayList<>();
+            bar.add(new PickParser.Box(xp, 472, 1591, 796, 1621));
+            bar.add(new PickParser.Box("Lvl", 1148, 1606, 1199, 1636));
+            bar.add(new PickParser.Box("89", 1203, 1606, 1246, 1636));
+            assertEquals(xp, 89, ForgeLevelParser.parse(bar, 1272));
+            assertArrayEquals(new int[]{1148, 1606, 1246, 1636}, ForgeLevelParser.levelBox(bar, 1272));
+        }
+    }
+
+    /** Where the main screen's level stands (FrameGate watches it); the popup's and the item tiles' levels are not it. */
+    @Test
+    public void levelBox() {
+        for (boolean words : new boolean[]{false, true}) {
+            List<PickParser.Box> main = words ? Fixtures.words("162643b2") : Fixtures.boxes("162643b2");
+            int[] at = ForgeLevelParser.levelBox(main, 1182);
+            StringBuilder in = new StringBuilder();
+            for (PickParser.Box b : main) if (b.l >= at[0] && b.r <= at[2] && b.t >= at[1] && b.b <= at[3]) in.append(b.norm());
+            assertTrue(in.toString(), ForgeLevelParser.LVL.matcher(in).matches());
+            List<PickParser.Box> noXp = new ArrayList<>();
+            for (PickParser.Box b : main) if (!b.text.contains("/")) noXp.add(b);
+            assertNull(ForgeLevelParser.levelBox(noXp, 1182));
+        }
     }
 
     /** The Max Item Level mastery: +8 now (Lvl 4), so 108 is the highest level an item can have. */

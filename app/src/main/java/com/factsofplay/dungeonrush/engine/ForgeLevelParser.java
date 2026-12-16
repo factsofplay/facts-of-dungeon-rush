@@ -14,7 +14,8 @@ import java.util.regex.Pattern;
 public final class ForgeLevelParser {
     private ForgeLevelParser() {}
 
-    static final Pattern XP = Pattern.compile("^\\d+(\\.\\d+)?[kmbt]?/\\d+(\\.\\d+)?[kmbt]?$");
+    /** The XP, with what was just gained behind it for a moment: "1.00M/1.03M(+14)". */
+    static final Pattern XP = Pattern.compile("^\\d+(\\.\\d+)?[kmbt]?/\\d+(\\.\\d+)?[kmbt]?(\\(?\\+\\d+(\\.\\d+)?[kmbt]?\\)?)?$");
     /** "Lvl 58", read as "LvI58", "Lv158" (the l as a 1), "Lvl58". */
     static final Pattern LVL = Pattern.compile("^lv[il1|]?(\\d{1,3})$");
     static final Pattern LEVEL = Pattern.compile("^level(\\d{1,3})(?!\\d)");
@@ -38,9 +39,19 @@ public final class ForgeLevelParser {
     /** The last parse() read the Drop Chances popup (opened on purpose), not the main screen's XP bar. */
     public static boolean lastFromPopup;
 
+    /** Where the last parse() read the main screen's level ("Lvl 58"): {x0, y0, x1, y1}; null when it did not. */
+    private static int[] lastBox;
+
+    /** The main screen's level label, {x0, y0, x1, y1}; null when it is not read on this screen. */
+    public static int[] levelBox(List<PickParser.Box> boxes, int screenW) {
+        parse(boxes, screenW);
+        return lastBox;
+    }
+
     /** -1 when no forge level is on screen. */
     public static int parse(List<PickParser.Box> boxes, int screenW) {
         lastFromPopup = false;
+        lastBox = null;
         // the popup ("Level 58" and "Drop Chances" may come as one word each or as two)
         boolean drop = false;
         for (PickParser.Box b : boxes) if (rest(boxes, b).startsWith("dropchance")) drop = true;
@@ -64,13 +75,16 @@ public final class ForgeLevelParser {
                 if (o != b && o.l >= b.r && Math.abs(o.cy() - b.cy()) <= Math.max(b.h(), o.h())) row.add(o);
             row.sort((x, y) -> Integer.compare(x.l, y.l));
             StringBuilder n = new StringBuilder();
+            int[] at = null;
             for (PickParser.Box o : row) {
                 n.append(o.norm());
+                at = at == null ? new int[]{o.l, o.t, o.r, o.b}
+                        : new int[]{at[0], Math.min(at[1], o.t), Math.max(at[2], o.r), Math.max(at[3], o.b)};
                 Matcher m = LVL.matcher(n);
                 if (!m.matches()) continue;
                 boolean extra = n.length() > 2 && n.charAt(2) == '1' && m.group(1).length() > 2;
                 int v = sane(m.group(1), extra || m.group(1).length() == 3);
-                if (v > 0) return v;
+                if (v > 0) { lastBox = at; return v; }
             }
         }
         return -1;

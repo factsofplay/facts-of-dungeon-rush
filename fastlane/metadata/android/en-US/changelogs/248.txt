@@ -1,0 +1,1 @@
+- A new forge level is noticed at once again. In 1.1.2 it took the app about 5 seconds on the battle screen. The phone does not work more for it.

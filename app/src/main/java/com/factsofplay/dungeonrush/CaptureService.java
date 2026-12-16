@@ -29,6 +29,7 @@ import android.view.Gravity;
 import android.view.WindowManager;
 
 import com.factsofplay.dungeonrush.engine.EnchantParser;
+import com.factsofplay.dungeonrush.engine.ForgeLevelParser;
 import com.factsofplay.dungeonrush.engine.FrameGate;
 import com.factsofplay.dungeonrush.engine.OverlayCover;
 import com.factsofplay.dungeonrush.engine.BadgeSampler;
@@ -403,9 +404,9 @@ public class CaptureService extends Service implements ScreenHost {
     }
 
     /** The handlers had the frame just read (worker thread). */
-    private void readDone(FrameGate.Need need, int[][] focus, Runnable frame) {
+    private void readDone(FrameGate.Need need, int[][] focus, int[] level, Runnable frame) {
         lastFrame = frame;
-        if (gate.done(need, focus)) {
+        if (gate.done(need, focus, level)) {
             homeFrame = frame;
             ocrHandler.post(() -> { Ocr o = ocr; if (o != null) o.keep(); });
         }
@@ -646,12 +647,14 @@ public class CaptureService extends Service implements ScreenHost {
         worker.post(() -> {
             FrameGate.Need need = FrameGate.Need.IDLE;
             int[][] focus = null;
+            int[] level = null;
             try {
                 toHandlers(boxes, ev, cards, popup, profFail, autoLoot, autoLootFail, badges, profile, screenW, pic, frameShot, false);
                 need = needOf(boxes, popup, autoLoot == null && !autoLootFail.isEmpty(), screenW, screenH);
                 if (pickUp) focus = ScreenNeed.cards(boxes, screenW, screenH);
+                else if (need == FrameGate.Need.IDLE) level = ForgeLevelParser.levelBox(boxes, screenW);
             } finally {
-                readDone(need, focus, () -> toHandlers(boxes, ev, cards, popup, profFail, autoLoot, autoLootFail, badges, profile,
+                readDone(need, focus, level, () -> toHandlers(boxes, ev, cards, popup, profFail, autoLoot, autoLootFail, badges, profile,
                         screenW, pic, frameShot, true));
             }
         });
