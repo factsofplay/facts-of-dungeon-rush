@@ -189,7 +189,7 @@ public class CaptureService extends Service implements ScreenHost {
         Intent stop = new Intent(this, CaptureService.class).setAction(ACTION_STOP);
         PendingIntent pStop = PendingIntent.getService(this, 1, stop, PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.btn_star_big_on)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(com.factsofplay.dungeonrush.engine.T.t("notif.title"))
                 .setContentText(com.factsofplay.dungeonrush.engine.T.t("notif.text"))
                 .addAction(new Notification.Action.Builder(null, com.factsofplay.dungeonrush.engine.T.t("notif.stop"), pStop).build())
