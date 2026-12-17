@@ -1,5 +1,12 @@
 <p align="right"><a href="README.md">English</a></p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-on-dark.svg">
+    <img src="docs/brand/logo.svg" alt="Facts of Dungeon Rush logosu" width="200">
+  </picture>
+</p>
+
 # Facts of Dungeon Rush
 
 Dungeon Rush mobil oyunu için resmi olmayan bir Android yardımcısı. Oyun ekranını telefonda okur ve hangi eşyayı seçmen gerektiğini söyler.
