@@ -11,9 +11,9 @@ import java.util.regex.Pattern;
 /**
  * The Auto Loot popup ("Tap rarities to keep. The rest is auto-sold."): which rarities reach Pick One, read from the
  * screen instead of guessed from the history (2026-11-30, the user). Each rarity's tile shows its share of the drops
- * at his forge level, and "Kept: 0.32% of drops" is the sum of the ticked ones, so the ticked set is the one whose
+ * at the user's forge level, and "Kept: 0.32% of drops" is the sum of the ticked ones, so the ticked set is the one whose
  * shares add up to it (text only, no tick pixels). The sub stat Filter switch is read from its pixels: grey knob on a
- * grey track = off (2026-11-30), green track with a blue knob = on (his older screenshot 7987d5f5). Which sub stats the filter keeps is
+ * grey track = off (2026-11-30), green track with a blue knob = on (an older screenshot, 7987d5f5). Which sub stats the filter keeps is
  * not read: the list under the switch scrolls; the drop model keeps estimating them from the found items.
  */
 public final class AutoLootParser {
@@ -52,7 +52,7 @@ public final class AutoLootParser {
 
     private static final Pattern PCT = Pattern.compile("^(\\d{1,3}(?:[.,]\\d{1,2})?)%$");
     /**
-     * A tile's share as ML Kit garbles it (report 0805, 2026-12-10, a third of the frames while he ticked rarities):
+     * A tile's share as ML Kit garbles it (report 0805, 2026-12-10, a third of the frames while the user ticked rarities):
      * "40.87" (no %), "56.00l%", "40.87lo" (the % read as l / lo). The game writes shares with two decimals, so two
      * decimals and at most such a tail are a share; the font reads it again where it can.
      */
@@ -69,7 +69,7 @@ public final class AutoLootParser {
     private static final Pattern KEPT = Pattern.compile("kept:?(\\d{1,3}(?:[.,]\\d{1,2})?)%");
 
     /**
-     * A share as text, with the letter O ML Kit reads for a zero next to digits ("O.32%", 2026-11-30 on his
+     * A share as text, with the letter O ML Kit reads for a zero next to digits ("O.32%", 2026-11-30 on the maintainer's
      * Immortal tile: its swirls behind the 0).
      */
     static String num(String s) {
@@ -108,7 +108,7 @@ public final class AutoLootParser {
             shareBox[tier] = best;
         }
         unnamedTiles(boxes, r, shareBox);
-        // the shares read again with the game's font (2026-12-09: 16 of 16 right on his four Auto Loot screenshots,
+        // the shares read again with the game's font (2026-12-09: 16 of 16 right on the maintainer's four Auto Loot screenshots,
         // Divine's "0.01%" too, which ML Kit and Tesseract misread): where it reads a share, it stands
         if (px != null)
             for (int t = 0; t < shareBox.length; t++) {
@@ -232,7 +232,7 @@ public final class AutoLootParser {
     }
 
     /**
-     * The tick in a tile's circle, up-left of its share (report 1834, his screen: 41 - 43% white with the tick, none
+     * The tick in a tile's circle, up-left of its share (report 1834, the maintainer's screen: 41 - 43% white with the tick, none
      * without, the rest the circle's black). Null when the spot is not such a circle.
      */
     static Boolean ticked(PickParser.Box share, BadgeSampler.Pixels px) {

@@ -10,10 +10,10 @@ import java.util.List;
 import org.junit.Test;
 
 /**
- * Issue #11 (2026-12-17 08:11): he upgraded his Celestial wing from Lvl 78 to 79 on the Wings screen. 9bd14d12 is the
+ * Issue #11 (2026-12-17 08:11): the maintainer's Celestial wing went from Lvl 78 to 79 on the Wings screen. 9bd14d12 is the
  * popup before Upgrade (Lvl 78, Health 2.06M, Damage 617.59K, 12/10 stones); d04f853f the frame after it, stats already
  * 2.07M / 621.86K but the label read "78" (2/10 stones), stored as Lvl 78; 83f8ad38 the popup opened again, Lvl 79 with
- * the same stats, which the app called "no change". 9afd1556 is his profile in between: Wing Lvl 79.
+ * the same stats, which the app called "no change". 9afd1556 is the user's own profile in between: Wing Lvl 79.
  */
 public class WingLevelTest {
     static final String BEFORE = "9bd14d12", UPGRADED_OLD_LABEL = "d04f853f", REOPENED = "83f8ad38", PROFILE = "9afd1556";
@@ -74,7 +74,7 @@ public class WingLevelTest {
         assertTrue(DetailParser.apply(build, other));
     }
 
-    /** After the reopened popup, his own profile finds no wing level difference. */
+    /** After the reopened popup, the user's own profile finds no wing level difference. */
     @Test
     public void profileAgreesAfterward() {
         ProfileParser.Profile p = ProfileParser.parseOwn(Fixtures.boxes(PROFILE), 1272, 2772);

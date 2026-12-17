@@ -100,7 +100,7 @@ public class PvpTest {
         assertFalse(ProfileParser.dimmed(opponentB(true), EnchantScreenTest.image("img/profile_oppb_20261112.png")));
     }
 
-    /** What ML Kit read on his phone (log 2026-11-12 23:30): his name in capitals, the swords icon as "M" in "M6.42B", "+5" as "5". */
+    /** What ML Kit read on the maintainer's phone (log 2026-11-12 23:30): the opponent's name in capitals, the swords icon as "M" in "M6.42B", "+5" as "5". */
     @Test
     public void opponentListAsReadOnThePhone() {
         List<ChallengeParser.Row> rows = ChallengeParser.parse(Fixtures.boxes("mlkit_list_20261112_2330"), 1272);

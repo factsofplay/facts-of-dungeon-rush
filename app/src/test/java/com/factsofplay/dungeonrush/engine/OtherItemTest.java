@@ -41,7 +41,7 @@ public class OtherItemTest {
         assertEquals("WEAPON Sacred Spear 8880/0", show(OtherItemParser.parse(Fixtures.words("62699cbe"))));
     }
 
-    /** On his phone (2026-11-16) seven of the eight were read, not the cloak: her tiles are clear, so the gear stands. */
+    /** On the maintainer's phone (2026-11-16) seven of the eight were read, not the cloak: her tiles are clear, so the gear stands. */
     @Test
     public void sevenOfEight() throws Exception {
         // her tile levels from templates learned on the other screenshots

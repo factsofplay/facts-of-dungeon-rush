@@ -9,7 +9,7 @@ import java.util.List;
 
 import org.junit.Test;
 
-/** What a sweep of his 41 reports with the parsers of v205 turned up (2026-12-09), before he ran into it. */
+/** What a sweep of 41 reports with the parsers of v205 turned up (2026-12-09), before the cases came up in use. */
 public class SweepFixesTest {
 
     /** "New Cloak Obtained!" after a Summon: read as a cloak not equipped (it was "Pet popup not read"). */

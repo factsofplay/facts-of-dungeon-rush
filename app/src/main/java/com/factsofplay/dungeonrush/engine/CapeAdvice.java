@@ -69,7 +69,7 @@ public final class CapeAdvice {
         public int winsFrom = -1;
         public double mainAtWinsFrom;
         /**
-         * What the switch really is (2026-11-28, the user: he burns the old cloak to upgrade the new one): the new one
+         * What the switch really is (2026-11-28, the user: the old cloak is burned to upgrade the new one): the new one
          * with the old one burned into it, against the old one with the new one burned into it. -1 = rarity unknown.
          */
         public int candAfter = -1, curAfter = -1;
@@ -108,7 +108,7 @@ public final class CapeAdvice {
 
     /**
      * The badge: the difference in points with its sign; "≈ 0" for a tie the outlook cannot tell from zero; "≈ −0.4"
-     * for a tie it can (2026-12-06: his Green Cloak, the same as the equipped Orange but Double Hit 28.00% instead of
+     * for a tie it can (2026-12-06: the maintainer's Green Cloak, the same as the equipped Orange but Double Hit 28.00% instead of
      * 30.01%, came out -0.39 with a 95% range of -0.56..-0.22 and showed "≈ 0": "it's the very same cloak with 2% less
      * Double Hit, 0 is nonsense").
      */
@@ -127,13 +127,13 @@ public final class CapeAdvice {
     static final double DH_TIE = 1.0;
 
     /**
-     * The tie rule (2026-12-06, the user, after a Knight Cloak with Attack Speed came out +0.9 against his Orange Cloak
+     * The tie rule (2026-12-06, the user, after a Knight Cloak with Attack Speed came out +0.9 against the maintainer's Orange Cloak
      * with Double Hit 30%, and the rarer Knight was advised: "at a 'your call' level I'd expect it to advise the one
-     * with Double Hit on the cloak"). His plan: Double Hit on the wings and the cloak, which are rarely changed, so the
+     * with Double Hit on the cloak"). The user's plan: Double Hit on the wings and the cloak, which are rarely changed, so the
      * looted items do not have to hold it. In a tie the cloak with more Double Hit; equal Double Hit: the rarer one
      * (more main stat per level from here on); same rarity: keep the one on.
      *
-     * 2026-12-07 (report 2242, a Green Cloak with Double Hit 30.11% against his Orange with 30.01%, the same main stat
+     * 2026-12-07 (report 2242, a Green Cloak with Double Hit 30.11% against the maintainer's Orange with 30.01%, the same main stat
      * after the burn, outlook -0.07 (-0.26..+0.13): "Stay", the user: "it should say switch, its Double Hit is
      * higher"): any more Double Hit decides a tie, unless it is under DH_TIE and the outlook clearly says otherwise
      * (then a lower main stat, not the fights' noise, is behind it).
@@ -222,7 +222,7 @@ public final class CapeAdvice {
     }
 
     /**
-     * Only what the pill needs (2026-12-06, the user: "the cloak calculation takes long too"; his phone: about 4 s for
+     * Only what the pill needs (2026-12-06, the user: "the cloak calculation takes long too"; the maintainer's phone: about 4 s for
      * the comparison and 5 s for the outlook): the chance now for both, and after the burn for both, 4 fights against
      * the opponent set. The level it needs to pass (a bisection, up to 8 more), both at one level and the extra draws
      * of a close call are for the log and the panel without a burn: extras(), after the pill, or at once when there is
@@ -340,9 +340,9 @@ public final class CapeAdvice {
     }
 
     /**
-     * The cloak without the sub stats that change nothing for this build (2026-12-07, report 2235: his Orange Cloaks
+     * The cloak without the sub stats that change nothing for this build (2026-12-07, report 2235: the maintainer's Orange Cloaks
      * with Melee 24.02%, 32.63% and 35.62% on a ranged build all came out -6.00, each after its own 6 s): a line that
-     * changes neither the fighter nor damage x health. The streams keep his weapon kind (Strategy.usable), so Melee
+     * changes neither the fighter nor damage x health. The streams keep the build's weapon kind (Strategy.usable), so Melee
      * stays nothing on a ranged build. Cloaks that are the same after this share one result.
      */
     public static Item effective(Build build, Item cape) {

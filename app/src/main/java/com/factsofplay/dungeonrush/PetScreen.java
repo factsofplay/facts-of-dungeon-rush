@@ -58,7 +58,7 @@ final class PetScreen {
         if (sig.equals(done)) return;                                   // already handled while open
         if (!sig.equals(candidate)) {
             // same reading on 2 frames, or still on screen CONFIRM_MS later (2026-12-01, the user: "Pet updated" came
-            // when he closed the popup, the closing frame being the second one)
+            // when the user closed the popup, the closing frame being the second one)
             candidate = sig;
             pending = p;
             host.runOnWorker(() -> { if (sig.equals(candidate) && pending != null) accept(pending); }, CONFIRM_MS);

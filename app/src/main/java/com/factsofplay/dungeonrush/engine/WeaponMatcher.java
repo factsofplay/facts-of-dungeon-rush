@@ -72,7 +72,7 @@ public final class WeaponMatcher {
 
     /**
      * Best placement of one icon around the tile centre (size 0.50..0.66 of the pitch, shifted up to SHIFT). 0.08 was
-     * too little on his 1272 x 2772 phone (2026-12-01, an opponent's Eternal Crossbow 18 px = 0.10 of the pitch off the
+     * too little on the maintainer's 1272 x 2772 phone (2026-12-01, an opponent's Eternal Crossbow 18 px = 0.10 of the pitch off the
      * centre worked out from the OCR boxes: 200.8 there, 110.8 in place; the weapon kind was then guessed from the
      * stats and came out melee).
      */

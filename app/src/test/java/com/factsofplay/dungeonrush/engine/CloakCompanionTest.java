@@ -8,7 +8,7 @@ import java.util.List;
 import org.junit.Test;
 
 /**
- * His Orange Cloak (383486a3, 2026-11-29): "-2.83% Companion" / "Cooldown" on two rows. With the second row lost
+ * The maintainer's Orange Cloak (383486a3, 2026-11-29): "-2.83% Companion" / "Cooldown" on two rows. With the second row lost
  * the sub stat was dropped without a word, and one frame advised against the cloak with it missing.
  */
 public class CloakCompanionTest {

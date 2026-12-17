@@ -45,7 +45,7 @@ public class CapeAdviceTest {
         assertEquals(-4.84, r26.get(Item.COMP_COOLDOWN), 1e-9);
         Item orange = Item.of("Orange Cloak", 0, 0).rarity("Uncommon").add(Item.DAMAGE, 15.8).add(Item.HEALTH, 15.8).add(Item.DOUBLE_HIT, 34.57);
         orange.level = 30;
-        assertEquals(15.0, CapeAdvice.atLevel(orange, 26).get(Item.HEALTH), 1e-9);   // his Orange at Lvl 26
+        assertEquals(15.0, CapeAdvice.atLevel(orange, 26).get(Item.HEALTH), 1e-9);   // the maintainer's Orange at Lvl 26
         assertEquals(10.0, CapeAdvice.atLevel(orange, 1).get(Item.HEALTH), 1e-9);
         // a sub stat of the same kind stays on top of the main stat ("+7.9% Damage" main, "+8.51% Damage" sub)
         Item leather = Item.of("Leather Cloak", 0, 0).rarity("Common").add(Item.DAMAGE, 7.9 + 8.51).add(Item.HEALTH, 7.9);

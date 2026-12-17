@@ -117,7 +117,7 @@ public final class PickParser {
                 .replaceAll("(?<=\\d\\.\\d{1,2})[l|i!][o°]?\\.?(?=" + STAT_START + ")", "%")
                 // the % read as an o: "+10.0o Damage" on an Orange Cloak (2026-12-09 sweep)
                 .replaceAll("(?<=\\+\\d{1,3}\\.\\d{1,2})[o°](?=" + STAT_START + ")", "%")
-                // the % read as a point: "+18.58. Companion Damage" on a Peasant Cloak (2026-12-09 sweep of his reports)
+                // the % read as a point: "+18.58. Companion Damage" on a Peasant Cloak (2026-12-09 sweep of the reports)
                 .replaceAll("(?<=\\+\\d{1,3}\\.\\d{1,2})\\.(?=" + STAT_START + ")", "%")
                 // the font's 0 read as O after a decimal point: "Damage 37.0OK" on the Wings screen (2026-11-17), a Pick
                 // One card's power difference "+1.8OT" (issue #13), which otherwise joined the stats as "+1.8%ot"
@@ -299,7 +299,7 @@ public final class PickParser {
         while (pm.find()) {
             subLines++;
             String key = statKey(pm.group(3));
-            // "-2.83% Companion" with its wrapped "Cooldown" lost (2026-11-29, his Orange Cloak: the sub stat was
+            // "-2.83% Companion" with its wrapped "Cooldown" lost (2026-11-29, the maintainer's Orange Cloak: the sub stat was
             // dropped without a word and the cloak came out worse): a minus is the cooldown, the pets' damage only
             // goes up; "+x% Companion" alone could be either, so the row counts as unread
             if (key == null && pm.group(3).matches("compan[a-z]{0,3}") && "-".equals(pm.group(1))) key = Item.COMP_COOLDOWN;

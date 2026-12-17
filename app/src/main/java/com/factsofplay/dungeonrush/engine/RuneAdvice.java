@@ -10,19 +10,19 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The best slots for the runes he has on (2026-12-06, the user: "I always pressed Quick Equip; show me the best rune
+ * The best slots for the runes the user has on (2026-12-06, the user: "I always pressed Quick Equip; show me the best rune
  * layout on that screen").
  *
  * The game's Quick Equip takes every rune off, ranks the slots by their item's
  * rarity (+1 for the wing, +4 for the cloak, at most 10) and hands out the runes highest first.
  * It does not look at what a rune multiplies there: a rune raises its slot's flat Damage / Health by tier^2 % (Build),
- * and on the cloak its main Damage% / Health%. So his Uncommon cloak (1 + 4 = 5) came after six
+ * and on the cloak its main Damage% / Health%. So the maintainer's Uncommon cloak (1 + 4 = 5) came after six
  * Immortal items (7) and stayed empty, while +7 there is worth about 6 points (2026-12-06, report 0115, 40 opponent
  * sets: +6.1 for a +7 on the cloak, the weapon's +7 moved there).
  *
- * Search: every distinct way to put these runes in the eight slots (at most 8! = 40320, his 6 runes: 5040), ranked by
- * damage x health, then the TOP best of those and his own by the chance against RefSet opponents, the same opponents
- * and random numbers for each. (2026-12-06, his build: of the best 40 by damage x health, measured on 10 opponent sets
+ * Search: every distinct way to put these runes in the eight slots (at most 8! = 40320, the maintainer's 6 runes: 5040), ranked by
+ * damage x health, then the TOP best of those and the current layout by the chance against RefSet opponents, the same opponents
+ * and random numbers for each. (2026-12-06, the maintainer's build: of the best 40 by damage x health, measured on 10 opponent sets
  * with 3000 fights, the first was the best too; 24 measured and a re-measure on 4 more sets took 3.2 s on a desktop,
  * "3 seconds for a bit of maths is a lot": the ranking is 0.2 s, 4 layouts x 3 sets of fights 0.4 s.)
  */
@@ -31,18 +31,18 @@ public final class RuneAdvice {
 
     /** Layouts measured by fights after the damage x health ranking. */
     static final int TOP = 3;
-    /** Below this many points the layout he has is called the best (the measurement's noise is about 0.3). */
+    /** Below this many points the current layout is called the best (the measurement's noise is about 0.3). */
     public static final double MIN_GAIN = 0.5;
 
     public static final class Result {
         public Map<Slot, Integer> now, best;
-        /** Chance with his layout and the best one (0..1); the gain in points. */
+        /** Chance with the current layout and the best one (0..1); the gain in points. */
         public double winNow, winBest, gain;
         /** The gain's 95% low end and the opponent sets it took (confirm), for the log; 0 when not confirmed. */
         public double gainLo;
         public int confirmSets;
         public int layouts;
-        /** Runes he has but not on, as read. */
+        /** Runes owned but not on, as read. */
         public List<Integer> owned = java.util.Collections.emptyList();
 
         /** Only the runes not on are put on, the gain may be below the noise (it cannot be a loss). */
@@ -70,7 +70,7 @@ public final class RuneAdvice {
             return !same(best, now) && (fillOnly || planned || gain >= MIN_GAIN);
         }
 
-        /** This plan from the layout he has now: gainLeft points still to get. */
+        /** This plan from the current layout: gainLeft points still to get. */
         public Result toward(Map<Slot, Integer> nowLayout, double gainLeft) {
             Result r = new Result();
             r.now = new EnumMap<>(Slot.class);
@@ -120,7 +120,7 @@ public final class RuneAdvice {
     }
 
     /**
-     * runes: the ones on, by slot; owned: the ones he has but not on. The eight highest of all of them are laid out
+     * runes: the ones on, by slot; owned: the ones owned but not on. The eight highest of all of them are laid out
      * (a higher rune is worth more than a lower one on every slot), the rest stay off.
      */
     public static Result best(Build build, Map<Slot, Integer> runes, List<Integer> owned, int sets, Progress progress) {
@@ -142,7 +142,7 @@ public final class RuneAdvice {
         cand.add(fill);
         for (int[] c : top(build, S, cur, own)) cand.add(c);
         if (bestMerged != null) cand.add(bestMerged);
-        // Merge and Dismantle together reach any runes worth no more than all of his (as Lvl 1 runes)
+        // Merge and Dismantle together reach any runes worth no more than all of the owned ones (as Lvl 1 runes)
         List<Integer> all = new ArrayList<>();
         for (int v : cur) if (v > 0) all.add(v);
         all.addAll(own);
@@ -187,7 +187,7 @@ public final class RuneAdvice {
         }
         if (!r.change()) {
             // a rune not on, and a slot empty or with a lower one: putting it on can only help (the gain may be
-            // below the noise: then the smallest change, his layout with it added; 2026-12-06, report 1250:
+            // below the noise: then the smallest change, the current layout with it added; 2026-12-06, report 1250:
             // "already the best" with a +3 not on and the weapon empty)
             if (!Arrays.equals(fill, cur)) {
                 r.best = map(S, fill);
@@ -199,7 +199,7 @@ public final class RuneAdvice {
                 r.winBest = r.winNow;
             }
         }
-        // the layout the next ones are measured against: the best one if it holds, else his
+        // the layout the next ones are measured against: the best one if it holds, else the current one
         int[] base = r.change() ? toArray(S, r.best) : cur;
         double[] basePer = Arrays.equals(base, cur) ? per[0] : null;
         if (bestMerged != null) {
@@ -376,7 +376,7 @@ public final class RuneAdvice {
 
     /**
      * The best eight runes worth no more than units, by damage x health: every set of eight tiers that cannot take a
-     * higher rune anywhere, the tiers handed out in the order of the slots in his best layout, the best of them.
+     * higher rune anywhere, the tiers handed out in the order of the slots in the user's best layout, the best of them.
      */
     static List<Integer> reachable(Build build, Slot[] S, int[] order, long units) {
         int hi = 1;
@@ -426,7 +426,7 @@ public final class RuneAdvice {
     }
 
     /**
-     * What to merge and dismantle to turn the runes he has into target: the highest tier first, short ones made from
+     * What to merge and dismantle to turn the owned runes into target: the highest tier first, short ones made from
      * a spare higher rune dismantled down, then from spare lower ones merged up. Text like "Dismantle +7 ×1, Merge
      * +5 ×3" (runes merged, in threes); null when the counts do not work out.
      */
@@ -504,7 +504,7 @@ public final class RuneAdvice {
     }
 
     /**
-     * His layout with the runes not on put on: the highest first, each on the empty or lower slot where it adds the
+     * The current layout with the runes not on put on: the highest first, each on the empty or lower slot where it adds the
      * most (by damage x health); a rune it takes off goes back to the ones still to place.
      */
     static int[] fill(Build build, Slot[] S, int[] cur, List<Integer> owned) {

@@ -37,7 +37,7 @@ import java.util.Map;
 public class Build {
     /** Sum of all owned companions' Damage (measured 1.93K on 2026-11-11; the user adjusts it as pets level). */
     public static final double DEFAULT_BASE_DAMAGE = 1930;
-    /** Sum of all owned companions' Health (from his companion screens, about 6.3K). */
+    /** Sum of all owned companions' Health (from the maintainer's companion screens, about 6.3K). */
     public static final double DEFAULT_BASE_HEALTH = 6300;
     public static final double BASE_CRIT_MULT = 0.05;
     /** Health Regen heals MaxHP * Regen% * 0.5 per second. */
@@ -90,7 +90,7 @@ public class Build {
         return out;
     }
 
-    /** His pets as read from his screenshots on 2026-11-11. Opening a pet's popup updates its entry. */
+    /** The maintainer's pets as read from the maintainer's screenshots on 2026-11-11. Opening a pet's popup updates its entry. */
     public static void seedPets(Build b) {
         Object[][] seed = {{"Ember Fist", 28, 84}, {"Magic Wool", 13, 135}, {"Spark Mouse", 39, 53},
                 {"Flame Wing", 110, 147}, {"Life Horn", 38, 382}, {"Snow Fang", 75, 225},

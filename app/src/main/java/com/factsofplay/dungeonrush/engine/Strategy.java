@@ -32,7 +32,7 @@ public final class Strategy {
     /** Pick Ones looked ahead when the kept share is not known (the old fixed horizon). */
     public static final int HORIZON = 120;
     /**
-     * Drops looked ahead. Measured 2026-11-30 (HorizonBench: his build, forge 75, 30,000 drops = ~8 h of his looting,
+     * Drops looked ahead. Measured 2026-11-30 (HorizonBench: the maintainer's build, forge 75, 30,000 drops = ~8 h of looting,
      * the same drops for every horizon, the average DPS x EHP over the run against greedy): Ancient + Immortal kept:
      * 1,200 +0.95% ±0.54, 2,500 +0.68% ±0.50, 5,000 +0.97% ±0.63, 7,500 +0.76% ±0.65, 20,000 -1.5% ±1.5; Immortal
      * only: 1,200 +0.26% ±0.16, 2,500 +0.62% ±0.32, 5,000 +0.72% ±0.37, 10,000 +0.98% ±0.38, 20,000 +1.15% ±0.40.
@@ -135,13 +135,13 @@ public final class Strategy {
     }
 
     /**
-     * The look-ahead again with the simulation, for the next items that matter most (2026-11-29, his Immortal Crimson
+     * The look-ahead again with the simulation, for the next items that matter most (2026-11-29, the maintainer's Immortal Crimson
      * Gloves: Double Hit +26% over the cap, Attack Speed -25%. The DPS x EHP score saw +0.7% over 120 Pick Ones, the
      * simulation: a ring without Double Hit after it 34.3% against 28.5% now, the same ring with the Frost Gloves 27.7%;
      * a fight turns on hit counts, the score is smooth). By the score: the SIM_K items each path gains most from and the
      * SIM_K that favour each path most; those are simulated on both paths (fewer fights, SIM_RUNS), the rest stay at
      * "now"; the win chances then go through the same expected-best-of-t average. Only when the score left it close
-     * (NEAR) and within the time budget. (For his gloves with the real drop pool: rings with Attack Speed suit both
+     * (NEAR) and within the time budget. (For the maintainer's gloves with the real drop pool: rings with Attack Speed suit both
      * paths about alike, keeping stays ahead.)
      */
     static final int SIM_K = 5, SIM_RUNS = 100;
@@ -356,7 +356,7 @@ public final class Strategy {
                         r.planShort = simShortPlan(a, b, aPool);
                     } else if (Math.abs(a.value - b.value) < Evaluator.SIM_TIE && a.now >= b.now - TIE_MAX_LOSS && tb >= 0 && ta > tb) {
                         // even over the next Pick Ones: the rarer one, as for an even "now" (Evaluator), if it costs
-                        // little now (2026-11-29, the user: his Crimson Gloves, Immortal, 1 point behind over 120)
+                        // little now (2026-11-29, the user: the Crimson Gloves, Immortal, 1 point behind over 120)
                         r.pick = keep ? Evaluator.Pick.RIGHT : Evaluator.Pick.LEFT;
                         r.plan = String.format(Locale.US, "strategy: even over the next %d Pick Ones (keep %.1f%%, take %.1f%%), "
                                 + "now %+.1f pts; rarer: %s", horizon, (keep ? b : a).value * 100, (keep ? a : b).value * 100,
@@ -437,7 +437,7 @@ public final class Strategy {
                 a.share > 0 ? String.valueOf(Math.round(1 / a.share)) : "?");
     }
 
-    /** "Gloves (Crit Chance + Double Hit)": the slot in his language on screen, the stats as the game names them. */
+    /** "Gloves (Crit Chance + Double Hit)": the slot in the user's language on screen, the stats as the game names them. */
     static T.Msg partnerText(PoolItem p) {
         StringBuilder sb = new StringBuilder();
         int k = 0;

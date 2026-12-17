@@ -21,7 +21,7 @@ public class PetPopupTest {
             }
     }
 
-    /** As ML Kit read them on his phone (log 2026-11-12 23:52): grey Upgrade button read as "Upgrado". */
+    /** As ML Kit read them on the maintainer's phone (log 2026-11-12 23:52): grey Upgrade button read as "Upgrado". */
     @Test
     public void greyUpgradeButton() {
         CompanionParser.Pet s = CompanionParser.parse(Fixtures.boxes("mlkit_pet_storm_20261112"));

@@ -4,7 +4,7 @@ import static org.junit.Assert.assertEquals;
 
 import org.junit.Test;
 
-/** His pets (KARAKTER screen, 2026-11-15): Storm Eye was stored as "600 / 2"; the others are consistent. */
+/** The maintainer's pets (KARAKTER screen, 2026-11-15): Storm Eye was stored as "600 / 2"; the others are consistent. */
 public class PetRepairTest {
     @Test
     public void inconsistentValueIsRecomputed() {

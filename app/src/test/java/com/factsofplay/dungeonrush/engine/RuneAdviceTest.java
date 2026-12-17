@@ -21,10 +21,10 @@ public class RuneAdviceTest {
     public void everyDistinctLayoutOnce() {
         List<int[]> all = new ArrayList<>();
         RuneAdvice.perm(new int[]{7, 7, 6, 8, 6, 0, 5, 0}, 0, all, new HashSet<>());
-        assertEquals(8 * 7 * 6 * 5 * 4 * 3 * 2 / (2 * 2 * 2), all.size());   // his six runes: 5040
+        assertEquals(8 * 7 * 6 * 5 * 4 * 3 * 2 / (2 * 2 * 2), all.size());   // the maintainer's six runes: 5040
     }
 
-    /** Merge All as the game does it: his 2026-12-06 runes, all taken off, became 8, 8, 3, 3. */
+    /** Merge All as the game does it: the maintainer's 2026-12-06 runes, all taken off, became 8, 8, 3, 3. */
     @Test
     public void mergeAllLikeTheGame() {
         assertEquals("[8, 8, 3, 3]", RuneAdvice.mergeAll(java.util.Arrays.asList(7, 7, 6, 8, 6, 3, 6, 3)).toString());

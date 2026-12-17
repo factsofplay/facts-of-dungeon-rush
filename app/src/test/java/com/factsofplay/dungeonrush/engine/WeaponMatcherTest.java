@@ -127,7 +127,7 @@ public class WeaponMatcherTest {
         assertFalse(e.notes.toString(), e.notes.toString().contains("Dread Dagger"));
     }
 
-    /** An opponent on his 1272 x 2772 phone: the crossbow sits 0.10 of a tile off the centre the OCR boxes give. */
+    /** An opponent on the maintainer's 1272 x 2772 phone: the crossbow sits 0.10 of a tile off the centre the OCR boxes give. */
     @org.junit.Test
     public void opponentKCrossbowOffCentre() throws Exception {
         BadgeSampler.Pixels px = TestImage.load("img/oppk_tiles_1272.png");

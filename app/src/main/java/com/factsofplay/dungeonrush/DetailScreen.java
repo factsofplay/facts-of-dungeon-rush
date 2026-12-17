@@ -55,7 +55,7 @@ final class DetailScreen {
     private void advise(DetailParser.Detail d) {
         Build build = Store.load(host.context());
         Item cur = build.items.get(com.factsofplay.dungeonrush.engine.Slot.CLOAK);
-        // cloaks that differ only in lines that change nothing for him share one result (CapeAdvice.effective)
+        // cloaks that differ only in lines that change nothing for the user's build share one result (CapeAdvice.effective)
         Item cand = com.factsofplay.dungeonrush.engine.CapeAdvice.effective(build, d.item);
         String key = cand.describe() + "|" + cand.rarity + "|" + cand.level + "|" + com.factsofplay.dungeonrush.engine.PvpSim.sig(com.factsofplay.dungeonrush.engine.PvpSim.of(build));
         float top = d.buttonsBottom + 24, bottom = top + Math.max(240, (d.buttonsBottom - d.top) * 0.55f);
@@ -84,7 +84,7 @@ final class DetailScreen {
         String[] lines = new String[msgs.length];
         for (int i = 0; i < msgs.length; i++) lines[i] = msgs[i] == null ? null : msgs[i].loc();
         if (!Double.isNaN(res.winSwitch)) {
-            // one pill: the verdict and what the switch changes, as a coloured badge (2026-11-28, his pick "D")
+            // one pill: the verdict and what the switch changes, as a coloured badge (2026-11-28, the user's pick "D")
             OverlayView.Pvp p = new OverlayView.Pvp();
             p.title = lines[0];
             p.titleColor = res.switchTo ? Theme.UP : Color.rgb(91, 184, 255);
@@ -102,7 +102,7 @@ final class DetailScreen {
 
     /** The cloak popup on screen (its advice key); null when closed. The outlook stops when it changes. */
     private volatile String showing = null, outlookKey = null;
-    // 2026-12-06 (report 1359, Knight Cloak with Attack Speed vs his Orange): 3 opponent sets stopped after 4 runs at
+    // 2026-12-06 (report 1359, Knight Cloak with Attack Speed vs the maintainer's Orange): 3 opponent sets stopped after 4 runs at
     // +2.59, 10 sets after 35 at +0.86 (20 sets x 200 runs: +0.88). The sets are a sample too: each run its own one.
     static final int OUTLOOK_RUNS = 40, OUTLOOK_SETS = 10;
 

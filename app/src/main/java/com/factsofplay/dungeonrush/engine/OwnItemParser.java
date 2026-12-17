@@ -7,7 +7,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * An item popup over my OWN profile (issue #1, 2026-12-15): he opens his profile and taps an item; the popup is the
+ * An item popup over my OWN profile (issue #1, 2026-12-15): the user opens their own profile and taps an item; the popup is the
  * one an opponent's items show (OtherItemParser), and the item goes into the stored gear for its slot, as a Pick One
  * "Equipped" card would put it. Until then only Pick One kept the gear, so the profile check found 33 differences.
  *

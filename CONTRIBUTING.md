@@ -29,7 +29,7 @@ The reading and calculation code in `app/src/main/java/com/factsofplay/dungeonru
 
 Run them before you open a pull request, and add a test when you fix a parsing or calculation bug.
 
-Many engine tests read game screenshots and their OCR text from `app/src/test/resources/img` and `ocr`. Those files show other players and are not in the repository, so these tests are skipped when the files are missing; every other test runs.
+Many engine tests read game screenshots from `app/src/test/resources/img`. The screenshots show other players and are not in the repository, so the tests that need them are skipped; every other test runs. The OCR text of the screenshots is in the repository (`app/src/test/resources/ocr`), with placeholder names in place of other players' names (`ocr/players.properties`).
 
 ## Code style
 

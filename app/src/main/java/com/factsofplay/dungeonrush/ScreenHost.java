@@ -12,7 +12,7 @@ interface ScreenHost {
     void log(String message);
 
     /** Short toast plus the same line in the log. */
-    /** A short message on screen (in his language) that also goes to the log (in English). */
+    /** A short message on screen (in the user's language) that also goes to the log (in English). */
     void notifyUser(com.factsofplay.dungeonrush.engine.T.Msg message);
 
     /** A tip shown once ever, the first time a feature shows up (T key "tip." + id). */

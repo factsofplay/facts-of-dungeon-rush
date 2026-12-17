@@ -6,9 +6,9 @@ import java.util.Map;
 
 /**
  * The app's texts in its 10 languages (the game's 10, English first and the default). Only what the user reads on
- * screen goes through here; the log and the report stay English (2026-11-30, his choice) so a report reads the same
+ * screen goes through here; the log and the report stay English (2026-11-30, the maintainer's choice) so a report reads the same
  * whatever language the phone shows. Game words (Pick One, Choose, stat and item names) stay English in every
- * language: the game must be English for the app to read it, so they match what he sees in the game.
+ * language: the game must be English for the app to read it, so they match what the user sees in the game.
  *
  * Texts are in {@link Strings}; "{0}", "{1}" mark the arguments (their order may change between languages).
  * Numbers keep the game's dot decimals in every language (the game shows "+77.79%"); only the percent sign moves.
@@ -121,7 +121,7 @@ public final class T {
 
     // ---------- messages for both the screen and the log ----------
 
-    /** A text and its arguments, rendered on screen in his language and in the log in English. */
+    /** A text and its arguments, rendered on screen in the user's language and in the log in English. */
     public static final class Msg {
         final String key;
         final Object[] args;

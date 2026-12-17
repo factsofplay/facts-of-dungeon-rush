@@ -11,8 +11,8 @@ import java.util.Map;
 import org.junit.Test;
 
 /**
- * The runes he has but not on (2026-12-06 12:08, every rune taken off: the advice said "already the best" because it
- * only knew the ones on). Positions as on his screenshot (1182 wide): the owned panel's tiles "Lvl 1, Lvl 1, Lvl 2,
+ * The runes owned but not on (2026-12-06 12:08, every rune taken off: the advice said "already the best" because it
+ * only knew the ones on). Positions as on the maintainer's screenshot (1182 wide): the owned panel's tiles "Lvl 1, Lvl 1, Lvl 2,
  * Lvl 3, Lvl 3" and "Lvl 8, Lvl 8"; the slots' own labels and the summon level are not owned runes.
  */
 public class EnchantOwnedTest {
@@ -43,7 +43,7 @@ public class EnchantOwnedTest {
         assertEquals("[8, 8, 3, 3, 2, 1, 1]", EnchantParser.owned(screen()).toString());
     }
 
-    /** The same screen's pixels: ML Kit read one "Lvl" label of five on his phone, the tiles' colours read all. */
+    /** The same screen's pixels: ML Kit read one "Lvl" label of five on the maintainer's phone, the tiles' colours read all. */
     @Test
     public void ownedRunesFromTheirColours() throws Exception {
         List<PickParser.Box> b = new ArrayList<>();

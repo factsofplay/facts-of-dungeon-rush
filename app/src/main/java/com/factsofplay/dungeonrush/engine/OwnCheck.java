@@ -28,7 +28,7 @@ public final class OwnCheck {
         return out;
     }
 
-    /** What differs, as short lines (shown in his language, logged in English); empty = the stored gear matches. */
+    /** What differs, as short lines (shown in the user's language, logged in English); empty = the stored gear matches. */
     public static List<T.Msg> compare(Build b, ProfileParser.Profile p) {
         List<T.Msg> out = new ArrayList<>();
         if (p.unreadStats() > 0 || p.stats.isEmpty()) return out;   // an incomplete reading proves nothing

@@ -31,7 +31,7 @@ public class CapeOutlookTest {
         assertFalse(r.switchTo);
     }
 
-    /** A tie the outlook can tell from zero keeps its sign (2026-12-06, his Green vs Orange: -0.39, "≈ 0" before). */
+    /** A tie the outlook can tell from zero keeps its sign (2026-12-06, the maintainer's Green vs Orange: -0.39, "≈ 0" before). */
     @Test
     public void badgeKeepsTheSignOfAClearTie() {
         assertEquals("≈ −0.4", CapeAdvice.badge(true, true, -0.39));
@@ -41,7 +41,7 @@ public class CapeOutlookTest {
         assertEquals("−3.6", CapeAdvice.badge(false, true, -3.61));
     }
 
-    /** In a tie the cloak with Double Hit stays on, even against a rarer one (2026-12-06, his Orange vs Knight). */
+    /** In a tie the cloak with Double Hit stays on, even against a rarer one (2026-12-06, the maintainer's Orange vs Knight). */
     @Test
     public void tieGoesToDoubleHitThenRarity() {
         Item orange = Item.of("Orange Cloak", 0, 0).rarity("Uncommon");
@@ -58,7 +58,7 @@ public class CapeOutlookTest {
         Item peasant = Item.of("Peasant Cloak", 0, 0).rarity("Common");
         peasant.add(Item.DAMAGE, 5).add(Item.HEALTH, 5).add(Item.LIFESTEAL, 10);
         assertTrue("no Double Hit either way: the rarer", CapeAdvice.tieSwitch(knight2, peasant));
-        // report 2242: Green 30.11% against his Orange 30.01%, the outlook -0.07 (-0.26..+0.13)
+        // report 2242: Green 30.11% against the maintainer's Orange 30.01%, the outlook -0.07 (-0.26..+0.13)
         Item green2 = Item.of("Green Cloak", 0, 0).rarity("Uncommon");
         green2.add(Item.DAMAGE, 19.8).add(Item.HEALTH, 19.8).add(Item.DOUBLE_HIT, 30.11);
         CapeOutlook.Result even = new CapeOutlook.Result();
@@ -90,7 +90,7 @@ public class CapeOutlookTest {
         assertNull(CapeOutlook.run(b, c, c, settings(), 30, 1, (done, total) -> false));
     }
 
-    /** Worse for sure: no outlook (2026-12-07, the user: a Melee cloak on a ranged build, his sub stat but less of it). */
+    /** Worse for sure: no outlook (2026-12-07, the user: a Melee cloak on a ranged build, the build's sub stat but less of it). */
     @Test
     public void dominatedCloakSkipsTheOutlook() {
         Item mine = Item.of("Orange Cloak", 0, 0).rarity("Uncommon");

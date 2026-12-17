@@ -41,7 +41,7 @@ public class DropModelTest {
         return s;
     }
 
-    /** From the found items alone: forge level 48 and exactly the filter he set in the game. */
+    /** From the found items alone: forge level 48 and exactly the filter set in the game. */
     @Test
     public void settingsAreReadBackFromHistory() {
         DropModel.Settings s = DropModel.estimate(build(), StrategyTest.history());
@@ -144,7 +144,7 @@ public class DropModelTest {
     }
 
     /**
-     * Ancient switched off after 230 Pick Ones with it on (2026-11-30, his question): the newest finds decide, so the
+     * Ancient switched off after 230 Pick Ones with it on (2026-11-30, the maintainer's question): the newest finds decide, so the
      * model stops counting on Ancients after 15 Immortal-only Pick Ones instead of after the 250 the history keeps.
      */
     @Test

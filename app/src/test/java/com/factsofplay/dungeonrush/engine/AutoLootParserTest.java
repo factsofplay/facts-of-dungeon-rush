@@ -13,7 +13,7 @@ import java.util.TreeSet;
 
 import org.junit.Test;
 
-/** His Auto Loot popup on 2026-11-30 at forge 75: Artifact 89.68%, Ancient 10.00%, Immortal 0.32% ticked, Filter off. */
+/** The maintainer's Auto Loot popup on 2026-11-30 at forge 75: Artifact 89.68%, Ancient 10.00%, Immortal 0.32% ticked, Filter off. */
 public class AutoLootParserTest {
     static final int IMMORTAL = ItemMath.tier("immortal"), ANCIENT = ItemMath.tier("ancient"), ARTIFACT = ItemMath.tier("artifact");
 
@@ -43,7 +43,7 @@ public class AutoLootParserTest {
         assertNull("no pixels: the switch is not guessed", r.filterOn);
     }
 
-    /** His older screenshot (forge 47): Legendary off, Mythic + Artifact kept (14.50%), Filter on (green track, blue knob). */
+    /** An older screenshot (forge 47): Legendary off, Mythic + Artifact kept (14.50%), Filter on (green track, blue knob). */
     @Test
     public void olderPopupWithFilterOn() throws Exception {
         BadgeSampler.Pixels px = TestImage.load("img/autoloot_filter_on_7987d5f5.png");
@@ -55,7 +55,7 @@ public class AutoLootParserTest {
         }
     }
 
-    /** ML Kit on his new phone (1272x2772) read the Immortal share as "O.32%": it is still 0.32. */
+    /** ML Kit on the maintainer's new phone (1272x2772) read the Immortal share as "O.32%": it is still 0.32. */
     @Test
     public void letterOForZero() {
         AutoLootParser.Result r = AutoLootParser.parse(Fixtures.boxes("autoloot_mlkit_o32"), null);
@@ -98,7 +98,7 @@ public class AutoLootParserTest {
 
     /**
      * The popup at player level 80+ has an "Exceptional Items 0.76%" row with Keep / Only switches under it
-     * (2026-12-04 screenshot; boxes placed where the words are on it, his ML Kit frames of it not seen yet).
+     * (2026-12-04 screenshot; boxes placed where the words are on it, the ML Kit frames of it not seen yet).
      */
     @Test
     public void exceptionalRow() {
@@ -147,7 +147,7 @@ public class AutoLootParserTest {
         assertEquals(0.05, ex / (double) n, 0.006);
     }
 
-    /** His ML Kit frame of the popup with the Exceptional row (2026-12-04 14:42, v188 read it: 0.76%). */
+    /** An ML Kit frame of the popup with the Exceptional row (2026-12-04 14:42, v188 read it: 0.76%). */
     @Test
     public void exceptionalRowRealFrame() {
         AutoLootParser.Result r = AutoLootParser.parse(Fixtures.boxes("autoloot_exceptional_20261204"), null);

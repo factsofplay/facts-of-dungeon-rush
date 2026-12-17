@@ -322,8 +322,8 @@ public final class DropModel {
             // Rarities below the lowest one seen may be switched off in Auto Loot (sold before Pick One):
             // read the forge level from the share of the rarities that do come. (With Legendary off, forge
             // level ~51 and ~57 look almost alike, but they give the same mix of what reaches Pick One.)
-            // the floor from the newest RECENT finds only (found is newest first): when he switches a rarity off
-            // (2026-11-30: Ancient, after his slots went Immortal) the older finds keep it in the history for
+            // the floor from the newest RECENT finds only (found is newest first): when the user switches a rarity off
+            // (2026-11-30: Ancient, after the maintainer's slots went Immortal) the older finds keep it in the history for
             // hundreds of Pick Ones. With Ancient on, 15 finds in a row without one: about 0.05^15, i.e. never.
             int lo = floor(tiers.subList(0, Math.min(RECENT, tiers.size())));
             s.keepTiers = range(lo, 9);

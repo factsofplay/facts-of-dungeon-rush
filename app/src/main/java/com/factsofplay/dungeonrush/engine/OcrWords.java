@@ -11,7 +11,7 @@ import java.util.List;
  * reader put each character), widened by half the line's usual gap between neighbouring characters on each side.
  * Its top and bottom are the line's, drawn in by SHRINK of the line's height on each side: the detector's box
  * stands out around the letters (it grows each found shape by a margin, rapidocr's unclip ratio 1.5), ML Kit's
- * boxes hug them (measured on his frames: OcrWordsCalibration in the desktop tools).
+ * boxes hug them (measured on the maintainer's frames: OcrWordsCalibration in the desktop tools).
  */
 public final class OcrWords {
     /** Share of a line's height taken off at the top and at the bottom of its words. */
@@ -19,7 +19,7 @@ public final class OcrWords {
     /** Share of the usual character gap added on the left and the right of a word. */
     static final double PAD_LEFT = 0.55, PAD_RIGHT = 0.25;
     /**
-     * Lines read with a lower mean score are left out: on his 255 frames they were the reader's guesses at icons and
+     * Lines read with a lower mean score are left out: on the maintainer's 255 frames they were the reader's guesses at icons and
      * pictures (single CJK signs, "3" on a pet, "Imml" on a bar), which ML Kit did not give at all and which took
      * the place of a player's name. PaddleOCR's own pipeline drops below 0.5 too (drop_score).
      */
@@ -54,7 +54,7 @@ public final class OcrWords {
      */
     private static final java.util.regex.Pattern BADGE = java.util.regex.Pattern.compile("([Ll][VvUu0Oo])((?:[l1Ii|!/][|!/]?)?)([-.:]?)(\\d{1,3})");
     /**
-     * The l of "Lvl" follows the v at about the line's usual character gap (0.7 to 1.0 of it on his frames); a
+     * The l of "Lvl" follows the v at about the line's usual character gap (0.7 to 1.0 of it on the maintainer's frames); a
      * level whose l was not read at all starts a space further on (1.65: "LV96").
      */
     static final double L_GAP = 1.25;

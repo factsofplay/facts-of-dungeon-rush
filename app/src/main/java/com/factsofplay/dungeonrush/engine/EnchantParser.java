@@ -78,7 +78,7 @@ public final class EnchantParser {
      * The owned runes' tiles (the panel under the slots): 5 columns, 3 rows in view, in widths from the screen's
      * centre / below the title. A tile is coloured by its tier like the badges (2026-12-06 screenshot: Lvl 1 (192,192,192),
      * Lvl 2 (208,192,144), Lvl 3 (176,224,80), Lvl 8 (48,64,192)); an empty place is the dark panel.
-     * ML Kit read one "Lvl" label of five on his phone (report 1250), so the colours decide.
+     * ML Kit read one "Lvl" label of five on the maintainer's phone (report 1250), so the colours decide.
      */
     static final double[] INV_COL = {0.160, 0.330, 0.5, 0.670, 0.840};
     static final double INV_ROW0 = 0.616, INV_ROW_STEP = 0.169;
@@ -183,7 +183,7 @@ public final class EnchantParser {
     static final double INV_FROM = 0.55, INV_TO = 1.2;
 
     /**
-     * The runes he has but not on (the panel under the slots): each tile's "Lvl N", highest first. null if it is not
+     * The runes owned but not on (the panel under the slots): each tile's "Lvl N", highest first. null if it is not
      * the Enchantment screen. Only what is in view: a long list scrolls.
      * (2026-12-06: with every rune taken off the advice said "already the best": it only knew the ones on.)
      */

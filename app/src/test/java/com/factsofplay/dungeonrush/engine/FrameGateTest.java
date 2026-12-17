@@ -195,6 +195,55 @@ public class FrameGateTest {
         assertEquals(Act.READ, look(popup(t, 1, 9)));
     }
 
+    /**
+     * Issue #15: a change on a card reads the cards alone, also while the fight around them is not known as restless
+     * yet; what stood outside them is taken as seen all the same.
+     */
+    @Test
+    public void aCardChangeReadsOnlyTheCards() {
+        settleOnBattle(6000);
+        open(CARDS);
+        t += 330;
+        assertEquals(Act.READ, look(popup(t, 1, 5), true, false));
+        assertEquals("card changed", g.reason());
+        boolean[] left = g.ignored();
+        assertNotNull(left);
+        assertTrue(left[5 * 10 + 4]);                // the fight above the cards
+        assertTrue(left[0]);                         // a corner far from them
+        assertFalse(left[12 * 10 + 3]);              // the value on the left card
+        assertFalse(left[12 * 10 + 6]);              // the right card
+        g.done(Need.SCREEN, CARDS, null);
+    }
+
+    /** What changed beside the cards and stood is taken as seen with each card read: it does not add up to another screen. */
+    @Test
+    public void changesBesideTheCardsDoNotAddUp() {
+        settleOnBattle(6000);
+        open(CARDS);
+        t += 330;
+        int[] p = popup(t, 1, 5);
+        fill(p, 0, 0, W, 2 * T, 0xFFFFFF);           // 20 tiles above the cards (and 30 of the fight: 25% in all)
+        assertEquals(Act.READ, look(p, true, false));
+        assertEquals("card changed", g.reason());
+        g.done(Need.SCREEN, CARDS, null);
+        t += 700;
+        p = popup(t, 1, 7);
+        fill(p, 0, 0, W, 2 * T, 0xFFFFFF);
+        fill(p, 0, 3 * T, T, 18 * T, 0xFFFFFF);      // 15 tiles on each side: 30% with the fight, 40% with the 20 above
+        fill(p, 9 * T, 3 * T, W, 18 * T, 0xFFFFFF);
+        assertEquals(Act.READ, look(p));
+        assertEquals("card changed", g.reason());
+        g.done(Need.SCREEN, CARDS, null);
+        for (int i = 0; i < 5; i++) {
+            t += 200;
+            p = popup(t, 1, 7);
+            fill(p, 0, 0, W, 2 * T, 0xFFFFFF);
+            fill(p, 0, 3 * T, T, 18 * T, 0xFFFFFF);
+            fill(p, 9 * T, 3 * T, W, 18 * T, 0xFFFFFF);
+            assertEquals("look " + i, Act.SKIP, look(p));
+        }
+    }
+
     /** Issues #4 and #6: what was drawn for a screen goes after two frames without it, also when those are not read. */
     @Test
     public void theBattleScreenIsKnownAgainAndClearsWhatThePopupLeft() {
@@ -483,6 +532,23 @@ public class FrameGateTest {
         while ((a = look(other)) == Act.WAIT) t += 80;
         assertEquals(Act.READ, a);
         assertEquals("another screen; home off >35%", g.reason());
+    }
+
+    /** Issue #15: where a screen like the battle screen was not it, for the log. */
+    @Test
+    public void saysWhereTheBattleScreenWasOff() {
+        settleOnBattle(6000);
+        open(CARDS);
+        assertNull(g.homeOffTiles());
+        assertEquals(10, g.tilesAcross());
+        int[] back = battle(t, 0);
+        fill(back, 0, 0, 4 * T, T, 0xFFFFFF);        // 4 of about 160 calm tiles
+        t += 1000;
+        Act a;
+        while ((a = look(back)) == Act.WAIT) t += 80;
+        assertEquals(Act.READ, a);
+        assertEquals("another screen; home off 2-10%", g.reason());
+        assertEquals("[0, 1, 2, 3]", java.util.Arrays.toString(g.homeOffTiles()));
     }
 
     @Test

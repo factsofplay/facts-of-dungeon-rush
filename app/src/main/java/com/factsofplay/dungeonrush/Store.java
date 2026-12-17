@@ -349,8 +349,8 @@ public final class Store {
     /**
      * Every log line written while a frame is fresh keeps what the OCR read on it, as one JSON line
      * {t, what: [log lines], ocr: ["text@l,t,r,b", ...]}: a frame read the same as the last one stored only adds its
-     * line, and a line the newest entry already holds adds nothing. 2026-11-29: one frame of his Orange Cloak advised
-     * against it with a stat line missing, and the report could not say which one; he wants it for every screen.
+     * line, and a line the newest entry already holds adds nothing. 2026-11-29: one frame of the maintainer's Orange Cloak advised
+     * against it with a stat line missing, and the report could not say which one; the user wants it for every screen.
      */
     public static synchronized void ocrForLog(Context c, String msg) {
         java.util.List<com.factsofplay.dungeonrush.engine.PickParser.Box> f = frame;
@@ -543,7 +543,7 @@ public final class Store {
             }
             if (!"OK".equals(status)) { o.put("rawL", left.raw); o.put("rawR", right.raw); }
             if (shot != null) o.put("shot", shot);
-            // what the decision was made with, to replay it exactly from the report (2026-11-29: his Crimson Gloves
+            // what the decision was made with, to replay it exactly from the report (2026-11-29: the maintainer's Crimson Gloves
             // came out +2.3 instead of +9.2 from the build and profiles of a minute later). The Movement Speed
             // mastery is stored apart from the build and changes the walk: without it no replay matched (2026-11-30)
             o.put("b", snapshot(c, "b", rawBuild(c) + "|forge " + forgeLevel(c) + "|max " + maxItemLevel(c) + "|move " + moveMastery(c), SNAP_BUILDS));
@@ -664,7 +664,7 @@ public final class Store {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("focusWeapons", 0).apply();
     }
 
-    /** The app's language (T.CODES index); English until he picks one. Also applied to T. */
+    /** The app's language (T.CODES index); English until the user picks one. Also applied to T. */
     public static int lang(Context c) {
         int l = com.factsofplay.dungeonrush.engine.T.index(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lang", "en"));
         com.factsofplay.dungeonrush.engine.T.setLang(l);

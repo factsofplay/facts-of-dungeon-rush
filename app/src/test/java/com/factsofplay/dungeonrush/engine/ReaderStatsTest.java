@@ -24,8 +24,26 @@ public class ReaderStatsTest {
         s.read(r("whole", 30, 10, 200, 110, 70), 330, "small change", true);
         s.read(r("parts", 31, 29, 20, 10, 0), 40, "card changed", false);
         String line = s.line(4.0, 2000);
-        assertEquals(line, true, line.endsWith("; whole reads for: another screen (home off >35%) 3, safety 1, small change (grew) 1"
-                + "; parts for: card changed 1"));
+        assertEquals(line, true, line.contains("; whole reads for: another screen (home off >35%) 3, safety 1, small change (grew) 1"
+                + "; parts for: card changed 1; looking thread:"));
+    }
+
+    /** Issue #15: where the battle screen was off, and what the looking thread spent its time on. */
+    @Test
+    public void saysWhereTheBattleScreenWasOffAndWhatTheLookingThreadDid() {
+        ReaderStats s = new ReaderStats();
+        s.homeOff(new int[]{3, 25}, 20);
+        s.homeOff(new int[]{25}, 20);
+        s.homeOff(null, 20);
+        s.looked(1_500_000_000L);
+        s.bitmap(2_000_000_000L);
+        s.handled(3_250_000_000L);
+        s.skipped();
+        String line = s.line(72, 1000);
+        assertEquals(line, true, line.endsWith("; battle screen off at (64 px tiles, x,y): 320,64 2, 192,0 1"
+                + "; looking thread: looks 1.5 s, bitmaps 2.0 s, screen handlers 3.3 s"));
+        s.clear();
+        assertEquals(false, s.line(72, 1000).contains("battle screen off"));
     }
 
     @Test
@@ -40,10 +58,12 @@ public class ReaderStatsTest {
         assertEquals(10, s.frames());
         assertEquals("Text reader, last 10 frames: median 40 ms (whole reads 330: detection 200, tiny reader 110, small reader 70), "
                 + "slowest 330 ms; skipped 7 (battle screen known 1), unchanged 1, read in parts 1, read whole 1; lines 92, taken from "
-                + "the frame before 70; a look 1.5 ms; app CPU 0.50 s a second, 200 ms a frame (4 s)", s.line(4.0, 2000));
+                + "the frame before 70; a look 1.5 ms; app CPU 0.50 s a second, 200 ms a frame (4 s)"
+                + "; looking thread: looks 0.0 s, bitmaps 0.0 s, screen handlers 0.0 s", s.line(4.0, 2000));
         s.clear();
         s.skipped();
         assertEquals("Text reader, last 1 frames: none read; skipped 1 (battle screen known 0), unchanged 0, read in parts 0, read "
-                + "whole 0; lines 0, taken from the frame before 0; a look 0.0 ms; app CPU 0.00 s a second, 0 ms a frame (1 s)", s.line(1, 0));
+                + "whole 0; lines 0, taken from the frame before 0; a look 0.0 ms; app CPU 0.00 s a second, 0 ms a frame (1 s)"
+                + "; looking thread: looks 0.0 s, bitmaps 0.0 s, screen handlers 0.0 s", s.line(1, 0));
     }
 }
