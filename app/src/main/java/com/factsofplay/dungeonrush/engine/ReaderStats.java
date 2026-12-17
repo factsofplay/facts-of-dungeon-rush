@@ -15,13 +15,24 @@ public final class ReaderStats {
     public static final long BLOCK_MS = 72_000;
 
     private final List<long[]> reads = new ArrayList<>();
+    /** Why each whole and part read was asked for (FrameGate.reason), counted. */
+    private final java.util.Map<String, Integer> whyWhole = new java.util.HashMap<>(), whyParts = new java.util.HashMap<>();
     private int skipped, known;
     private long gateNanos;
 
     public void clear() {
         reads.clear();
+        whyWhole.clear();
+        whyParts.clear();
         skipped = known = 0;
         gateNanos = 0;
+    }
+
+    /** @param why the frame gate's reason; "(grew)" is added when parts were asked for and the Tracker read it whole */
+    public void read(PaddleOcr.Result r, long ms, String why, boolean partsAsked) {
+        if ("whole".equals(r.mode)) whyWhole.merge(why + (partsAsked ? " (grew)" : ""), 1, Integer::sum);
+        else if ("parts".equals(r.mode)) whyParts.merge(why, 1, Integer::sum);
+        read(r, ms);
     }
 
     public void read(PaddleOcr.Result r, long ms) {
@@ -76,7 +87,18 @@ public final class ReaderStats {
                 + "; skipped " + skipped + " (battle screen known " + known + "), unchanged " + modes[0] + ", read in parts "
                 + modes[1] + ", read whole " + modes[2] + "; lines " + lines + ", taken from the frame before " + cached
                 + String.format(Locale.US, "; a look %.1f ms; app CPU %.2f s a second, %d ms a frame (%.0f s)",
-                gateNanos / 1e6 / all, cpuMs / 1000.0 / Math.max(wallS, 0.001), cpuMs / all, wallS);
+                gateNanos / 1e6 / all, cpuMs / 1000.0 / Math.max(wallS, 0.001), cpuMs / all, wallS)
+                + (whyWhole.isEmpty() ? "" : "; whole reads for: " + tally(whyWhole))
+                + (whyParts.isEmpty() ? "" : "; parts for: " + tally(whyParts));
+    }
+
+    /** "another screen 12, safety 4": the most first, then by name. */
+    static String tally(java.util.Map<String, Integer> m) {
+        List<java.util.Map.Entry<String, Integer>> l = new ArrayList<>(m.entrySet());
+        l.sort((a, b) -> a.getValue().equals(b.getValue()) ? a.getKey().compareTo(b.getKey()) : b.getValue() - a.getValue());
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<String, Integer> e : l) sb.append(sb.length() > 0 ? ", " : "").append(e.getKey().replace("; ", " (") .concat(e.getKey().contains("; ") ? ")" : "")).append(' ').append(e.getValue());
+        return sb.toString();
     }
 
     private static long mid(List<Long> l) {

@@ -30,6 +30,33 @@ public final class DetailParser {
         public boolean equipped = true;
         /** Screen y of the card's name and of the buttons' bottom edge. */
         public int top, buttonsBottom;
+
+        /**
+         * What the 2-frame rule compares: slot, stats, rarity and level. An Upgrade changes the level with the stats,
+         * and the level label can turn a frame later than the stats (issue #11).
+         */
+        public String sig() {
+            return slot + "|" + item.rarity + "|" + item.level + "|" + item.describe();
+        }
+    }
+
+    /**
+     * Puts an equipped item's reading into the build for its slot. False when the build already holds it: same stats,
+     * and the same rarity and level wherever the reading has them (issue #11, 2026-12-17: the wing upgraded to Lvl 79
+     * was stored as Lvl 78, and every later "Lvl 79" reading with the same stats was taken for no change).
+     */
+    public static boolean apply(Build b, Detail d) {
+        Item cur = b.items.get(d.slot);
+        if (cur != null && same(cur, d.item)) return false;
+        b.items.put(d.slot, d.item);
+        return true;
+    }
+
+    static boolean same(Item stored, Item read) {
+        if (!stored.describe().equals(read.describe())) return false;
+        if (read.level > 0 && read.level != stored.level) return false;
+        String r = read.rarity == null ? "" : read.rarity.trim();
+        return r.isEmpty() || r.equalsIgnoreCase(stored.rarity == null ? "" : stored.rarity.trim());
     }
 
     private static final String[] RARITIES = {"common", "uncommon", "rare", "epic", "legendary", "mythic", "artifact", "ancient", "immortal", "divine", "ultimate"};

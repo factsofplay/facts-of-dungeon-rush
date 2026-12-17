@@ -1,0 +1,5 @@
+- After an Upgrade, the wing or cloak level is stored even when the stats look the same (#11).
+- Your own profile gives the same check whatever page is behind it (#12).
+- When the app wrongly thought another app was in front, it read the game only every 3 seconds. Pet popups were slow because of it (#12).
+- A Pick One with "+1.80T" under a card is read again (#13).
+- The log shows why each frame is read and which part of the app uses the CPU.

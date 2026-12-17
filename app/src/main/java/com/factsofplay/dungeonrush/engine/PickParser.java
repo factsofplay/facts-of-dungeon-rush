@@ -119,8 +119,9 @@ public final class PickParser {
                 .replaceAll("(?<=\\+\\d{1,3}\\.\\d{1,2})[o°](?=" + STAT_START + ")", "%")
                 // the % read as a point: "+18.58. Companion Damage" on a Peasant Cloak (2026-12-09 sweep of his reports)
                 .replaceAll("(?<=\\+\\d{1,3}\\.\\d{1,2})\\.(?=" + STAT_START + ")", "%")
-                // the font's 0 read as O after a decimal point: "Damage 37.0OK" on the Wings screen (2026-11-17)
-                .replaceAll("(?<=\\d\\.)o(?=[0-9o]?[kmb%])", "0").replaceAll("(?<=\\d\\.\\d)o(?=[kmb%])", "0")
+                // the font's 0 read as O after a decimal point: "Damage 37.0OK" on the Wings screen (2026-11-17), a Pick
+                // One card's power difference "+1.8OT" (issue #13), which otherwise joined the stats as "+1.8%ot"
+                .replaceAll("(?<=\\d\\.)o(?=[0-9o]?[kmbtq%])", "0").replaceAll("(?<=\\d\\.\\d)o(?=[kmbtq%])", "0")
                 // an extra O read after two decimals: "Health 489.00OK" (Fiend, 2026-11-21)
                 .replaceAll("(?<=\\d\\.\\d\\d)o(?=[kmb])", "");
     }

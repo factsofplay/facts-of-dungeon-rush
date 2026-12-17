@@ -224,7 +224,7 @@ final class DetailScreen {
             return;
         }
         misses = 0;
-        String sig = d.slot + "|" + d.item.describe();
+        String sig = d.sig();
         if (sig.equals(lastSig)) return;
         if (!sig.equals(candidate)) {      // same 2-frame / still-screen rule as Pick One
             candidate = sig;
@@ -242,12 +242,11 @@ final class DetailScreen {
         hide();
         Build build = Store.load(host.context());
         // Wings / cloak detail screens show raw values (no rune), like Pick One cards: store them as they are.
-        Item cur = build.items.get(d.slot);
-        if (cur != null && cur.describe().equals(d.item.describe())) {
-            host.notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.item.same", com.factsofplay.dungeonrush.engine.T.m("slot." + d.slot.name()), d.item.name));
+        if (!DetailParser.apply(build, d)) {
+            host.notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.item.same", com.factsofplay.dungeonrush.engine.T.m("slot." + d.slot.name()),
+                    d.item.name + (d.item.level > 0 ? " Lvl " + d.item.level : "")));
             return;
         }
-        build.items.put(d.slot, d.item);
         Store.save(host.context(), build);
         if (d.slot == com.factsofplay.dungeonrush.engine.Slot.CLOAK) prewarmCape();
         host.notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.item", com.factsofplay.dungeonrush.engine.T.m("slot." + d.slot.name()),

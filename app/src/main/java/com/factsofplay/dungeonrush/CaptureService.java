@@ -102,7 +102,8 @@ public class CaptureService extends Service implements ScreenHost {
     // Overlay visibility follows the foreground app (Usage Access), not frame timing.
     private ForegroundTracker fgTracker;
     private volatile boolean hiddenStale = false;
-    private volatile long lastPickFrameAt = 0;
+    /** The tracker corrected by the frames that show the game. */
+    private final com.factsofplay.dungeonrush.engine.GameFront front = new com.factsofplay.dungeonrush.engine.GameFront();
 
     private final PickScreen pick = new PickScreen(this);
     private final DetailScreen detail = new DetailScreen(this);
@@ -365,8 +366,10 @@ public class CaptureService extends Service implements ScreenHost {
 
     /** Reads the frame on the OCR thread; onText hands it to the handlers and ends with readDone. */
     private void read(Image img) {
+        final long takenAt = System.currentTimeMillis();
         Bitmap bmp = toBitmap(img);
         boolean[] ignored = gate.ignored();
+        final String why = gate.reason();
         busy = true;
         boolean posted = ocrHandler.post(() -> {
             boolean handed = false;
@@ -385,9 +388,9 @@ public class CaptureService extends Service implements ScreenHost {
                 }
                 final long ms = android.os.SystemClock.uptimeMillis() - ocrStart;
                 lastOcrMs = ms;
-                worker.post(() -> noteOcr(r, ms));
+                worker.post(() -> noteOcr(r, ms, why, ignored != null));
                 learnGlyphs(r, bmp);
-                onText(OcrWords.text(r.lines), OcrWords.boxes(r.lines), bmp);
+                onText(OcrWords.text(r.lines), OcrWords.boxes(r.lines), bmp, takenAt);
                 handed = true;
             } catch (Throwable e) {
                 Log.w(TAG, "frame", e);
@@ -516,8 +519,8 @@ public class CaptureService extends Service implements ScreenHost {
 
     private long currentAt;
 
-    private void noteOcr(PaddleOcr.Result r, long ms) {
-        stats.read(r, ms);
+    private void noteOcr(PaddleOcr.Result r, long ms, String why, boolean partsAsked) {
+        stats.read(r, ms, why, partsAsked);
         noteBlock();
     }
 
@@ -539,8 +542,32 @@ public class CaptureService extends Service implements ScreenHost {
         }
         if (now - blockWall < ReaderStats.BLOCK_MS) return;
         long cpuMs = android.os.Process.getElapsedCpuTime() - blockCpu;
-        Store.log(this, stats.line((now - blockWall) / 1000.0, cpuMs) + battery(bm));
+        Store.log(this, stats.line((now - blockWall) / 1000.0, cpuMs) + battery(bm) + threads());
         startBlock();
+    }
+
+    private final com.factsofplay.dungeonrush.engine.ThreadCpu threadCpu = new com.factsofplay.dungeonrush.engine.ThreadCpu();
+
+    /** "; CPU by thread: ocr-read 21.3 s, ocr 10.2 s, ..." since the last block (issue #13), "" when /proc cannot be read. */
+    private String threads() {
+        try {
+            java.util.Map<Integer, String> stats = new java.util.HashMap<>();
+            java.io.File[] tasks = new java.io.File("/proc/self/task").listFiles();
+            if (tasks == null) return "";
+            for (java.io.File t : tasks) {
+                try {
+                    byte[] b = java.nio.file.Files.readAllBytes(new java.io.File(t, "stat").toPath());
+                    stats.put(Integer.parseInt(t.getName()), new String(b, java.nio.charset.StandardCharsets.UTF_8));
+                } catch (Exception ignored) {
+                    // the thread ended meanwhile
+                }
+            }
+            long hz = android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK);
+            String s = threadCpu.since(stats, hz > 0 ? hz : 100, 8);
+            return s.isEmpty() ? "" : "; CPU by thread: " + s;
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     /** "; battery 36.5 °C, battery current -812345 on average, not charging; thermal status 0, headroom 0.61". */
@@ -568,7 +595,7 @@ public class CaptureService extends Service implements ScreenHost {
     }
 
     /** One frame's text: the parsers' words and the pixel readers, then the screen handlers on the worker thread. */
-    private void onText(String text, List<PickParser.Box> words, Bitmap bmp) {
+    private void onText(String text, List<PickParser.Box> words, Bitmap bmp, long takenAt) {
         // the game scales its UI by the screen's height (Ui): the parsers need both sides
         com.factsofplay.dungeonrush.engine.Ui.screen(bmp.getWidth(), bmp.getHeight());
         // the bitmap is recycled right after this method: take what we need from it now
@@ -651,6 +678,8 @@ public class CaptureService extends Service implements ScreenHost {
             try {
                 toHandlers(boxes, ev, cards, popup, profFail, autoLoot, autoLootFail, badges, profile, screenW, pic, frameShot, false);
                 need = needOf(boxes, popup, autoLoot == null && !autoLootFail.isEmpty(), screenW, screenH);
+                // a game screen on this frame: the game is in front, whatever the tracker says (issue #12)
+                if (front.frame(pickUp, need, takenAt) && hiddenStale) updateVisibility();
                 if (pickUp) focus = ScreenNeed.cards(boxes, screenW, screenH);
                 else if (need == FrameGate.Need.IDLE) level = ForgeLevelParser.levelBox(boxes, screenW);
             } finally {
@@ -1036,8 +1065,7 @@ public class CaptureService extends Service implements ScreenHost {
     /** Game in front per the tracker, or a Pick One was seen in a fresh frame since the last app switch. */
     @Override
     public boolean gameOnScreen() {
-        return fgTracker == null || fgTracker.gameVisible()
-                || (lastPickFrameAt > 0 && fgTracker.lastChangeAt() < lastPickFrameAt);
+        return fgTracker == null || front.onScreen(fgTracker.gameVisible(), fgTracker.lastChangeAt());
     }
 
     @Override
@@ -1053,7 +1081,7 @@ public class CaptureService extends Service implements ScreenHost {
     @Override
     public void pickFrameSeen() {
         // A Pick One in a FRESH frame means the game is on screen right now, whatever the tracker says.
-        lastPickFrameAt = System.currentTimeMillis();
+        front.frame(true, FrameGate.Need.SCREEN, System.currentTimeMillis());
         if (hiddenStale) updateVisibility();
     }
 

@@ -267,6 +267,12 @@ public final class ProfileParser {
     static boolean writtenPower(PickParser.Box b) {
         return powerValue(b) >= 0 && powerText(b.text).contains(".");
     }
+
+    /**
+     * Where the profile popup's text can be, as a fraction of the reference width from either side (Ui.x): the popup is
+     * 678.9 units of 881 wide, its stat lines are centred well inside it (StatReader looks between 0.2 and 0.8).
+     */
+    static final double POPUP_TEXT_FROM = 0.15;
     static final Pattern BADGE = Pattern.compile("^\\+(\\d{1,2})$");
     static final Pattern STAT = Pattern.compile("^([+-])(\\d+(?:\\.\\d+)?)%?([a-z].*)$");
 
@@ -354,9 +360,14 @@ public final class ProfileParser {
         p.name = name == null ? "?" : name.text.trim();
         p.nameBox = name;
 
-        // stats: lines below the tiles with a percentage
+        // stats: lines below the tiles with a percentage. Only the popup's own words: the screen behind it shows at
+        // its sides, and a word there on a stat's row spoils the line (issue #12: the Companions page's "Lvl 7:" and
+        // "Sun" in front of Double Hit and Mega Crit, both read as missing)
         int tilesBottom = power.cy() + 2 * s + s / 2;
-        for (List<PickParser.Box> line : lines) {
+        float popupL = Ui.x(POPUP_TEXT_FROM, screenW), popupR = Ui.x(1 - POPUP_TEXT_FROM, screenW);
+        List<PickParser.Box> inPopup = new ArrayList<>();
+        for (PickParser.Box b : boxes) if (b.cx() >= popupL && b.cx() <= popupR) inPopup.add(b);
+        for (List<PickParser.Box> line : lines(inPopup)) {
             if (line.get(0).t < power.b + s / 2) continue;
             StringBuilder sb = new StringBuilder();
             for (PickParser.Box b : line) sb.append(b.norm());

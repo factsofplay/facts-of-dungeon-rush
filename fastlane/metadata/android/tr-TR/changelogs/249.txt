@@ -1,0 +1,5 @@
+- Upgrade'den sonra kanat ve pelerin seviyesi, değerler aynı görünse de kaydediliyor (#11).
+- Kendi profilin, arkadaki sayfa ne olursa olsun aynı kontrolü veriyor (#12).
+- Uygulama oyunun arkada kaldığını sanınca ekranı 3 saniyede bir okuyordu. Pet pencereleri bu yüzden yavaştı (#12).
+- Kartın altında "+1.80T" olan Pick One yine okunuyor (#13).
+- Günlük, her karenin neden okunduğunu ve işlemciyi uygulamanın hangi kısmının kullandığını gösteriyor.
