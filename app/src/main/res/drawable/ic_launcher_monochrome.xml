@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Emblem 29 in one ink for themed icons (Android 13+): same placement as ic_launcher_foreground; the system uses only its alpha -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:name="back-card"
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M35.133,48.997L44.908,47.449A7.179,7.179 0 0,1 53.122,53.417L55.885,70.858A7.179,7.179 0 0,1 49.916,79.072L40.142,80.621A7.179,7.179 0 0,1 31.927,74.653L29.165,57.211A7.179,7.179 0 0,1 35.133,48.997ZM35.649,52.256L45.423,50.707A3.881,3.881 0 0,1 49.864,53.933L52.626,71.374A3.881,3.881 0 0,1 49.4,75.815L39.626,77.362A3.881,3.881 0 0,1 35.185,74.137L32.423,56.696A3.881,3.881 0 0,1 35.649,52.256Z" />
+    <path
+        android:name="front-card"
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M57.392,27.3L72.119,28.073A7.179,7.179 0 0,1 78.914,35.618L76.924,73.599A7.179,7.179 0 0,1 69.378,80.395L54.65,79.622A7.179,7.179 0 0,1 47.856,72.077L49.847,34.094A7.179,7.179 0 0,1 57.392,27.3ZM63.733,47.19L65.572,51.795L70.473,52.644L66.654,55.816L67.367,60.731L63.163,58.081L58.705,60.277L59.928,55.463L56.462,51.911L61.425,51.578Z" />
+</vector>

@@ -1,0 +1,2 @@
+- Uygulamanın kendi ikonu var: mavi zemin üzerinde iki kart. Android 13 ve sonrasında telefonun temalı ikonlarına da uyuyor (#16).
+- Uygulama çalışırken görünen bildirim de aynı ikonu gösteriyor.
