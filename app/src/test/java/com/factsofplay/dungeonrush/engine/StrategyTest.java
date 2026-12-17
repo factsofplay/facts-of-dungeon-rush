@@ -127,7 +127,7 @@ public class StrategyTest {
         org.junit.Assert.assertEquals(Strategy.HORIZON, Strategy.horizon());
     }
 
-    /** Forge 87, Immortal and Divine kept, max level 108, filter off (his Auto Loot and mastery, 2026-12-12). */
+    /** Forge 87, Immortal and Divine kept, max level 108, filter off (the maintainer's Auto Loot and mastery, 2026-12-12). */
     static DropModel.Settings settings20261212() {
         DropModel.Settings s = new DropModel.Settings();
         s.forgeLevel = 87;
@@ -146,7 +146,7 @@ public class StrategyTest {
     }
 
     /**
-     * Each path's pool follows its own equipped item (2026-12-12, his Divine Radiant Shield Lvl 2 against an Infernal
+     * Each path's pool follows its own equipped item (2026-12-12, the maintainer's Divine Radiant Shield Lvl 2 against an Infernal
      * Tome Lvl 95): with the Divine one on, Immortal backpacks come at 90 .. max; with the Immortal Lvl 95 on, at
      * 93 .. 99, and Divine ones at Lvl 1.
      */

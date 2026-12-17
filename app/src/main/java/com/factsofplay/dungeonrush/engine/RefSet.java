@@ -9,14 +9,14 @@ import java.util.Random;
 /**
  * The opponents a Pick One or cloak decision is simulated against (2026-11-24, replaces PvpScore's 28 fixed profiles
  * of 2026-11-12..14: their stat percentages were those of low-level players, they had no pets, and the gains they
- * gave were about a third of the gains against his real opponents).
+ * gave were about a third of the gains against the maintainer's real opponents).
  *
  * Two halves, each weighted by how the fight goes for the build of the decision:
  *  - rule opponents, built from MY gear by the game's own rules: every item keeps its rarity, level, main stat and
  *    number of sub stats, the sub stats are rolled again (types uniform, values as DropModel.subValue); half fight
  *    melee, half ranged; pets of my pets' rarities and levels, kinds at random. So a new player's opponents have few
  *    small sub stats and a top player's have many large ones, with no profile collected. Checked on 2026-11-24
- *    against his 39 real profiles: medians AS 25 / DH 27 / crit 8.2 / LS 17.5 / Block 4.6 against 29 / 27 / 7.2 /
+ *    against the maintainer's 39 real profiles: medians AS 25 / DH 27 / crit 8.2 / LS 17.5 / Block 4.6 against 29 / 27 / 7.2 /
  *    14.8 / 3.4.
  *  - real opponents, once at least MIN_REAL stored profiles are close fights: their stats mixed across profiles
  *    (Attack Speed of one, Double Hit of another, pets of a third...), so a few profiles give many opponents in the
@@ -24,7 +24,7 @@ import java.util.Random;
  * Every opponent is tried at powers from 0.3x to 12x and kept where the fight is not decided: weights 65% for the
  * ones that beat me mostly (I win 5-30%), 25% even (30-70%), 10% weaker (70-95%). Fights I always win or always
  * lose change with no stat and only thin out the result. The goal is climbing: beating the stronger ones.
- * In the 12 half/half splits of his profiles this set ranked the 123 Pick One items of his history closer to the
+ * In the 12 half/half splits of the maintainer's profiles this set ranked the 123 Pick One items of that history closer to the
  * held-out real opponents than the 28 fixed profiles in 10 of 12.
  *
  * Both items of a decision are simulated against the same set with the same random numbers. The set is kept while
@@ -91,7 +91,7 @@ public final class RefSet {
 
     /**
      * Another draw of the same set: other rule opponents, other mixes of the profiles, other ladder picks. One set of
-     * 48 moves a decision by +-1.5 points from draw to draw (2026-11-28: his helmet, weapon, gloves and necklace
+     * 48 moves a decision by +-1.5 points from draw to draw (2026-11-28: the maintainer's helmet, weapon, gloves and necklace
      * choices over 10 draws, standard deviation 1.3 - 2.1), so close calls are averaged over several draws.
      */
     public static RefSet of(Build b, int variant) {
@@ -267,9 +267,9 @@ public final class RefSet {
     }
 
     /**
-     * Exceptional sub stats for the rule opponents (2026-12-04: they had none, while 18 of his 59 profiles carry one:
+     * Exceptional sub stats for the rule opponents (2026-12-04: they had none, while 18 of the maintainer's 59 profiles carry one:
      * Triple 8, Mega 7, Knockback 7, Thorns 6, Ranged Def 6, Crit Damage Taken 5, Melee Def 3). Each takes the
-     * exceptional stats of one stored profile at random, all of them together (so a third get some, as on his profiles,
+     * exceptional stats of one stored profile at random, all of them together (so a third get some, as on the maintainer's profiles,
      * and the ones that come together stay together). Fewer than MIN_REAL profiles: none, as before.
      * Returns the share of rule opponents that got at least one.
      */

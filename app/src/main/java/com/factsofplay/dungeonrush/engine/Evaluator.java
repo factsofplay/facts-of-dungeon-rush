@@ -47,7 +47,7 @@ public final class Evaluator {
         public String note;
         /** Set when the two-step look-ahead overturned the greedy verdict (see Strategy). */
         public String plan;
-        /** One overlay line for the plan (shown in his language). */
+        /** One overlay line for the plan (shown in the user's language). */
         public T.Msg planShort;
         /** Best build reachable with one more recent item: right / left. */
         public double reach = 1;
@@ -86,7 +86,7 @@ public final class Evaluator {
             return String.format(Locale.US, "%+.1f%%", pct(forRight ? score : 1 / score));
         }
 
-        /** The same on screen, in his language. */
+        /** The same on screen, in the user's language. */
         public String scoreShown(boolean forRight) {
             if (!Double.isNaN(winLeft))
                 return T.t("pick.pts", String.format(Locale.US, "%+.1f", (forRight ? winRight - winLeft : winLeft - winRight) * 100).replace("-", "−"));
@@ -134,7 +134,7 @@ public final class Evaluator {
             double wl = set.win(fa), wr = set.win(fb);
             r.refInfo = set.describe();
             if (Math.abs(wr - wl) < CLOSE) {
-                // a close call: the draw of the set alone moves it by about 1.5 points (sd 1.7 on his backpacks,
+                // a close call: the draw of the set alone moves it by about 1.5 points (sd 1.7 on the maintainer's backpacks,
                 // 2026-12-07), so more draws are averaged, DRAWS at least, MAX_DRAWS at most, until the mean is clear
                 // of a tie or clearly inside one (paired: both items meet the same opponents)
                 double[] d = new double[MAX_DRAWS];
@@ -198,7 +198,7 @@ public final class Evaluator {
                 r.note = "tie, the right one is rarer: " + right.rarity;
             } else if (tl >= 0 && tr == tl && left.level > 0 && right.level > left.level) {
                 // same rarity: the higher level. The next drops of this rarity come at the equipped level + -2..+4,
-                // so the slot climbs from there (2026-11-15: Verdant Helmet Lvl 3 next to his Elven Helmet Lvl 1)
+                // so the slot climbs from there (2026-11-15: Verdant Helmet Lvl 3 next to the maintainer's Elven Helmet Lvl 1)
                 r.pick = Pick.RIGHT;
                 r.note = "tie, the right one has a higher level: Lvl " + right.level;
             }
@@ -214,8 +214,8 @@ public final class Evaluator {
     public static final double SIM_TIE = 0.015;
 
     /**
-     * Draws of the reference set for a close call at most (2026-12-07: his Infernal Tome with Crit Chance 9.77%
-     * against one with Crit Damage 93.95%, 2.6 points better over 20 draws, came out 1.4 over 3 on his phone, a tie,
+     * Draws of the reference set for a close call at most (2026-12-07: the maintainer's Infernal Tome with Crit Chance 9.77%
+     * against one with Crit Damage 93.95%, 2.6 points better over 20 draws, came out 1.4 over 3 on the maintainer's phone, a tie,
      * and the higher level one went on).
      */
     static final int MAX_DRAWS = 8;

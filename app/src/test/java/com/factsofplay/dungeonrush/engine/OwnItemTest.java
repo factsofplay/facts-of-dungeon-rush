@@ -11,8 +11,8 @@ import java.util.List;
 import org.junit.Test;
 
 /**
- * Issue #1 (2026-12-15, report 2238): his own profile with the weapon's popup open, "Immortal / +7 Void Javelin
- * [Range] / Damage 110.56K / +9.04% Critical Chance / +25.63% Attack Speed / +83.48% Critical Damage", Lvl 4. His
+ * Issue #1 (2026-12-15, report 2238): the user's own profile with the weapon's popup open, "Immortal / +7 Void Javelin
+ * [Range] / Damage 110.56K / +9.04% Critical Chance / +25.63% Attack Speed / +83.48% Critical Damage", Lvl 4. The
  * stored gear was still the one the app started with (a Sacred Sword); the profile check found 33 differences.
  * 4a88c1be and a16227f2 are two frames of that popup (the level label read "Lvl" "4" and "LLv1" "4"); 7c13026a is
  * the profile without a popup, a minute earlier.
@@ -67,7 +67,7 @@ public class OwnItemTest {
         assertEquals(110560 / 1.49, b.items.get(Slot.WEAPON).flatDamage, 1e-6);
     }
 
-    /** The same weapon as a Pick One "Equipped" card (an earlier Pick One of his): the stored item is what that card gives. */
+    /** The same weapon as a Pick One "Equipped" card (an earlier Pick One of the same user): the stored item is what that card gives. */
     @Test
     public void sameAsThePickOneCard() {
         PickParser.Pick pick = PickParser.parse(Fixtures.boxes("pick_exp_scythe_5subs"));

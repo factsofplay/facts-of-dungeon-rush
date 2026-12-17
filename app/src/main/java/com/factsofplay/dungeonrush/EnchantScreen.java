@@ -132,7 +132,7 @@ final class EnchantScreen {
         if (key.equals(runningKey)) return;
         String pool = com.factsofplay.dungeonrush.engine.RuneAdvice.pool(runes, owned);
         com.factsofplay.dungeonrush.engine.RuneAdvice.Result p = plan;
-        // the plan stays while he carries it out (2026-12-06, report 1251: he did the cloak's chip, the rest went and
+        // the plan stays while the user carries it out (2026-12-06, report 1251: the user did the cloak's chip, the rest went and
         // "already the best" came, as the other steps were worth less than the noise on their own)
         if (p != null && pool.equals(planPool) && com.factsofplay.dungeonrush.engine.RuneAdvice.same(p.best, runes)) {
             com.factsofplay.dungeonrush.engine.RuneAdvice.Result done = p.toward(runes, 0);
@@ -186,7 +186,7 @@ final class EnchantScreen {
 
     /**
      * On the game's slots: the rune each one should get, only where it differs (green up, red down); under the grid
-     * one chip with the gain and a star, or a tick when his layout is the best. While working: "… %40".
+     * one chip with the gain and a star, or a tick when the current layout is the best. While working: "… %40".
      */
     private void show(com.factsofplay.dungeonrush.engine.RuneAdvice.Result r, int pct) {
         List<EnchantParser.Spot> sp = spots;

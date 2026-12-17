@@ -102,7 +102,7 @@ public class FullSnapshotTest {
     @Test
     public void everyScreenReadsAsRecorded() throws Exception {
         boolean record = System.getProperty("record") != null;
-        org.junit.Assume.assumeTrue("the OCR fixtures are not published", record || new File(SRC + "expected_all.tsv").exists());
+        org.junit.Assume.assumeTrue("missing ocr/expected_all.tsv", record || new File(SRC + "expected_all.tsv").exists());
         Map<String, String[]> exp = expected();
         List<String> diffs = new ArrayList<>(), out = new ArrayList<>();
         for (String id : allIds()) {

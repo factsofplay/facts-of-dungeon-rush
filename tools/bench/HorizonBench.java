@@ -1,7 +1,7 @@
 package com.factsofplay.dungeonrush.engine;
 import java.util.*;
 /**
- * Long runs of drops at forge 75 with his build. Every run of a seed sees the SAME drops (rolled with Ancient and
+ * Long runs of drops at forge 75 with the maintainer's build. Every run of a seed sees the SAME drops (rolled with Ancient and
  * Immortal kept; with "immortal" the Ancients are sold), so horizons and filters are compared pairwise.
  * Decisions: the DPS x EHP score (Evaluator.TIE, rarity tie rule), overturned by the look-ahead with H drops.
  */

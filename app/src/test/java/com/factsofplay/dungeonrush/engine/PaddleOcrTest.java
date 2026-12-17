@@ -15,7 +15,7 @@ public class PaddleOcrTest {
 
     @Test
     public void detectionInputIsSizedAsRapidocr() {
-        // his screen, the longer side limited to 960: 2772 -> 960, 1272 -> 440 -> 448 (multiples of 32)
+        // the maintainer's screen, the longer side limited to 960: 2772 -> 960, 1272 -> 440 -> 448 (multiples of 32)
         assertArrayEquals(new int[]{448, 960}, PaddleOcr.detSize(1272, 2772, "max", 960));
         // "min" 736: a big screen keeps its size, rounded to multiples of 32
         assertArrayEquals(new int[]{1280, 2784}, PaddleOcr.detSize(1272, 2772, "min", 736));
@@ -133,7 +133,7 @@ public class PaddleOcrTest {
     @Test
     public void stageFightsAreSkippedButPopupsOverThemAreNot() {
         Ui.screen(1272, 2772);
-        // as ML Kit read them on his phone (v211): "OverkilI", "Overkil"
+        // as ML Kit read them on the maintainer's phone (v211): "OverkilI", "Overkil"
         assertTrue(PaddleOcr.stageFightOnly(screen("mloqr", "19.76T", "OverkilI", "Stage", "67", "AUTO ON")));
         assertTrue(PaddleOcr.stageFightOnly(screen("mloqr", "Overkil Stage 64", "You lost the battle!")));
         // Pick One, Auto Loot and a profile open over the fight: kept

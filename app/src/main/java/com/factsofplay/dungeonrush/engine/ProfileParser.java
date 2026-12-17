@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
  * (rarity from the tile colour, level from "Lvl N", rune from the "+N" badge) and the total stat list.
  *
  * Tile order (game layout): weapon, helmet, gloves, wings / offhand, necklace, ring, cloak.
- * Geometry is taken relative to the screen width (measured on his phone, 1182 px wide):
+ * Geometry is taken relative to the screen width (measured on the maintainer's phone, 1182 px wide):
  * tile pitch 0.1476 W, the 4 columns centred; row 1 one pitch below the power text.
  */
 public final class ProfileParser {

@@ -4,7 +4,7 @@ import static org.junit.Assert.assertEquals;
 
 import org.junit.Test;
 
-/** How PP-OCR misreads the game's numbers, from his recorded frames (2026-12-11). */
+/** How PP-OCR misreads the game's numbers, from the maintainer's recorded frames (2026-12-11). */
 public class PpReadingsTest {
 
     @Test

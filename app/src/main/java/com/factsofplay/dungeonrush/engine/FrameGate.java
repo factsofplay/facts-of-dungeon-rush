@@ -15,7 +15,7 @@ import java.util.Arrays;
  * - the calm tiles are those of the last screen nobody needed (HOME, normally the battle after a popup closes): its
  *   lines are taken back, nothing is read;
  * - some calm tiles changed: only they are read again (the Tracker gets the restless ones as ignored()). On a Pick One
- *   only a change inside its cards counts;
+ *   only a change inside its cards counts, and only the cards are read again;
  * - the idle screen's watched rectangle (the forge level) reads something else and stands: its tiles are read at once,
  *   whatever moves next to it;
  * - nothing of that: the frame is skipped, except that the whole frame is read every DEEP_*_MS whatever the tiles say.
@@ -56,7 +56,7 @@ public final class FrameGate {
     /** A pixel's channel differing by more than this has changed (as FrameDiff). */
     static final int TOL = FrameDiff.TOL;
     /**
-     * Share of the calm tiles that makes a change another screen. On screenshots of his phone a popup or another screen
+     * Share of the calm tiles that makes a change another screen. On screenshots of the maintainer's phone a popup or another screen
      * changes 80 to 98% of the battle screen's tiles, two battle frames differ in 20 to 26%.
      */
     static final double MASS = 0.35;
@@ -117,6 +117,12 @@ public final class FrameGate {
     /** The read handed out by look(): its kind and the tiles left out of it. */
     private boolean reading, readMass;
     private boolean[] readIgnored;
+    /**
+     * The tiles whose picture in ref stays as it was after that read: the restless ones. On a Pick One the Tracker
+     * leaves out more (all beyond the cards), but what changed there and stood is taken into ref as before, so that it
+     * does not add up to "another screen".
+     */
+    private boolean[] readKeeps;
 
     // the idle screen to come back to
     private int[] homeRef, homeHeat;
@@ -250,7 +256,12 @@ public final class FrameGate {
             // until then the lines stand for what an idle screen's handlers look at
             standing = idle;
             String why = focus != null ? "card changed" : "small change";
-            return due ? read(now, restless.clone(), false, why) : waitFor(why);
+            if (!due) return waitFor(why);
+            read(now, restless.clone(), false, why);
+            // only the cards matter here. The fight around them is not restless yet after the popup's own read, and
+            // with it the Tracker read the whole frame (issue #15: 463 of 1120 whole reads in 24 min of Auto loot)
+            if (focus != null) readIgnored = beyond(focus, readIgnored);
+            return Act.READ;
         }
         if (now - deepAt >= (idle ? DEEP_IDLE_MS : DEEP_SCREEN_MS)) return read(now, null, false, "safety");
         standing = true;
@@ -269,9 +280,10 @@ public final class FrameGate {
 
     private Act read(long now, boolean[] ignored, boolean mass, String why) {
         readWhy = why + homeTag(why);
+        readOff = readWhy.contains("; home off") && homeOff <= 35 ? offTiles.stream().mapToInt(Integer::intValue).toArray() : null;
         reading = true;
         readMass = mass;
-        readIgnored = ignored;
+        readIgnored = readKeeps = ignored;
         readAt = now;
         changeSince = 0;
         standing = false;
@@ -290,6 +302,22 @@ public final class FrameGate {
     private static final int NOT_TRIED = -3, NO_HOME = -2, HOME_TOO_RESTLESS = -1;
     /** This look's comparison with the idle screen: NOT_TRIED, NO_HOME, HOME_TOO_RESTLESS or the % of calm tiles off. */
     private int homeOff = NOT_TRIED;
+    /** The calm tiles that differed from the idle screen on that look (all of them up to 35% off). */
+    private final java.util.List<Integer> offTiles = new java.util.ArrayList<>();
+    private int[] readOff;
+
+    /**
+     * For a read whose reason says "home off 2-10%" or "10-35%": the tiles (Tracker.TILE, row by row) where it was not
+     * the idle screen; null for any other read. For the log: what keeps the battle screen from being known (issue #15).
+     */
+    public int[] homeOffTiles() {
+        return readOff;
+    }
+
+    /** Tiles in a row of the frame looked at. */
+    public int tilesAcross() {
+        return tx;
+    }
 
     /** Only where a screen came that might have been the battle screen again. */
     private String homeTag(String why) {
@@ -328,7 +356,7 @@ public final class FrameGate {
             deepAt = readAt;
         } else {
             for (int j = 0; j < ty; j++)
-                for (int i = 0; i < tx; i++) if (!readIgnored[j * tx + i]) copyTile(prev, ref, i, j);
+                for (int i = 0; i < tx; i++) if (!readKeeps[j * tx + i]) copyTile(prev, ref, i, j);
             // the tiles not copied keep their old picture: what was covered on either is unknown
             refCover = OverlayCover.union(refCover, prevCover);
         }
@@ -385,6 +413,7 @@ public final class FrameGate {
             return false;
         }
         int calm = 0, off = 0, n = homeHeat.length;
+        if (note) offTiles.clear();
         for (int i = 0; i < n; i++) if (homeHeat[i] == 0) calm++;   // not moved for a while when it was left
         if (calm < CALM_MIN * n) {
             if (note) homeOff = HOME_TOO_RESTLESS;
@@ -393,6 +422,7 @@ public final class FrameGate {
         for (int i = 0; i < n; i++)
             if (homeHeat[i] == 0 && differs(homeRef, seen, homeCover, cover, i % tx, i / tx)) {
                 off++;
+                if (note) offTiles.add(i);
                 // the rest is counted only for the log; a popup ends it early
                 if (off > HOME_SHARE * calm && (!note || off > 0.35 * calm)) break;
             }
@@ -416,6 +446,17 @@ public final class FrameGate {
         againLeft = AGAIN;
         // what little differs (a title, the level) is read soon, not after IDLE_SMALL_MS
         quick = standing = atHome = true;
+    }
+
+    /** The tiles left out of a read of these rectangles: the given ones and every tile not touching a rectangle. */
+    private boolean[] beyond(int[][] rects, boolean[] left) {
+        boolean[] out = new boolean[left.length];
+        Arrays.fill(out, true);
+        for (int[] r : rects)
+            for (int j = Math.max(0, r[1] / TILE); j <= Math.min(ty - 1, (r[3] - 1) / TILE); j++)
+                for (int i = Math.max(0, r[0] / TILE); i <= Math.min(tx - 1, (r[2] - 1) / TILE); i++)
+                    out[j * tx + i] = left[j * tx + i];
+        return out;
     }
 
     private boolean changedIn(int[][] rects) {

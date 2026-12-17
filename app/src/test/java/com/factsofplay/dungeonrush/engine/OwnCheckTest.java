@@ -62,7 +62,7 @@ public class OwnCheckTest {
         assertTrue(all, all.contains("Ranged: profile 12.24%, stored gear 17.39% (open the Wing screen)"));
         assertTrue(all, all.contains("Crit Damage: profile 130.50%, stored gear 73.78%"));
         assertTrue(all, all.startsWith("Power: 22.54B on the profile"));
-        // the same lines in Turkish, as he sees them on screen
+        // the same lines in Turkish, as the user sees them on screen
         StringBuilder tr = new StringBuilder();
         for (T.Msg m : d) tr.append(m.in(T.TR)).append('\n');
         assertTrue(tr.toString(), tr.toString().contains("Ranged: profilde %12.24, kayıtlı ekipmanda %17.39 (kanat ekranını aç)"));

@@ -6,7 +6,7 @@ import java.util.regex.Matcher;
 
 /**
  * "Choose an Opponent" popup of the league PvP: five rows of name, power, "+N" stars and a Challenge button.
- * Stars per row come from the server; on his screens they are +5 .. +1 from
+ * Stars per row come from the server; on the maintainer's screens they are +5 .. +1 from
  * the top. When the small yellow "+N" is not read, the row order gives it.
  */
 public final class ChallengeParser {

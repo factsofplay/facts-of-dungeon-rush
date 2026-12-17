@@ -18,14 +18,18 @@ public final class ReaderStats {
     /** Why each whole and part read was asked for (FrameGate.reason), counted. */
     private final java.util.Map<String, Integer> whyWhole = new java.util.HashMap<>(), whyParts = new java.util.HashMap<>();
     private int skipped, known;
-    private long gateNanos;
+    private long gateNanos, bitmapNanos, handlerNanos;
+    /** How often each tile (row by row, tilesAcross in a row) kept the battle screen from being known (issue #15). */
+    private final java.util.Map<Integer, Integer> homeOffTiles = new java.util.HashMap<>();
+    private int tilesAcross;
 
     public void clear() {
         reads.clear();
         whyWhole.clear();
         whyParts.clear();
         skipped = known = 0;
-        gateNanos = 0;
+        gateNanos = bitmapNanos = handlerNanos = 0;
+        homeOffTiles.clear();
     }
 
     /** @param why the frame gate's reason; "(grew)" is added when parts were asked for and the Tracker read it whole */
@@ -54,6 +58,23 @@ public final class ReaderStats {
     /** The looking thread's CPU time for one look (the frame's thinned copy and FrameGate). */
     public void looked(long nanos) {
         gateNanos += nanos;
+    }
+
+    /** The looking thread's CPU time for turning a frame to be read into a bitmap. */
+    public void bitmap(long nanos) {
+        bitmapNanos += nanos;
+    }
+
+    /** The looking thread's CPU time for handing a read frame (or its lines once more) to the screen handlers. */
+    public void handled(long nanos) {
+        handlerNanos += nanos;
+    }
+
+    /** A read for "home off 2-10%" or "10-35%": the tiles (FrameGate.homeOffTiles) where it was not the battle screen. */
+    public void homeOff(int[] tiles, int across) {
+        if (tiles == null || across <= 0) return;
+        tilesAcross = across;
+        for (int t : tiles) homeOffTiles.merge(t, 1, Integer::sum);
     }
 
     public int frames() {
@@ -89,7 +110,24 @@ public final class ReaderStats {
                 + String.format(Locale.US, "; a look %.1f ms; app CPU %.2f s a second, %d ms a frame (%.0f s)",
                 gateNanos / 1e6 / all, cpuMs / 1000.0 / Math.max(wallS, 0.001), cpuMs / all, wallS)
                 + (whyWhole.isEmpty() ? "" : "; whole reads for: " + tally(whyWhole))
-                + (whyParts.isEmpty() ? "" : "; parts for: " + tally(whyParts));
+                + (whyParts.isEmpty() ? "" : "; parts for: " + tally(whyParts))
+                + offTiles()
+                + String.format(Locale.US, "; looking thread: looks %.1f s, bitmaps %.1f s, screen handlers %.1f s",
+                gateNanos / 1e9, bitmapNanos / 1e9, handlerNanos / 1e9);
+    }
+
+    /** The tiles most often off: "; battle screen off at (64 px tiles, x,y): 640,192 12, 0,2560 9" (8 at most). */
+    private String offTiles() {
+        if (homeOffTiles.isEmpty()) return "";
+        List<java.util.Map.Entry<Integer, Integer>> l = new ArrayList<>(homeOffTiles.entrySet());
+        l.sort((a, b) -> a.getValue().equals(b.getValue()) ? a.getKey() - b.getKey() : b.getValue() - a.getValue());
+        StringBuilder sb = new StringBuilder("; battle screen off at (" + Tracker.TILE + " px tiles, x,y):");
+        for (int i = 0; i < Math.min(8, l.size()); i++) {
+            int t = l.get(i).getKey();
+            sb.append(i > 0 ? "," : "").append(' ').append(t % tilesAcross * Tracker.TILE).append(',')
+                    .append(t / tilesAcross * Tracker.TILE).append(' ').append(l.get(i).getValue());
+        }
+        return sb.toString();
     }
 
     /** "another screen 12, safety 4": the most first, then by name. */

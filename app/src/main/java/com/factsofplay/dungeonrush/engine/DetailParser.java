@@ -73,8 +73,8 @@ public final class DetailParser {
 
     /** true when the screen has the equipped-item detail markers, whether or not it parses. */
     /**
-     * The "New Cloak Obtained!" popup after a cloak Summon (2026-12-09, a sweep of his 41 reports: 11 of these frames,
-     * each logged as "Pet popup not read"; the cloak was compared only once he opened it on the Cloaks screen):
+     * The "New Cloak Obtained!" popup after a cloak Summon (2026-12-09, a sweep of 41 reports: 11 of these frames,
+     * each logged as "Pet popup not read"; the cloak was compared only once it was opened on the Cloaks screen):
      * rarity, name and stats centred over a Claim button, no level (a summoned cloak is Lvl 1). Read as a cloak not
      * equipped, so the comparison pill comes under Claim. Null when it is not that popup (lastFailure empty).
      */
@@ -301,7 +301,7 @@ public final class DetailParser {
             int lines = it.raw.length() - it.raw.replace("%", "").length();
             int need = 2 + (ItemMath.tier(rarity) >= 3 ? 2 : 1);
             // one of the two main lines lost (they are always equal): the other one gives it. 2026-12-09, a sweep of
-            // his 41 reports: 138 cloak popups failed this way ("+10.0%health+29.57%attackspeed", the Damage line
+            // 41 reports: 138 cloak popups failed this way ("+10.0%health+29.57%attackspeed", the Damage line
             // not read) and waited for the font reading or the next frame.
             if (lines == need - 1 && mainLost(it)) lines++;
             if (lines < need) it.unreadable++;

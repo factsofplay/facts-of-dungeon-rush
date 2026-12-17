@@ -159,7 +159,7 @@ public final class Theme {
         cv.drawCircle(cx - r * 0.18f, cy - r * 0.22f, r * 0.16f, h);
     }
 
-    /** "+6.1%" / "−8.6%" from a ratio, with the percent sign where his language puts it. */
+    /** "+6.1%" / "−8.6%" from a ratio, with the percent sign where the user's language puts it. */
     public static String pct(double ratio) {
         return com.factsofplay.dungeonrush.engine.T.spct1(ratio - 1);
     }

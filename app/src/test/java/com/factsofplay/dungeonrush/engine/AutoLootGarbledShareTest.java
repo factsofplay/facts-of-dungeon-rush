@@ -11,7 +11,7 @@ import java.util.TreeSet;
 import org.junit.Test;
 
 /**
- * Report 0805 (2026-12-10): while he ticked rarities on and off, a third of the frames were not read. ML Kit had
+ * Report 0805 (2026-12-10): while the user ticked rarities on and off, a third of the frames were not read. ML Kit had
  * garbled a tile's share ("40.87" without its %, "56.00l%", "40.87lo"), so the tile was skipped and the kept share
  * matched no set of the others.
  */
@@ -32,7 +32,7 @@ public class AutoLootGarbledShareTest {
 
     @Test
     public void artifactWithoutItsPercentIsRead() throws Exception {
-        // his frame at 08:04:15: Artifact and Divine ticked, "Kept: 4O.88%" = 40.87 + 0.01 (Artifact alone, 40.87,
+        // the frame at 08:04:15: Artifact and Divine ticked, "Kept: 4O.88%" = 40.87 + 0.01 (Artifact alone, 40.87,
         // fits too: the ticks tell)
         List<PickParser.Box> bs = Fixtures.boxes("autoloot_mlkit_no_pct_0805");
         AutoLootParser.Result r = AutoLootParser.parse(bs, TestImage.load("img/autoloot_artifact_divine_0805.png"));

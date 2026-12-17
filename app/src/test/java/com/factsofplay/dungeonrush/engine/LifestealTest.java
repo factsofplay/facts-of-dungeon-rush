@@ -6,7 +6,7 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 /**
- * Lifesteal against Health (2026-11-15, his build at 56% Lifesteal): in simulated fights against the opponent set
+ * Lifesteal against Health (2026-11-15, the maintainer's build at 56% Lifesteal): in simulated fights against the opponent set
  * Health wins more. The DPS x EHP score used to say the opposite (FIGHT = 1 s of healing).
  */
 public class LifestealTest {

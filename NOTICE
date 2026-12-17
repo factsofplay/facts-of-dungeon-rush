@@ -44,13 +44,7 @@ license.
      v6t_rec.txt        character list of PP-OCRv6_tiny_rec_onnx (inference.yml), unchanged.
      v6s_rec.txt        character list of PP-OCRv6_small_rec_onnx (inference.yml), unchanged.
 
-3. AndroidX Core (androidx.core:core 1.13.1)
-   Copyright (C) The Android Open Source Project
-   License: Apache License 2.0
-   Maven:    https://dl.google.com/android/maven2/androidx/core/core/1.13.1/core-1.13.1.pom
-   License:  https://www.apache.org/licenses/LICENSE-2.0.txt
-
-4. Baloo 2 font (Baloo2-ExtraBold.ttf, Baloo2-SemiBold.ttf in app/src/main/assets/fonts)
+3. Baloo 2 font (Baloo2-ExtraBold.ttf, Baloo2-SemiBold.ttf in app/src/main/assets/fonts)
    Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2)
    License: SIL Open Font License 1.1
    License text: app/src/main/assets/fonts/OFL-Baloo2.txt

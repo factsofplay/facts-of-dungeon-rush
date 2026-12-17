@@ -10,16 +10,16 @@ def releaseSigning = file(System.getenv('FOP_RELEASE_SIGNING')
         ?: "${System.getProperty('user.home')}/.config/factsofplay/release-signing.properties")
 
 android {
-    namespace 'com.factsofplay.dungeonrush'
-    compileSdk 34
+    namespace = 'com.factsofplay.dungeonrush'
+    compileSdk = 37
 
     defaultConfig {
-        applicationId 'com.factsofplay.dungeonrush'
-        minSdk 26
-        targetSdk 34
-        versionCode 249
-        versionName '1.1.4'
-        // onnxruntime's native library is about 36 MB per ABI: 64-bit ARM only for now (his phone and nearly every
+        applicationId = 'com.factsofplay.dungeonrush'
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 250
+        versionName = '1.1.5'
+        // onnxruntime's native library is about 36 MB per ABI: 64-bit ARM only for now (the maintainer's phone and nearly every
         // phone sold in recent years); other ABIs (armeabi-v7a, x86_64) go in when the F-Droid build is set up, as
         // separate APKs per ABI
         ndk {
@@ -32,34 +32,41 @@ android {
             if (releaseSigning.exists()) {
                 def p = new Properties()
                 releaseSigning.withInputStream { p.load(it) }
-                storeFile file(p.getProperty('storeFile'))
-                storePassword p.getProperty('storePassword')
-                keyAlias p.getProperty('keyAlias')
-                keyPassword p.getProperty('keyPassword')
+                storeFile = file(p.getProperty('storeFile'))
+                storePassword = p.getProperty('storePassword')
+                keyAlias = p.getProperty('keyAlias')
+                keyPassword = p.getProperty('keyPassword')
             }
         }
     }
 
     buildTypes {
         release {
-            minifyEnabled false
-            if (releaseSigning.exists()) signingConfig signingConfigs.release
+            minifyEnabled = false
+            if (releaseSigning.exists()) signingConfig = signingConfigs.release
         }
-        // The APK he installs is the debug build (assembleDebug). Debuggable apps run their Java with most of ART's
+        // The APK installed on the maintainer's phone is the debug build (assembleDebug). Debuggable apps run their Java with most of ART's
         // compiler optimisations off (Android Developers Blog, "Accurately measure Android app performance with
         // profileable builds", 2022): the OCR's Java steps (detection input, crops, decoding) measured several
         // times slower than on the desktop. Still signed with the debug key, so it installs over the old one.
         debug {
-            debuggable false
-            jniDebuggable false
+            debuggable = false
+            jniDebuggable = false
             // Line coverage of the unit tests; engineCoverageVerification below holds the engine package at 80%
-            enableUnitTestCoverage true
+            enableUnitTestCoverage = true
         }
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // No dependency metadata block in the APK signing block (AGP adds one encrypted for Google Play): F-Droid's
+    // scanner rejects APKs that carry it, and a block the app's own build cannot reproduce breaks reproducible builds
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 }
 

@@ -907,7 +907,7 @@ public class MainActivity extends Activity {
     private static final int TOUR_PAGES = 5;
 
     /**
-     * Five pages for a new user (2026-11-30, for F-Droid): his language, the game in English, what the app does and
+     * Five pages for a new user (2026-11-30, for F-Droid): the user's language, the game in English, what the app does and
      * from which player level the game opens each feature, the permissions, and how to
      * start. Shown once; the GAME tab can open it again.
      */
@@ -1007,10 +1007,10 @@ public class MainActivity extends Activity {
         return Views.text(this, s, sp, false, Theme.TEXT_DIM);
     }
 
-    // ---------- what the app knows of him yet ----------
+    // ---------- what the app knows of the user yet ----------
 
     /**
-     * What the app has read of his build and what to open in the game for the rest: a new user sees it fill up.
+     * What the app has read of the user's build and what to open in the game for the rest: a new user sees it fill up.
      * Hidden once everything was read.
      */
     private void setupPanel() {

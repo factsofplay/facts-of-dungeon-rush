@@ -6,7 +6,7 @@ package com.factsofplay.dungeonrush.engine;
  * and item popups: anchored to the middle, 678.9 units wide; measured 900 px on the 1182 x 2576 screen = 1.33 px per unit).
  *
  * The parsers' sizes were measured as fractions of the width on 1182 x 2576 screens. On a phone of the same shape
- * (his 1272 x 2772 too) that is the same thing; on a wider screen (a tablet, 1600 x 2560) the UI is narrower than the
+ * (the maintainer's 1272 x 2772 too) that is the same thing; on a wider screen (a tablet, 1600 x 2560) the UI is narrower than the
  * screen and a width fraction is wrong. Sizes go through w() and horizontal positions through x(): fractions of the
  * 1182 px reference screen turned into canvas units (x 881 = 1182 / (2576 / 1920)), then into this screen's pixels.
  *

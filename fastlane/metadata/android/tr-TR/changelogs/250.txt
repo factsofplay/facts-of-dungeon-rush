@@ -1,0 +1,4 @@
+- Pick One'da bir kart değişince yalnız kartlar yeniden okunuyor, bütün ekran değil. 1.1.4 raporunda tam okumaların 10'da 4'ü buydu (#15).
+- Günlük, Pick One'dan sonra savaş ekranının hangi kısmı yüzünden tanınmadığını gösteriyor (#15).
+- APK artık F-Droid'in kabul etmediği şifreli bağımlılık listesini taşımıyor (#16).
+- Build araçları yenilendi; kod yorumları tarafsız dille yeniden yazıldı (#16).

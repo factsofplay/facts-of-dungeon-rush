@@ -126,7 +126,7 @@ public class CaptureService extends Service implements ScreenHost {
     public int onStartCommand(Intent intent, int flags, int startId) {
         final android.content.Context app = getApplicationContext();
         com.factsofplay.dungeonrush.engine.RefSet.stored = () -> Store.opponentFighters(app);
-        Store.lang(this);   // a service started in a fresh process: his language for the overlay
+        Store.lang(this);   // a service started in a fresh process: the user's language for the overlay
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
             stopSelf();
             return START_NOT_STICKY;
@@ -340,7 +340,11 @@ public class CaptureService extends Service implements ScreenHost {
     private void again(long now) {
         switch (gate.repeat(now)) {
             case AGAIN:
-                if (lastFrame != null) lastFrame.run();
+                if (lastFrame != null) {
+                    long cpu = android.os.Debug.threadCpuTimeNanos();
+                    lastFrame.run();
+                    stats.handled(android.os.Debug.threadCpuTimeNanos() - cpu);
+                }
                 break;
             case STILL:
                 // the tracker of the foreground app is corrected by a Pick One on a fresh frame (pickFrameSeen)
@@ -367,9 +371,12 @@ public class CaptureService extends Service implements ScreenHost {
     /** Reads the frame on the OCR thread; onText hands it to the handlers and ends with readDone. */
     private void read(Image img) {
         final long takenAt = System.currentTimeMillis();
+        long cpu = android.os.Debug.threadCpuTimeNanos();
         Bitmap bmp = toBitmap(img);
+        stats.bitmap(android.os.Debug.threadCpuTimeNanos() - cpu);
         boolean[] ignored = gate.ignored();
         final String why = gate.reason();
+        stats.homeOff(gate.homeOffTiles(), gate.tilesAcross());
         busy = true;
         boolean posted = ocrHandler.post(() -> {
             boolean handed = false;
@@ -672,6 +679,7 @@ public class CaptureService extends Service implements ScreenHost {
         com.factsofplay.dungeonrush.engine.Evidence.use(null);
         final int screenH = bmp.getHeight();
         worker.post(() -> {
+            long cpu = android.os.Debug.threadCpuTimeNanos();
             FrameGate.Need need = FrameGate.Need.IDLE;
             int[][] focus = null;
             int[] level = null;
@@ -685,6 +693,7 @@ public class CaptureService extends Service implements ScreenHost {
             } finally {
                 readDone(need, focus, level, () -> toHandlers(boxes, ev, cards, popup, profFail, autoLoot, autoLootFail, badges, profile,
                         screenW, pic, frameShot, true));
+                stats.handled(android.os.Debug.threadCpuTimeNanos() - cpu);
             }
         });
     }
@@ -908,17 +917,17 @@ public class CaptureService extends Service implements ScreenHost {
 
     private String autoLootLogged = "";
     private long autoLootLoggedAt;
-    /** The Auto Loot popup was on the last frame (one notice per opening, and again when what he keeps changes). */
+    /** The Auto Loot popup was on the last frame (one notice per opening, and again when the kept rarities change). */
     private boolean autoLootOpen, autoLootNoticed;
     private boolean autoLootFailPending;
     /** What the last notice of this opening said (kept rarities and Filter). */
     private String autoLootNoticedState = "";
 
     /**
-     * The Auto Loot popup: the rarities he keeps (and the sub stat Filter switch) go to the drop model, so the
+     * The Auto Loot popup: the rarities the user keeps (and the sub stat Filter switch) go to the drop model, so the
      * look-ahead knows what can still come to Pick One. One notice each time the popup opens, read or not
-     * (2026-11-30, the user: he opened it and nothing said whether it was read), and a new one each time what he
-     * keeps changes while it is open (2026-12-10, report 0805: he ticked rarities on and off, each change was read
+     * (2026-11-30, the user: the popup was opened and nothing said whether it was read), and a new one each time what the user
+     * keeps changes while it is open (2026-12-10, report 0805: the user ticked rarities on and off, each change was read
      * and stored but nothing on screen said so, so it looked unread).
      */
     private void onAutoLoot(com.factsofplay.dungeonrush.engine.AutoLootParser.Result r, String fail) {

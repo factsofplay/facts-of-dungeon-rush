@@ -63,8 +63,8 @@ public class MasteryGridTest {
     }
 
     /**
-     * His tab and every mastery's popup of 2026-11-29 (528314c0 the grid at the bottom, 79a9e30a at the top): the
-     * popups show "value now > next" and the gem cost, which must be what the tables hold at his levels.
+     * The maintainer's tab and every mastery's popup of 2026-11-29 (528314c0 the grid at the bottom, 79a9e30a at the top): the
+     * popups show "value now > next" and the gem cost, which must be what the tables hold at those levels.
      */
     @Test
     public void tablesMatchThePopupsOf20261129() {

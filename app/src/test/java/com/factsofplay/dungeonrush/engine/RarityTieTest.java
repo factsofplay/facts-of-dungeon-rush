@@ -6,7 +6,7 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 /**
- * 2026-11-15: with the Orange Cloak his Double Hit is over 100%, and the Mythic rings next to his Legendary Templar
+ * 2026-11-15: with the Orange Cloak the maintainer's Double Hit is over 100%, and the Mythic rings next to the maintainer's Legendary Templar
  * Ring came out equal; the equipped one was kept. On a tie the rarer item is taken.
  */
 public class RarityTieTest {
@@ -28,8 +28,8 @@ public class RarityTieTest {
         Item ring = OwnCheckTest.it("Crystal Ring", 1930, 0, "Mythic", 1, Item.RANGED, 8.78, Item.HEALTH, 7.00);
         Evaluator.Result r = Evaluator.compare(b, Slot.RING, b.items.get(Slot.RING), ring);
         // v121..v136 (28 fixed opponents): the Mythic ring was a little better or equal and the tie went to it.
-        // v137 (RefSet, opponents of his strength with pets): the Templar's Attack Speed 24.5 counts more than
-        // Ranged 8.78 + Health 7 (his Double Hit is over 100%, so its 34.32 is mostly lost) and the Templar stays.
+        // v137 (RefSet, opponents of the maintainer's strength with pets): the Templar's Attack Speed 24.5 counts more than
+        // Ranged 8.78 + Health 7 (the maintainer's Double Hit is over 100%, so its 34.32 is mostly lost) and the Templar stays.
         double d = r.winRight - r.winLeft;
         if (Math.abs(d) < Evaluator.SIM_TIE) {
             assertEquals(Evaluator.Pick.RIGHT, r.pick);

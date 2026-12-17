@@ -10,7 +10,7 @@ import java.util.List;
 import org.junit.Test;
 
 /**
- * PP-OCR's lines as words for the parsers. Every line here is a reading of his recorded frames (2026-12-10/11): text,
+ * PP-OCR's lines as words for the parsers. Every line here is a reading of the maintainer's recorded frames (2026-12-10/11): text,
  * mean score, box corners and the reader's character places, with what the picture really showed.
  */
 public class OcrWordsTest {

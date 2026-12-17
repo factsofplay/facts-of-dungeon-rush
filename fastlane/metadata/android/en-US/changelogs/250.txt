@@ -1,0 +1,4 @@
+- On a Pick One, a change on a card reads only the cards again, not the whole screen. In the 1.1.4 report this was 4 in 10 full reads (#15).
+- The log shows which part of the battle screen keeps it from being recognised after a Pick One (#15).
+- The APK no longer carries the encrypted dependency list, which F-Droid does not accept (#16).
+- Newer build tools; code comments rewritten in a neutral voice (#16).

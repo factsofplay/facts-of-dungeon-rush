@@ -4,7 +4,7 @@ import static org.junit.Assert.*;
 
 import org.junit.Test;
 
-/** The closed vocabulary (2026-11-28): names as ML Kit read them on his phone, from his reports. */
+/** The closed vocabulary (2026-11-28): names as ML Kit read them on the maintainer's phone, from the bug reports. */
 public class VocabTest {
     @Test
     public void itemNamesFromHisReports() {

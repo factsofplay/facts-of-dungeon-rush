@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * PP-OCR on a stream of frames, doing only the work a frame needs (detection alone costs about 270 ms a frame on his
+ * PP-OCR on a stream of frames, doing only the work a frame needs (detection alone costs about 270 ms a frame on the maintainer's
  * phone, v223, however many lines a cache spares from reading):
  *
  * - nothing changed since the lines were read (every 64 x 64 tile within FrameDiff.TOL of the frame they were read
@@ -25,7 +25,7 @@ import java.util.List;
  * frame's labels) 95.5% (67 lines) and 97.1% (277) against 94.0% and 94.2% for the whole read. 2 of the 160 pasted
  * frames were read as a whole for a line still reaching a part's edge.
  *
- * His phone, v228, 40 bench frames each with the frame captured after it (0.3 to 1.4 s later): 2 unchanged (8 ms),
+ * The maintainer's phone, v228, 40 bench frames each with the frame captured after it (0.3 to 1.4 s later): 2 unchanged (8 ms),
  * 12 read in parts (17 to 362 ms), 26 as a whole (changed parts over half the frame); median 517 ms against 840 for
  * whole reads; against the whole read 5 lines missing, 6 extra of 1406. The game animates nearly everywhere (glows
  * around item icons, damage numbers, the fight behind the popups): of 300 captured pairs 16 were unchanged, and the
@@ -46,7 +46,7 @@ public final class Tracker {
     static final int TILE = FrameDiff.TILE;
     /**
      * Two overlapping parts become one only if the rectangle around both is at most this much bigger than the two.
-     * On his frame pairs (v228) keeping them apart did not pay: smaller parts more often cut a line and grew, 32 pixel
+     * On the maintainer's frame pairs (v228) keeping them apart did not pay: smaller parts more often cut a line and grew, 32 pixel
      * tiles and a 32 or 16 pixel margin did not either (desktop, 13 pairs): so overlapping parts always merge.
      */
     static final double MERGE_SLACK = Double.MAX_VALUE;

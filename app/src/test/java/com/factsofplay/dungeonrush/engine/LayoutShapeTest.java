@@ -12,7 +12,7 @@ import org.junit.Test;
  * The game's UI scales with the screen's HEIGHT and is centred (reference 1080 x 1920, matched on height; see Ui). Every
  * fixture screen (1182 x 2576) is moved onto other screens the way the game would lay it out there, and must read
  * exactly as on the reference screen (2026-11-28). Before Ui the parsers used fractions of the width: right on phones
- * shaped like his (both 2.18 : 1), wrong on a wider one.
+ * shaped like the maintainer's (both 2.18 : 1), wrong on a wider one.
  */
 public class LayoutShapeTest {
 

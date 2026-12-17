@@ -7,28 +7,28 @@ import java.util.Random;
  * The cloak switch looked at over the items still to come (2026-12-04, the user: "the cloak advice has to know that
  * Double Hit on the cloak keeps the looted items free, and show me the difference after that"). A cloak stays on for
  * months, and what it carries changes which looted items win their slot from then on: with Double Hit on the cloak
- * the helmet and ring can give theirs up, without it they hold on to it (his Knight vs Green, 300 kept items, 40 runs:
+ * the helmet and ring can give theirs up, without it they hold on to it (the maintainer's Knight vs Green, 300 kept items, 40 runs:
  * ring swaps 1.00 vs 0.70, Double Hit on the forge items 42 vs 61).
  *
- * Both cloaks start from his build and take the same stream of kept items (DropModel, his Auto Loot settings), an
+ * Both cloaks start from the user's build and take the same stream of kept items (DropModel, the user's Auto Loot settings), an
  * item going on when its slot gains more than MARGIN in damage x health. The chance is measured now and after KEPT
  * items, against RefSet opponents scaled to the power the builds have grown to, so the fights stay as close as they
  * are now. Every run is one stream: its difference (switch - keep) is averaged over the measuring points, and the
  * runs give the mean and its 95% range.
  *
- * 2026-12-04, his report 1448, 20 opponent sets x 200 runs (fixed opponents): +3.7 now (+3.3..+4.0), +2.6 after 60,
+ * 2026-12-04, report 1448, 20 opponent sets x 200 runs (fixed opponents): +3.7 now (+3.3..+4.0), +2.6 after 60,
  * +2.3 after 300 (+1.8..+2.9); Green ahead in 157 of 200 runs.
  */
 public final class CapeOutlook {
     private CapeOutlook() {}
 
-    /** Kept items at which the chance is measured (about 200 chests per kept Immortal for him in 2026-12). */
+    /** Kept items at which the chance is measured (about 200 chests per kept Immortal for the maintainer's account in 2026-12). */
     public static final int[] KEPT = {0, 60, 150, 300};
     /** An item goes on when damage x health grows by more than this (Strategy's auto pick, by its proxy). */
     static final double MARGIN = 0.015;
     /**
      * Fights per opponent: the two builds meet the same opponents with the same random numbers, so most of the fights'
-     * noise cancels in the difference and the spread between runs (the item streams) is what is left. 2026-12-07, his
+     * noise cancels in the difference and the spread between runs (the item streams) is what is left. 2026-12-07,
      * report 2235/2242, 17 cloaks: 100 instead of 300 (RefSet.RUNS) moved the differences by 0.01 - 0.26 points, the
      * 95% ranges about 10% wider, no verdict changed; a third of the time.
      */
@@ -81,8 +81,8 @@ public final class CapeOutlook {
             Strategy.PoolItem p = null;
             for (int g = 0; p == null && g < 1000; g++) p = DropModel.sample(b, s, r, true);
             if (p == null) continue;
-            // a weapon of his kind only, as Pick One takes them (Strategy.usable). Until 2026-12-07 this compared the
-            // kind with the focus setting, which is "auto" for him: no weapon ever went on in a stream.
+            // a weapon of the build's kind only, as Pick One takes them (Strategy.usable). Until 2026-12-07 this compared the
+            // kind with the focus setting, which is "auto" for the maintainer: no weapon ever went on in a stream.
             if (p.slot == Slot.WEAPON && !Strategy.usable(p, b.weaponType())) continue;
             Build c = b.copy();
             c.items.put(p.slot, p.item);
@@ -115,7 +115,7 @@ public final class CapeOutlook {
     /**
      * Student's t for a 95% range from n runs (n - 1 degrees of freedom): with few runs the spread itself is a guess,
      * so the range is wider than 1.96 sd (2026-12-06: the outlook may stop after 4 runs instead of 12 when the result
-     * is clear, his phone took about 5 s for 12).
+     * is clear, the maintainer's phone took about 5 s for 12).
      */
     static double t95(int n) {
         int df = n - 1;
@@ -127,7 +127,7 @@ public final class CapeOutlook {
     }
 
     /**
-     * Up to runs streams, the opponents drawn from sets RefSet draws (made for his build as it is). Stops early once the
+     * Up to runs streams, the opponents drawn from sets RefSet draws (made for the user's build as it is). Stops early once the
      * 95% range is clear of zero by a tie (switch or stay), or inside a tie both ways. Null when stopped from outside.
      */
     public static Result run(Build build, Item sw, Item keep, DropModel.Settings s, int runs, int sets, Progress progress) {
@@ -340,7 +340,7 @@ public final class CapeOutlook {
                     b = churn(b, s, KEPT[j] - at, rb, cb);
                     at = KEPT[j];
                     bs[j] = b;
-                    // the opponents grow with him: scaled to the power he reaches with the cloak he has
+                    // the opponents grow with the user: scaled to the power the user reaches with the cloak on
                     sc[j] = KEPT[j] == 0 ? scale0 : power(b) / Math.max(1, p0);
                 }
                 builds.put(i, bs);

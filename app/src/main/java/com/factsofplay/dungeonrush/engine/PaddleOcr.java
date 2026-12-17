@@ -184,7 +184,7 @@ public final class PaddleOcr {
 
     /**
      * The settings measured on the phone (2026-12-10): PP-OCRv6 tiny with the detection input's longer side at 960
-     * and at 1280. Of the 13 desktop survivors only these two run their models about as fast as ML Kit on his phone
+     * and at 1280. Of the 13 desktop survivors only these two run their models about as fast as ML Kit on the maintainer's phone
      * (220 / 270 ms against ML Kit's 260 ms in the first phone test); the others could not catch up whatever the
      * Java around them does. Model names are the asset names without extension.
      *
@@ -203,7 +203,7 @@ public final class PaddleOcr {
      *
      * v218: small's score comes from its recognition model, not its detection: tiny finding the lines at 1600 and
      * small reading them gave 97.9% (0.8% not seen) on the same frames, more than small alone. Small's reading is
-     * 550 of its 855 ms on his phone, so v218 measures how much of it can go: tiny reads every line and small reads
+     * 550 of its 855 ms on the maintainer's phone, so v218 measures how much of it can go: tiny reads every line and small reads
      * again only the lines tiny is unsure of (true mean score below 0.98: 53% of the lines, 97.3%; below 0.90: 31%,
      * 94.3%).
      *
@@ -222,20 +222,20 @@ public final class PaddleOcr {
      * against about 180. So small's recognition, even if its crash were worked around, is not likely to get faster
      * there.
      *
-     * v225, looking for speed (his target: about 350 ms a frame). The official ONNX files of the three models
+     * v225, looking for speed (the target: about 350 ms a frame). The official ONNX files of the three models
      * (huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx, _tiny_rec_onnx, _small_rec_onnx) were turned into two more
      * versions each: half precision (fp16, onnxconverter-common, inputs and outputs left float) and 8-bit integers
      * (onnxruntime.quantization quantize_static, QDQ, int8 weights per channel and int8 activations, MinMax over the
      * model inputs of 20 of the 40 frames). On the desktop, same 40 frames: fp16 reads as float does (tiny 90.6%,
      * reread98 97.6%, small 97.7% against 97.9%); int8 loses some (tiny's reader alone 90.6% to 84.6%, the reread98
-     * setting with all three in int8 96.4%). Which of them runs faster on his phone is measured here: its CPU
+     * setting with all three in int8 96.4%). Which of them runs faster on the maintainer's phone is measured here: its CPU
      * (Dimensity 9500) has SME2 (MediaTek's specification), and onnxruntime 1.32's Android package is built with
      * KleidiAI (its AAR build settings do not pass --no_kleidiai, so build.py turns it on), whose SME2 kernels MLAS
      * takes for float and half precision convolutions when the CPU reports SME2, but not for int8 ones. So int8 may
      * well be slower here than float; the bench logs the CPU's feature list (v226) to confirm SME2 is reported. Also measured: 8 threads instead of
      * 4 (the chip has 8 big cores), and what a frame costs when its lines were all read on the frame before (warm).
      *
-     * v228 on his phone (40 frames, medians, ms): reread98 855 (detection input 74, detection 156, boxes 20, crops 32,
+     * v228 on the maintainer's phone (40 frames, medians, ms): reread98 855 (detection input 74, detection 156, boxes 20, crops 32,
      * tiny reader 490 with small's 312 for 16 of 39 lines); with 8 threads 1389 (detection 240, reading 946: the
      * four extra threads land on the chip's four slower cores and the others wait for them); int8 817 (reading 458,
      * detection 149: hardly faster, less accurate: dropped); srec 1123. The fp16 models did not load: onnxruntime
@@ -244,7 +244,7 @@ public final class PaddleOcr {
      * to fp16 (desktop: reread98 97.6%, srec 97.6% / 98.0% on the held-out half, as fp32). The CPU's feature list
      * (/proc/cpuinfo) has sme2 (and sme, smef16f32, i8mm, bf16). Also v229: 2 and 3 threads instead of 8.
      *
-     * v229 on his phone (15 frames): 4 threads stay best (reread98 920; 3 threads 1059, 2 threads 1099). fp16 loaded
+     * v229 on the maintainer's phone (15 frames): 4 threads stay best (reread98 920; 3 threads 1059, 2 threads 1099). fp16 loaded
      * but its detection found one box over the whole frame on every frame (detection 272 ms, slower than float's
      * 156): broken, cause not found (no activation of the three models leaves fp16's range on desktop: largest
      * 1709, in small's Pow). Its profiles show where half precision lost time: GELU, written in the models as
@@ -258,7 +258,7 @@ public final class PaddleOcr {
      * apart (Result.detPass1Ms / detPass2Ms / recInMs / recDecodeMs); decoding now runs the batch's lines in
      * parallel, and the detection input's resized pixels reuse one buffer per thread.
      *
-     * v231 on his phone (20 frames): the g16 readers did not load: onnxruntime has no half precision NHWC kernel
+     * v231 on the maintainer's phone (20 frames): the g16 readers did not load: onnxruntime has no half precision NHWC kernel
      * for AveragePool 19 (opset 20, taken for Gelu). The detection probes found the operator breaking half
      * precision detection: with MaxPool / GlobalAveragePool / ReduceMean kept in float it found 228 of 229 of
      * float's boxes, every other probe 0; but it ran 186 ms against float's 153, so detection stays float. The
@@ -270,7 +270,7 @@ public final class PaddleOcr {
      * reads, file for file; srec 558 ms against about 750). g16am: the g16 readers with the pooling operators kept
      * in float, ending the same way (desktop reread98 97.6%, srec 97.8%).
      *
-     * v232 on his phone (15 frames, not debuggable now): reread98 840 ms, its Java steps much faster (detection
+     * v232 on the maintainer's phone (15 frames, not debuggable now): reread98 840 ms, its Java steps much faster (detection
      * input 28 against 79, crops 18 against 40, readers' input 14 against 34); with "am" readers 693 (decoding 47
      * to 0, readers' run 547 to 457; every line read as with float); g16am 749 (no faster, 13 of 551 lines read
      * otherwise: dropped). Readers are now most of the time (tiny's about 145, small's 313 for 16 of 39 lines), and
@@ -278,7 +278,7 @@ public final class PaddleOcr {
      * in several sessions at once (Pool: 2 x 2, 4 x 1, 2 x 4 threads), one line a batch (no padding), and tries
      * the phone's accelerator through NNAPI on fixed shapes (BenchService.PROBES).
      *
-     * v234, the last measuring build (he asked for one round with everything): also onnxruntime's threads not
+     * v234, the last measuring build (one round with everything, as the maintainer asked): also onnxruntime's threads not
      * spinning (sessions side by side take each other's cores while spinning, onnxruntime's threading page), the
      * extra threads pinned to the fastest cores (session.intra_op_thread_affinities, ids from 1, threads - 1 of
      * them), detection in two bands at once (detectSplit; desktop, 40 frames: 98.3% and 0.1% missed against 97.6%
@@ -296,7 +296,7 @@ public final class PaddleOcr {
      * 97.5% against 97.6%), 4 threads with the extra ones pinned to the fastest cores (447 against 471 ms, the same
      * reads). On a stream of frames it runs through a Tracker (only what changed is read again).
      * v240: the readers run on 4 threads side by side, a line each, one thread inside the session (par(4, 1)), in
-     * place of 4 threads inside one run. v239 on his phone (2026-12-13, 22 minutes of dungeon and Pick Ones, 100 frames
+     * place of 4 threads inside one run. v239 on the maintainer's phone (2026-12-13, 22 minutes of dungeon and Pick Ones, 100 frames
      * a block): the app took 1.6 to 1.9 s of CPU a whole frame (about 4.5 cores during a 390 ms read), the same with
      * its threads spinning or sleeping, pinned or not; sleeping made a whole read 650 ms instead of 390. On the
      * desktop (2 cores, 15 frames) two reader threads on one 1-thread session against one 2-thread session: 745
@@ -884,7 +884,7 @@ public final class PaddleOcr {
     /**
      * Keeps the brightness of every pixel but averages the colour (JPEG's Cb / Cr, BT.601 full range) over f x f
      * blocks and spreads it back bilinearly (half-pixel centres, edges clamped), as JPEG's 4:2:0 subsampling does
-     * with f = 2. On his screens the sharp coloured outlines of the Lvl badges split or hide them from the detection
+     * with f = 2. On the maintainer's screens the sharp coloured outlines of the Lvl badges split or hide them from the detection
      * model; with the colour coarsened they are found (40 frames of 2026-12-10: tiny at 1600 found all but 6 of 207 Lvl
      * badges against 52 missed, PP-OCRv6 small read 92.8% of them right against 66.2%; 8 x 8 blocks).
      */

@@ -27,7 +27,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 /**
  * The bug report's encryption (report.enc), platform crypto only. A fresh AES-256-GCM key encrypts the report; the
- * maintainer's RSA public key wraps that key (RSA-OAEP, SHA-256, MGF1 SHA-256). Only his private key opens it.
+ * maintainer's RSA public key wraps that key (RSA-OAEP, SHA-256, MGF1 SHA-256). Only the maintainer's private key opens it.
  *
  * <pre>
  * offset  size  field
