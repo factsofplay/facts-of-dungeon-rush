@@ -1,5 +1,12 @@
 <p align="right"><a href="README.tr.md">Türkçe</a></p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-on-dark.svg">
+    <img src="docs/brand/logo.svg" alt="Facts of Dungeon Rush logo" width="200">
+  </picture>
+</p>
+
 # Facts of Dungeon Rush
 
 An unofficial Android helper for the mobile game Dungeon Rush. It reads the game screen on your phone and tells you which item to pick.
