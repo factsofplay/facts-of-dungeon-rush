@@ -1,0 +1,2 @@
+- The app has its own icon: two cards on a blue ground. On Android 13 and later it also follows the phone's themed icons (#16).
+- The notification while the app runs shows the same icon.

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<!-- 29 in one ink: same placement as 29-icon.svg (board scaled 0.8137); the light bands are left out -->
+<g id="icon">
+  <!-- back card: a frame, rim 34, radii 74/40; its face is paper -->
+  <path id="back-card" fill="#17171c" fill-rule="evenodd" d="M97.77 214.04L179.75 201.06A60.21 60.21 0 0 1 248.64 251.11L271.81 397.38A60.21 60.21 0 0 1 221.75 466.27L139.78 479.26A60.21 60.21 0 0 1 70.88 429.21L47.72 282.93A60.21 60.21 0 0 1 97.77 214.04ZM102.1 241.37L184.07 228.38A32.55 32.55 0 0 1 221.31 255.44L244.48 401.71A32.55 32.55 0 0 1 217.42 438.95L135.45 451.93A32.55 32.55 0 0 1 98.21 424.88L75.04 278.61A32.55 32.55 0 0 1 102.1 241.37Z"/>
+  <!-- front card: solid ink; the star (the cream face of the colour file) is a hole, centred on the card -->
+  <path id="front-card" fill="#17171c" fill-rule="evenodd" d="M284.45 32.08L407.96 38.56A60.21 60.21 0 0 1 464.94 101.84L448.25 420.37A60.21 60.21 0 0 1 384.97 477.36L261.45 470.88A60.21 60.21 0 0 1 204.47 407.6L221.17 89.06A60.21 60.21 0 0 1 284.45 32.08ZM337.63 198.89L353.05 237.51L394.15 244.63L362.12 271.23L368.1 312.45L332.85 290.23L295.46 308.64L305.72 268.27L276.65 238.48L318.27 235.69Z"/>
+</g>
+</svg>
