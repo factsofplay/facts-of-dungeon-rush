@@ -189,7 +189,8 @@ public final class FrameGate {
         prev = seen;
         prevCover = cover;
         standing = moving = false;
-        if (ref == null) return read(now, null, true);
+        homeOff = NOT_TRIED;
+        if (ref == null) return read(now, null, true, "first");
 
         compare(ref, seen, refCover, cover, changed);
         boolean idle = need == Need.IDLE;
@@ -200,7 +201,7 @@ public final class FrameGate {
             if (changed[i]) calmChanged++;
             if (moved[i]) calmMoved++;
         }
-        if (calmChanged > 0 && !atHome && !every && isHome(seen)) {
+        if (calmChanged > 0 && !atHome && !every && isHome(seen, true)) {
             goHome(now);
             return Act.HOME;
         }
@@ -219,7 +220,7 @@ public final class FrameGate {
         if (mass) {
             // what moved on the way here was the popup, not the idle screen
             if (atHome && heatBefore != null) homeHeat = heatBefore;
-            return wait ? Act.WAIT : read(now, null, true);
+            return wait ? waitFor("another screen") : read(now, null, true, "another screen");
         }
         boolean some = false;
         for (int i = 0; i < changed.length; i++) {
@@ -227,11 +228,14 @@ public final class FrameGate {
             restless[i] = idle ? heat[i] >= HEAT_ON : busy(i);
             if (changed[i] && !restless[i]) some = true;
         }
-        if (wait) return Act.WAIT;
+        if (wait) return waitFor("small popup");
         boolean due = eager || now - readAt >= GAP_MS;
-        if (every || need == Need.EVERY || (idle && idleReads < IDLE_READS) || calm < 0.1 * changed.length)
-            return due ? read(now, null, false) : Act.WAIT;
-        if (few) return due ? read(now, null, false) : Act.WAIT;
+        if (every || need == Need.EVERY || (idle && idleReads < IDLE_READS) || calm < 0.1 * changed.length) {
+            String why = every ? "fight expected" : need == Need.EVERY ? "unfinished" : idle && idleReads < IDLE_READS
+                    ? "new idle screen" : "few calm tiles";
+            return due ? read(now, null, false, why) : waitFor(why);
+        }
+        if (few) return due ? read(now, null, false, "small popup") : waitFor("small popup");
         // once in IDLE_SMALL_MS: something flying over it must not be read again and again
         if (idle && watch != null && due && now - watchReadAt >= IDLE_SMALL_MS && differsIn(watch, ref, seen, refCover)
                 && !first && !differsIn(watch, cur, seen, null)) {
@@ -239,25 +243,32 @@ public final class FrameGate {
             boolean[] left = restless.clone();
             for (int j = watch[1] / TILE; j <= Math.min(ty - 1, (watch[3] - 1) / TILE); j++)
                 for (int i = watch[0] / TILE; i <= Math.min(tx - 1, (watch[2] - 1) / TILE); i++) left[j * tx + i] = false;
-            return read(now, left, false);
+            return read(now, left, false, "level");
         }
         if (focus != null ? changedIn(focus) : some) {
             if (idle && !quick) due = now - readAt >= IDLE_SMALL_MS;
             // until then the lines stand for what an idle screen's handlers look at
             standing = idle;
-            return due ? read(now, restless.clone(), false) : Act.WAIT;
+            String why = focus != null ? "card changed" : "small change";
+            return due ? read(now, restless.clone(), false, why) : waitFor(why);
         }
-        if (now - deepAt >= (idle ? DEEP_IDLE_MS : DEEP_SCREEN_MS)) return read(now, null, false);
+        if (now - deepAt >= (idle ? DEEP_IDLE_MS : DEEP_SCREEN_MS)) return read(now, null, false, "safety");
         standing = true;
         return Act.SKIP;
     }
 
     /** No frame came after one kept with WAIT: the screen stands, that frame is read now. */
     public void settled(long now) {
-        read(now, null, mass);
+        read(now, null, mass, waitWhy + ", held");
     }
 
-    private Act read(long now, boolean[] ignored, boolean mass) {
+    private Act waitFor(String why) {
+        waitWhy = why + homeTag(why);
+        return Act.WAIT;
+    }
+
+    private Act read(long now, boolean[] ignored, boolean mass, String why) {
+        readWhy = why + homeTag(why);
         reading = true;
         readMass = mass;
         readIgnored = ignored;
@@ -265,6 +276,28 @@ public final class FrameGate {
         changeSince = 0;
         standing = false;
         return Act.READ;
+    }
+
+    /**
+     * Why the last READ was asked for ("another screen", "safety", "card changed"...), and when the idle screen to come
+     * back to was compared and was not it, how much of it differed ("; home off 10-35%"): for the log (issue #13).
+     */
+    public String reason() {
+        return readWhy;
+    }
+
+    private String readWhy = "", waitWhy = "";
+    private static final int NOT_TRIED = -3, NO_HOME = -2, HOME_TOO_RESTLESS = -1;
+    /** This look's comparison with the idle screen: NOT_TRIED, NO_HOME, HOME_TOO_RESTLESS or the % of calm tiles off. */
+    private int homeOff = NOT_TRIED;
+
+    /** Only where a screen came that might have been the battle screen again. */
+    private String homeTag(String why) {
+        if (homeOff == NOT_TRIED || !(why.equals("another screen") || why.equals("new idle screen") || why.equals("small popup")
+                || why.equals("few calm tiles"))) return "";
+        if (homeOff == NO_HOME) return "; no home";
+        if (homeOff == HOME_TOO_RESTLESS) return "; home too restless";
+        return "; home off " + (homeOff <= 10 ? "2-10%" : homeOff <= 35 ? "10-35%" : ">35%");
     }
 
     /** The tiles (Tracker.TILE, row by row) the read need not look at; null: none. */
@@ -345,14 +378,26 @@ public final class FrameGate {
         return Integer.bitCount(hist[i] & BUSY_WINDOW) >= BUSY_MIN;
     }
 
-    private boolean isHome(int[] seen) {
-        if (homeRef == null) return false;
+    /** @param note keep how far off it was for reason() */
+    private boolean isHome(int[] seen, boolean note) {
+        if (homeRef == null) {
+            if (note) homeOff = NO_HOME;
+            return false;
+        }
         int calm = 0, off = 0, n = homeHeat.length;
         for (int i = 0; i < n; i++) if (homeHeat[i] == 0) calm++;   // not moved for a while when it was left
-        if (calm < CALM_MIN * n) return false;
+        if (calm < CALM_MIN * n) {
+            if (note) homeOff = HOME_TOO_RESTLESS;
+            return false;
+        }
         for (int i = 0; i < n; i++)
-            if (homeHeat[i] == 0 && differs(homeRef, seen, homeCover, cover, i % tx, i / tx) && ++off > HOME_SHARE * calm) return false;
-        return true;
+            if (homeHeat[i] == 0 && differs(homeRef, seen, homeCover, cover, i % tx, i / tx)) {
+                off++;
+                // the rest is counted only for the log; a popup ends it early
+                if (off > HOME_SHARE * calm && (!note || off > 0.35 * calm)) break;
+            }
+        if (note) homeOff = (int) Math.ceil(100.0 * off / calm);
+        return off <= HOME_SHARE * calm;
     }
 
     private void goHome(long now) {

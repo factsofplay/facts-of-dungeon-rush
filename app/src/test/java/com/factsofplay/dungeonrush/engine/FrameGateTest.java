@@ -459,6 +459,32 @@ public class FrameGateTest {
         assertFalse(g.ignored()[17 * 10 + 1]);
     }
 
+    /** The log says why a frame was read and, for another screen, how far it was from the battle screen (issue #13). */
+    @Test
+    public void readsSayWhy() {
+        assertEquals(Act.READ, look(battle(t, 0)));
+        assertEquals("first", g.reason());
+        g.done(Need.IDLE, null, null);
+        settleOnBattle(6000);
+        assertEquals(Act.WAIT, look(popup(t, 1, 0)));
+        t += 80;
+        assertEquals(Act.READ, look(popup(t, 1, 0)));
+        assertEquals("another screen", g.reason());   // from the battle screen itself: nothing to compare
+        g.done(Need.SCREEN, CARDS, null);
+        t += 6000;
+        assertEquals(Act.READ, look(popup(t, 1, 0)));
+        assertEquals("safety", g.reason());
+        g.done(Need.SCREEN, CARDS, null);
+        // the popup goes and half the screen is not the battle's: compared with it, and how far off is said
+        int[] other = battle(t, 0);
+        fill(other, 0, 0, W, H / 2, 0x123456);
+        t += 200;
+        Act a;
+        while ((a = look(other)) == Act.WAIT) t += 80;
+        assertEquals(Act.READ, a);
+        assertEquals("another screen; home off >35%", g.reason());
+    }
+
     @Test
     public void afterAResetTheNextFrameIsReadWhole() {
         settleOnBattle(6000);

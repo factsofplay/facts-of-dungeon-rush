@@ -17,6 +17,18 @@ public class ReaderStatsTest {
     }
 
     @Test
+    public void countsWhyFramesWereRead() {
+        ReaderStats s = new ReaderStats();
+        for (int i = 0; i < 3; i++) s.read(r("whole", 30, 10, 200, 110, 70), 330, "another screen; home off >35%", false);
+        s.read(r("whole", 30, 10, 200, 110, 70), 330, "safety", false);
+        s.read(r("whole", 30, 10, 200, 110, 70), 330, "small change", true);
+        s.read(r("parts", 31, 29, 20, 10, 0), 40, "card changed", false);
+        String line = s.line(4.0, 2000);
+        assertEquals(line, true, line.endsWith("; whole reads for: another screen (home off >35%) 3, safety 1, small change (grew) 1"
+                + "; parts for: card changed 1"));
+    }
+
+    @Test
     public void countsReadAndSkippedFrames() {
         ReaderStats s = new ReaderStats();
         s.read(r("whole", 30, 10, 200, 110, 70), 330);
