@@ -102,7 +102,7 @@ final class PvpScreen {
                 panelShown = false;
                 shown.clear();
                 listSig = null;
-                host.runOnMain(() -> { if (host.overlay() != null) host.overlay().clearPvp(); });
+                host.runOnMain(() -> { if (host.overlay() != null) host.overlay().clearPvp("a profile opened"); });
             }
             // one of his pets / items tapped (parsed here, used below)
             com.factsofplay.dungeonrush.engine.CompanionParser.OtherPet op = com.factsofplay.dungeonrush.engine.CompanionParser.parseOtherPet(boxes);
@@ -219,9 +219,21 @@ final class PvpScreen {
         boolean battle = logResult(boxes);
         // the fight screen: the list's chips go at once (2026-11-26 video: a "%0" chip stood over my fighter for the
         // first second of the fight, the two misses of a closed list take that long)
-        if (list.otherFrame(battle)) hide();
+        boolean showing = list.showing();
+        if (list.otherFrame(battle)) {
+            boolean title = ChallengeParser.isChallengeScreen(boxes);
+            String why = com.factsofplay.dungeonrush.engine.OverlayLog.listGone(battle, host.handedFrom(), title);
+            hide(why);
+            // the list may still be on screen: the frame goes into the report (issue #20)
+            if (showing && com.factsofplay.dungeonrush.engine.OverlayLog.keepFrame(title, host.handedFrom().startsWith("the kept"),
+                    listDrawnAt, System.currentTimeMillis()))
+                host.keepFrame("PvP list tags removed: " + why);
+        }
         return false;
     }
+
+    /** When the list's tags were last drawn after none were on screen (System.currentTimeMillis), -1: never. */
+    private long listDrawnAt = -1;
 
     /**
      * The green tick on the popup's picture: this popup was read. It stays until the popup closes (2026-11-25: shown
@@ -274,7 +286,7 @@ final class PvpScreen {
 
     void onStill() {
         // a closed list or profile left one frame without it, then no more frames came: its chips or panel go now
-        if (list.still()) hide();
+        if (list.still()) hide("the screen stood after a frame without the list or the profile");
         if (pending != null && candidate != null) accept(pending, true);
         // a profile on screen that stays unread: say why, once per reason (2026-12-01, an opponent: no panel and not a
         // word in the log about it)
@@ -657,6 +669,7 @@ final class PvpScreen {
             host.log(log.toString());
         }
         if (!shown.isEmpty()) host.tip(clan ? "clan" : "list");
+        if (!list.showing()) listDrawnAt = now;
         list.listFrame();
         listAt = now;
         panelShown = false;
@@ -716,15 +729,12 @@ final class PvpScreen {
             if (battle) sawFightSinceResult = true;
             return battle;
         }
-        // the dungeon's and co-op's end popups say "Defeat" too: the dungeon with "Run in progress" / "Retreat" and its
-        // stage title, co-op with "CO-OP" on top (2026-12-03 07:56 Cultist Ritual stage 91, 08:09 co-op: both were
-        // logged as PvP defeats against nobody). The PvP one says "Battle in Progress" under "PvP".
-        String all = " ";
-        for (PickParser.Box b : boxes) all += PickParser.normalize(b.text).replaceAll("[^a-z]", "") + " ";
-        if (all.contains(" coop ") || all.contains(" retreat ") || all.contains(" retreating ") || all.contains(" run ") && all.contains(" progress ")) {
+        // the dungeon's and co-op's end popups say "Defeat" too (BattleName.otherEnd)
+        String other = com.factsofplay.dungeonrush.engine.BattleName.otherEnd(boxes);
+        if (other != null) {
             if (System.currentTimeMillis() - resultLoggedAt >= 20000) {
                 resultLoggedAt = System.currentTimeMillis();
-                host.log("PvP: \"" + hit + "\" on a " + (all.contains(" coop ") ? "co-op" : "dungeon") + " end screen, not a PvP fight");
+                host.log("PvP: \"" + hit + "\" on a " + other + " end screen, not a PvP fight");
             }
             return battle;
         }
@@ -784,6 +794,11 @@ final class PvpScreen {
 
     /** The game is not in front any more (home screen, another app): nothing of PvP may stay on screen. */
     void hide() {
+        hide(null);
+    }
+
+    /** @param why why the tags or the panel go, for the log */
+    void hide(String why) {
         onProfile = false;
         boxesKey = null;
         merged = null;
@@ -796,7 +811,7 @@ final class PvpScreen {
         lastPanel = null;
         panelShown = false;
         list.hidden();
-        host.runOnMain(() -> { if (host.overlay() != null) host.overlay().clearPvp(); });
+        host.runOnMain(() -> { if (host.overlay() != null) host.overlay().clearPvp(why); });
     }
 
     static int color(double win) {

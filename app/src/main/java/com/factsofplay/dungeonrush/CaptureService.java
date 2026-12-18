@@ -218,6 +218,7 @@ public class CaptureService extends Service implements ScreenHost {
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
         try {
+            overlay.logSink = this::journalLog;
             wm.addView(overlay, lp);
         } catch (Exception e) {
             Log.e(TAG, "no overlay permission", e);
@@ -293,7 +294,9 @@ public class CaptureService extends Service implements ScreenHost {
                     forgePopupSeen = maxItemSeen = pickUp = false;
                     lastFrame = homeFrame;
                     ocrHandler.post(() -> { Ocr o = ocr; if (o != null) o.back(); });
-                    again(now);
+                    homeHanded = true;
+                    journalLog(shownLog.frame("kept idle screen", "frame gate HOME"));
+                    again(now, img);
                     break;
                 case WAIT:
                     held = img;
@@ -305,7 +308,7 @@ public class CaptureService extends Service implements ScreenHost {
                     // fall through: an idle screen's lines still count
                 default:
                     stats.skipped();
-                    again(now);
+                    again(now, img != null ? img : held);
             }
             noteBlock();
         } catch (Exception e) {
@@ -336,14 +339,23 @@ public class CaptureService extends Service implements ScreenHost {
         }
     }
 
-    /** A frame that was not read: what the handlers get for it (FrameGate.repeat). */
-    private void again(long now) {
+    /**
+     * A frame that was not read: what the handlers get for it (FrameGate.repeat).
+     * @param live the frame looked at (still open), for a screenshot a handler asks for (keepFrame); may be null
+     */
+    private void again(long now, Image live) {
         switch (gate.repeat(now)) {
             case AGAIN:
                 if (lastFrame != null) {
                     long cpu = android.os.Debug.threadCpuTimeNanos();
-                    lastFrame.run();
+                    handedFrom = homeHanded ? "the kept idle screen's lines (frame gate HOME)" : "the last read frame again";
+                    try {
+                        lastFrame.run();
+                    } finally {
+                        handedFrom = READ_FRAME;
+                    }
                     stats.handled(android.os.Debug.threadCpuTimeNanos() - cpu);
+                    if (keepWhy != null && live != null) keepLive(live);
                 }
                 break;
             case STILL:
@@ -354,6 +366,9 @@ public class CaptureService extends Service implements ScreenHost {
             default:
         }
     }
+
+    /** What each tile of the last Pick One read covers (CardChange.areas), for the log. Worker thread. */
+    private int[] cardAreas;
 
     /** The last frame read shows a Pick One. */
     private boolean pickUp;
@@ -376,6 +391,8 @@ public class CaptureService extends Service implements ScreenHost {
         stats.bitmap(android.os.Debug.threadCpuTimeNanos() - cpu);
         boolean[] ignored = gate.ignored();
         final String why = gate.reason();
+        readWhy = why;
+        if (why.startsWith("card changed")) stats.cards.read(android.os.SystemClock.uptimeMillis(), cardAreas, gate.changedTiles());
         stats.homeOff(gate.homeOffTiles(), gate.tilesAcross());
         busy = true;
         boolean posted = ocrHandler.post(() -> {
@@ -416,6 +433,8 @@ public class CaptureService extends Service implements ScreenHost {
     /** The handlers had the frame just read (worker thread). */
     private void readDone(FrameGate.Need need, int[][] focus, int[] level, Runnable frame) {
         lastFrame = frame;
+        homeHanded = false;
+        journalLog(shownLog.frame("read, " + need.name().toLowerCase(java.util.Locale.US), readWhy));
         if (gate.done(need, focus, level)) {
             homeFrame = frame;
             ocrHandler.post(() -> { Ocr o = ocr; if (o != null) o.keep(); });
@@ -688,7 +707,10 @@ public class CaptureService extends Service implements ScreenHost {
                 need = needOf(boxes, popup, autoLoot == null && !autoLootFail.isEmpty(), screenW, screenH);
                 // a game screen on this frame: the game is in front, whatever the tracker says (issue #12)
                 if (front.frame(pickUp, need, takenAt) && hiddenStale) updateVisibility();
-                if (pickUp) focus = ScreenNeed.cards(boxes, screenW, screenH);
+                if (pickUp) {
+                    focus = ScreenNeed.cards(boxes, screenW, screenH);
+                    cardAreas = com.factsofplay.dungeonrush.engine.CardChange.areas(boxes, focus, screenW, screenH, com.factsofplay.dungeonrush.engine.FrameDiff.TILE);
+                }
                 else if (need == FrameGate.Need.IDLE) level = ForgeLevelParser.levelBox(boxes, screenW);
             } finally {
                 readDone(need, focus, level, () -> toHandlers(boxes, ev, cards, popup, profFail, autoLoot, autoLootFail, badges, profile,
@@ -733,6 +755,11 @@ public class CaptureService extends Service implements ScreenHost {
             }
             long failed = Store.endFrame(this);
             if (failed > 0) Store.saveFailShot(this, failed, frameShot);
+            // a handler asked for this frame (keepFrame); a frame handed out again is kept from the live one (again)
+            if (keepWhy != null && !again) {
+                Store.saveKeptShot(this, frameShot, keepWhy);
+                keepWhy = null;
+            }
         } finally {
             com.factsofplay.dungeonrush.engine.DetailParser.pixels = null;
             com.factsofplay.dungeonrush.engine.OtherItemParser.pixels = null;
@@ -972,7 +999,7 @@ public class CaptureService extends Service implements ScreenHost {
             hiddenStale = true;
             log("Hidden: app in front " + fgTracker.foregroundForLog());
             pick.hide();
-            pvp.hide();
+            pvp.hide("the game left the front: " + fgTracker.foregroundForLog());
             detail.hide();
             mastery.hide();
             enchant.hide();
@@ -1083,8 +1110,65 @@ public class CaptureService extends Service implements ScreenHost {
     }
 
     @Override
+    public String handedFrom() {
+        return handedFrom;
+    }
+
+    @Override
+    public void keepFrame(String why) {
+        keepWhy = why;
+    }
+
+    // ---- what the overlay shows and what the frame gate made of the frames, for the journal (issue #20) ----
+    static final String READ_FRAME = "a read frame";
+    /** Worker thread: where the lines being handled come from (ScreenHost.handedFrom). */
+    private String handedFrom = READ_FRAME;
+    /** The last frames handed out are the kept idle screen's (HOME) until the next read. */
+    private boolean homeHanded;
+    /** The frame gate's reason for the read in progress. */
+    private String readWhy = "";
+    /** A screenshot a handler asked for (keepFrame), taken after its frame; null: none. */
+    private volatile String keepWhy;
+    private final com.factsofplay.dungeonrush.engine.OverlayLog shownLog = new com.factsofplay.dungeonrush.engine.OverlayLog();
+
+    /** A line for the report's journal only (the app's log panel keeps its short cap). */
+    void journalLog(String line) {
+        if (line != null) Store.journal(this).log(line);
+    }
+
+    /** The frame looked at, half size, for keepFrame. */
+    private void keepLive(Image live) {
+        String why = keepWhy;
+        keepWhy = null;
+        try {
+            Bitmap full = toBitmap(live);
+            Bitmap half = Bitmap.createScaledBitmap(full, full.getWidth() / 2, full.getHeight() / 2, true);
+            full.recycle();
+            Store.saveKeptShot(this, half, why);
+            half.recycle();
+        } catch (Exception e) {
+            Log.w(TAG, "keep frame", e);
+        }
+    }
+
+    @Override
     public String foregroundForLog() {
         return fgTracker == null ? "?" : fgTracker.foregroundForLog();
+    }
+
+    @Override
+    public void pickSeen() {
+        stats.cards.seen(android.os.SystemClock.uptimeMillis());
+    }
+
+    @Override
+    public void pickVerdict() {
+        stats.cards.verdict(android.os.SystemClock.uptimeMillis());
+    }
+
+    @Override
+    public void pickTapped() {
+        stats.cards.tapped(android.os.SystemClock.uptimeMillis());
     }
 
     @Override

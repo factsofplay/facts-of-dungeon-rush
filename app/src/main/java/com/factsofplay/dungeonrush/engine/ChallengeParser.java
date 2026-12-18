@@ -125,8 +125,10 @@ public final class ChallengeParser {
 
     public static List<Row> parse(List<PickParser.Box> boxes, int screenW) {
         if (!isChallengeScreen(boxes)) return null;
-        int titleB = 0;
-        for (PickParser.Box b : boxes) if (b.norm().contains("opponent")) titleB = Math.max(titleB, b.b);
+        // the title is the topmost "opponent": the app's one-time tip under the list says it too (issue #20)
+        PickParser.Box title = null;
+        for (PickParser.Box b : boxes) if (b.norm().contains("opponent") && (title == null || b.t < title.t)) title = b;
+        int titleB = title.b;
         List<PickParser.Box> buttons = new ArrayList<>(), stars = new ArrayList<>();
         for (PickParser.Box b : boxes) {
             String n = b.norm();
@@ -231,8 +233,7 @@ public final class ChallengeParser {
         // index among the rows read in this frame (a missed row would shift every star below it)
         // The top row is worth as many as there are rows left: +5 with five, +4 once one is fought (2026-12-06, report
         // 2148: "+4" on the top row ... "+1" on the last came out +5 ... +2). The "+N" read on other rows tells where it starts.
-        int titleT = titleB;
-        for (PickParser.Box b : boxes) if (b.norm().contains("opponent")) titleT = b.t;
+        int titleT = title.t;
         java.util.Map<Integer, Integer> tops = new java.util.HashMap<>();
         int[] slots = new int[rows.size()];
         for (int i = 0; i < rows.size(); i++) {

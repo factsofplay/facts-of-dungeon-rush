@@ -130,6 +130,16 @@ public final class FrameGate {
     private int[] homeWatch;
     private long homeDeepAt;
     private boolean atHome;
+    /**
+     * Tiles left out of the match with the idle screen: they differed from it while the read that followed showed an
+     * idle screen all the same, at most HOME_SHARE_LEARN off (issue #15, 1.1.6 log: the stage in the battle screen's
+     * title changes every few seconds, and after most Pick Ones the battle screen was read whole for it). What changed
+     * there is still read, in parts, once the idle screen is back. Forgotten when another idle screen comes.
+     */
+    private boolean[] homeLoose;
+    /** The tiles off for the read handed out, when few enough to learn from (homeLoose); null: none. */
+    private int[] readLearn;
+    static final int HOME_SHARE_LEARN = 10;
 
     /** Starts over: the next frame is read whole (the first frame, a failed read, the game in front again). */
     public void reset() {
@@ -139,6 +149,7 @@ public final class FrameGate {
         watch = homeWatch = null;
         watchReadAt = -IDLE_SMALL_MS;
         atHome = reading = moving = standing = mass = false;
+        if (homeLoose != null) Arrays.fill(homeLoose, false);
         need = Need.IDLE;
         focus = null;
         idleReads = everyReads = againLeft = 0;
@@ -162,6 +173,7 @@ public final class FrameGate {
         moved = new boolean[tx * ty];
         changed = new boolean[tx * ty];
         restless = new boolean[tx * ty];
+        homeLoose = new boolean[tx * ty];
         reset();
     }
 
@@ -281,6 +293,7 @@ public final class FrameGate {
     private Act read(long now, boolean[] ignored, boolean mass, String why) {
         readWhy = why + homeTag(why);
         readOff = readWhy.contains("; home off") && homeOff <= 35 ? offTiles.stream().mapToInt(Integer::intValue).toArray() : null;
+        readLearn = homeOff <= HOME_SHARE_LEARN ? readOff : null;
         reading = true;
         readMass = mass;
         readIgnored = readKeeps = ignored;
@@ -312,6 +325,11 @@ public final class FrameGate {
      */
     public int[] homeOffTiles() {
         return readOff;
+    }
+
+    /** Per tile (row by row): differed from the reference picture on the last look. Valid until the next look. */
+    public boolean[] changedTiles() {
+        return changed;
     }
 
     /** Tiles in a row of the frame looked at. */
@@ -350,6 +368,10 @@ public final class FrameGate {
         if (!reading || prev == null) return false;
         reading = false;
         boolean wasHome = atHome;
+        if (shown == Need.IDLE) {
+            if (readLearn != null) for (int i : readLearn) homeLoose[i] = true;
+            else if (readMass && readOff == null) Arrays.fill(homeLoose, false);
+        }
         if (readIgnored == null) {
             ref = prev.clone();
             refCover = prevCover;
@@ -414,13 +436,13 @@ public final class FrameGate {
         }
         int calm = 0, off = 0, n = homeHeat.length;
         if (note) offTiles.clear();
-        for (int i = 0; i < n; i++) if (homeHeat[i] == 0) calm++;   // not moved for a while when it was left
+        for (int i = 0; i < n; i++) if (homeHeat[i] == 0 && !homeLoose[i]) calm++;   // not moved for a while when it was left
         if (calm < CALM_MIN * n) {
             if (note) homeOff = HOME_TOO_RESTLESS;
             return false;
         }
         for (int i = 0; i < n; i++)
-            if (homeHeat[i] == 0 && differs(homeRef, seen, homeCover, cover, i % tx, i / tx)) {
+            if (homeHeat[i] == 0 && !homeLoose[i] && differs(homeRef, seen, homeCover, cover, i % tx, i / tx)) {
                 off++;
                 if (note) offTiles.add(i);
                 // the rest is counted only for the log; a popup ends it early

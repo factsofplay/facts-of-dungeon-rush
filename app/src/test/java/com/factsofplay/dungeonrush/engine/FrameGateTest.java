@@ -551,6 +551,96 @@ public class FrameGateTest {
         assertEquals("[0, 1, 2, 3]", java.util.Arrays.toString(g.homeOffTiles()));
     }
 
+    /** The battle with its title ("Overkill Stage 86") in tiles 2..7 of row 1: each stage draws it in its own way. */
+    static int[] titled(long t, int stage) {
+        int[] p = battle(t, 0);
+        fill(p, 2 * T, T, 8 * T, 2 * T, 0x101010 + stage * 0x303030);
+        return p;
+    }
+
+    void settleOnStage(int stage, long ms) {
+        for (long end = t + ms; t < end; t += 200)
+            if (look(titled(t, stage)) == Act.READ) g.done(Need.IDLE, null, null);
+    }
+
+    /** A Pick One over the battle, chosen, then the battle at another stage: the first look at it that is not WAIT. */
+    Act pickOneThenStage(int stage) {
+        open(CARDS);
+        t += 1000;
+        Act a;
+        while ((a = look(titled(t, stage))) == Act.WAIT) t += 80;
+        return a;
+    }
+
+    /**
+     * Issue #15 (1.1.6 log): the stage in the battle screen's title changes every few seconds, so after most Pick Ones
+     * the battle screen was not known again and was read whole. Tiles that kept it from being known while the read
+     * showed it all the same are left out of that match from then on; the new title is still read, in parts.
+     */
+    @Test
+    public void aTitleThatChangedBehindAPickOneDoesNotHideTheBattleScreenAgain() {
+        settleOnStage(1, 6000);
+        assertEquals(Act.READ, pickOneThenStage(2));
+        assertEquals("another screen; home off 2-10%", g.reason());   // 6 of about 160 calm tiles
+        g.done(Need.IDLE, null, null);
+        settleOnStage(2, 6000);
+        assertEquals(Act.HOME, pickOneThenStage(3));
+        Act a;
+        do {
+            t += 200;
+            a = look(titled(t, 3));
+        } while (a != Act.READ && t < 100_000);
+        assertEquals("small change", g.reason());
+        assertNotNull(g.ignored());
+        assertFalse(g.ignored()[10 + 4]);            // the title
+        assertTrue(g.ignored()[5 * 10 + 4]);         // the fight
+    }
+
+    /** What was learned of one idle screen does not loosen the match with another one. */
+    @Test
+    public void anotherIdleScreenForgetsTheLooseTiles() {
+        settleOnStage(1, 6000);
+        assertEquals(Act.READ, pickOneThenStage(2));
+        g.done(Need.IDLE, null, null);
+        settleOnStage(2, 6000);
+        int[] other = titled(t, 2);
+        fill(other, 0, 10 * T, W, H, 0x123456);      // half the screen: another screen no handler knows
+        Act a;
+        while ((a = look(other)) == Act.WAIT) t += 80;
+        assertEquals(Act.READ, a);
+        assertEquals("another screen", g.reason());  // from the battle screen itself: nothing to compare
+        g.done(Need.IDLE, null, null);
+        settleOnStage(2, 6000);
+        assertEquals(Act.READ, pickOneThenStage(3));
+        assertEquals("another screen; home off 2-10%", g.reason());
+    }
+
+    /** The battle at a stage with a bar across rows 16-17 that the battle at stage 1 did not have: 26 of about 160 calm tiles. */
+    static int[] barred(long t, int stage) {
+        int[] p = titled(t, stage);
+        fill(p, 0, 16 * T, W, 18 * T, 0xFFFFFF);
+        return p;
+    }
+
+    /** A screen further off (10-35%) teaches nothing: one such read could loosen a third of the match. */
+    @Test
+    public void aScreenFurtherOffTeachesNothing() {
+        settleOnStage(1, 6000);
+        open(CARDS);
+        t += 1000;
+        Act a;
+        while ((a = look(barred(t, 2))) == Act.WAIT) t += 80;
+        assertEquals("another screen; home off 10-35%", g.reason());
+        g.done(Need.IDLE, null, null);
+        for (long end = t + 6000; t < end; t += 200)
+            if (look(barred(t, 2)) == Act.READ) g.done(Need.IDLE, null, null);
+        open(CARDS);
+        t += 1000;
+        while ((a = look(barred(t, 3))) == Act.WAIT) t += 80;
+        assertEquals(Act.READ, a);
+        assertEquals("another screen; home off 2-10%", g.reason());
+    }
+
     @Test
     public void afterAResetTheNextFrameIsReadWhole() {
         settleOnBattle(6000);

@@ -1,0 +1,199 @@
+package com.factsofplay.dungeonrush.engine;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * For the log's "Text reader" line: what the "card changed" reads on a Pick One saw (issue #15, 1.1.6: about two of
+ * them on every Pick One). Each such read is put in one of two groups, before the verdict (the confirming read of the
+ * two-frame check) or after it, with its time since the Pick One was first seen, since the verdict and since the app's
+ * own auto-pick tap, and with the parts of the cards whose tiles changed: the item icon, the text rows, the Choose
+ * button, the rest of the card. A press or the popup closing changes the button first; an icon that keeps moving
+ * changes the icon alone, before and after the tap.
+ *
+ * One thread (the capture worker) calls every method.
+ */
+public final class CardChange {
+    public static final int ICON = 0, TEXT = 1, BUTTON = 2, OTHER = 3;
+    static final String[] KIND = {"icon", "text", "button", "other"};
+    static final String[] SIDE = {"left", "right"};
+
+    /** Uptime ms; NONE: not yet. */
+    private long seenAt = NONE, verdictAt = NONE, tapAt = NONE;
+    private static final long NONE = Long.MIN_VALUE;
+    private final Group before = new Group("before verdict"), after = new Group("after verdict");
+
+    /** A Pick One was read for the first time (uptime ms). */
+    public void seen(long now) {
+        seenAt = now;
+        verdictAt = tapAt = NONE;
+    }
+
+    /** Its verdict was made and shown. */
+    public void verdict(long now) {
+        verdictAt = now;
+    }
+
+    /** The app tapped one of its Choose buttons. */
+    public void tapped(long now) {
+        tapAt = now;
+    }
+
+    /**
+     * A "card changed" read was asked for.
+     * @param areas per tile (FrameGate's tiles, row by row): side * 4 + kind, or -1 off the cards (areas())
+     * @param changed per tile: differs from the frame the kept lines stand for
+     */
+    public void read(long now, int[] areas, boolean[] changed) {
+        Group g = verdictAt == NONE ? before : after;
+        g.n++;
+        if (seenAt != NONE) g.sinceSeen.add(now - seenAt);
+        if (verdictAt != NONE) g.sinceVerdict.add(now - verdictAt);
+        if (tapAt != NONE) g.sinceTap.add(now - tapAt);
+        else if (verdictAt != NONE) g.noTap++;
+        if (areas == null || changed == null || areas.length != changed.length) {
+            g.unknown++;
+            return;
+        }
+        boolean[] hit = new boolean[8];
+        for (int i = 0; i < areas.length; i++) if (changed[i] && areas[i] >= 0) hit[areas[i]] = true;
+        boolean any = false, iconOnly = true;
+        for (int a = 0; a < hit.length; a++) {
+            if (!hit[a]) continue;
+            any = true;
+            if (a % 4 != ICON) iconOnly = false;
+            g.parts.merge(a, 1, Integer::sum);
+        }
+        if (!any) g.none++;
+        else if (iconOnly) g.iconOnly++;
+    }
+
+    public void clear() {
+        before.clear();
+        after.clear();
+    }
+
+    /**
+     * "; card changed reads: before verdict 11 (seen 310 ms ago; left icon 11, right text 2; icon only 9), after verdict
+     * 12 (seen 900, verdict 420 ms ago; 8 after the app's tap, 60 ms; 4 with no tap yet; left button 8, ...)"; "" when
+     * there was none. Times are medians.
+     */
+    public String part() {
+        if (before.n + after.n == 0) return "";
+        List<String> l = new ArrayList<>();
+        for (Group g : new Group[]{before, after}) if (g.n > 0) l.add(g.text());
+        return "; card changed reads: " + String.join(", ", l);
+    }
+
+    /**
+     * What each tile of the cards covers. Only tiles wholly inside a card count, as for FrameGate's "card changed".
+     * In a card: a tile touching the Choose button is "button"; one whose centre lies in the rows of the item icon
+     * (icon()) is "icon"; one touching a
+     * line of text is "text"; any other is "other".
+     * @param focus the cards {x0, y0, x1, y1} (ScreenNeed.cards), left one first
+     */
+    public static int[] areas(List<PickParser.Box> boxes, int[][] focus, int screenW, int screenH, int tile) {
+        PickParser.Pick p = PickParser.parse(boxes);
+        if (p == null || focus == null || focus.length != 2) return null;
+        int tx = (screenW + tile - 1) / tile, ty = (screenH + tile - 1) / tile;
+        int[] out = new int[tx * ty];
+        java.util.Arrays.fill(out, -1);
+        for (int side = 0; side < 2; side++) {
+            int[] r = focus[side];
+            PickParser.Box choose = side == 0 ? p.leftChoose : p.rightChoose;
+            List<PickParser.Box> text = new ArrayList<>(), lvl = new ArrayList<>();
+            for (PickParser.Box b : boxes) {
+                if (b == choose || b.cx() < r[0] || b.cx() >= r[2] || b.cy() < r[1] || b.cy() >= r[3]) continue;
+                (b.text.trim().toLowerCase(Locale.ROOT).startsWith("lv") ? lvl : text).add(b);
+            }
+            int[] icon = icon(text, lvl, r);
+            for (int j = (r[1] + tile - 1) / tile; j < Math.min(ty, r[3] / tile); j++)
+                for (int i = (r[0] + tile - 1) / tile; i < Math.min(tx, r[2] / tile); i++) {
+                    int x0 = i * tile, y0 = j * tile, x1 = x0 + tile, y1 = y0 + tile, cx = x0 + tile / 2, cy = y0 + tile / 2;
+                    int kind = OTHER;
+                    if (choose != null && touches(choose, x0, y0, x1, y1)) kind = BUTTON;
+                    else if (icon != null && cy >= icon[0] && cy < icon[1]) kind = ICON;
+                    else for (PickParser.Box b : text) if (touches(b, x0, y0, x1, y1)) kind = TEXT;
+                    out[j * tx + i] = side * 4 + kind;
+                }
+        }
+        return out;
+    }
+
+    /**
+     * {y0, y1} of the item icon: the "Lvl" label sits on its lower edge and is about 4/5 of its width (the square icon);
+     * without a label, the tallest stretch without text in the card's upper half; null if none.
+     */
+    private static int[] icon(List<PickParser.Box> text, List<PickParser.Box> lvl, int[] card) {
+        if (!lvl.isEmpty()) {
+            PickParser.Box b = lvl.get(0);
+            return new int[]{b.b - 5 * (b.r - b.l) / 4, b.b};
+        }
+        List<int[]> rows = new ArrayList<>();
+        for (PickParser.Box b : text) rows.add(new int[]{b.t, b.b});
+        rows.sort((a, b) -> a[0] - b[0]);
+        int mid = (card[1] + card[3]) / 2, y = card[1];
+        int[] best = null;
+        for (int[] row : rows) {
+            if (y >= mid) break;
+            if (row[0] > y && (best == null || row[0] - y > best[1] - best[0])) best = new int[]{y, row[0]};
+            y = Math.max(y, row[1]);
+        }
+        return best;
+    }
+
+    private static boolean touches(PickParser.Box b, int x0, int y0, int x1, int y1) {
+        return b.l < x1 && b.r > x0 && b.t < y1 && b.b > y0;
+    }
+
+    private static final class Group {
+        final String name;
+        int n, noTap, unknown, none, iconOnly;
+        final List<Long> sinceSeen = new ArrayList<>(), sinceVerdict = new ArrayList<>(), sinceTap = new ArrayList<>();
+        /** side * 4 + kind: in how many reads its tiles changed. */
+        final Map<Integer, Integer> parts = new TreeMap<>();
+
+        Group(String name) {
+            this.name = name;
+        }
+
+        void clear() {
+            n = noTap = unknown = none = iconOnly = 0;
+            sinceSeen.clear();
+            sinceVerdict.clear();
+            sinceTap.clear();
+            parts.clear();
+        }
+
+        String text() {
+            List<String> times = new ArrayList<>();
+            if (!sinceSeen.isEmpty()) times.add("seen " + mid(sinceSeen));
+            if (!sinceVerdict.isEmpty()) times.add("verdict " + mid(sinceVerdict));
+            StringBuilder sb = new StringBuilder(name).append(' ').append(n).append(" (");
+            if (!times.isEmpty()) sb.append(String.join(", ", times)).append(" ms ago");
+            List<String> l = new ArrayList<>();
+            if (!sinceTap.isEmpty()) l.add(sinceTap.size() + " after the app's tap, " + mid(sinceTap) + " ms");
+            if (noTap > 0) l.add(noTap + " with no tap yet");
+            List<Map.Entry<Integer, Integer>> e = new ArrayList<>(parts.entrySet());
+            e.sort((a, b) -> a.getValue().equals(b.getValue()) ? a.getKey() - b.getKey() : b.getValue() - a.getValue());
+            List<String> p = new ArrayList<>();
+            for (Map.Entry<Integer, Integer> x : e) p.add(SIDE[x.getKey() / 4] + " " + KIND[x.getKey() % 4] + " " + x.getValue());
+            if (!p.isEmpty()) l.add(String.join(", ", p));
+            if (iconOnly > 0) l.add("icon only " + iconOnly);
+            if (none > 0) l.add("no card tile " + none);
+            if (unknown > 0) l.add("cards unknown " + unknown);
+            for (String s : l) sb.append(sb.charAt(sb.length() - 1) == '(' ? "" : "; ").append(s);
+            return sb.append(')').toString();
+        }
+    }
+
+    private static long mid(List<Long> l) {
+        List<Long> s = new ArrayList<>(l);
+        Collections.sort(s);
+        return s.get(s.size() / 2);
+    }
+}
