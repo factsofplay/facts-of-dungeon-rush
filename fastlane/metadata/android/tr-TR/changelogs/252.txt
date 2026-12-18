@@ -1,0 +1,4 @@
+- Choose an Opponent listesindeki kazanma oranları, kazanılan bir savaştan sonra artık kaybolmuyor (#20).
+- PvP galibiyetleri ve yenilgileri yine kaydediliyor.
+- Pick One'dan sonra savaş ekranı, değişen aşama başlığına rağmen tanınıyor; tam okuma azalıyor (#15).
+- Rapor, uygulamanın ekranda ne gösterdiğini ve neden değiştiğini kaydediyor.

@@ -1,0 +1,4 @@
+- The win rates on Choose an Opponent no longer disappear after a won fight (#20).
+- PvP wins and losses are recorded again.
+- After a Pick One the battle screen is recognised despite its changing stage title, so fewer full reads (#15).
+- The report shows what the app's overlay displayed and why it changed.

@@ -70,7 +70,33 @@ public class OverlayView extends View {
         pick = p;
         result = r;
         message = msg;
+        note("Pick One", r != null ? "verdict" : PickScreen.READING.equals(msg) ? "reading" : "no advice", null);
         invalidate();
+    }
+
+    // ---- what the overlay shows, for the log (issue #20) ----
+    private final com.factsofplay.dungeonrush.engine.OverlayLog shownLog = new com.factsofplay.dungeonrush.engine.OverlayLog();
+    /** Where its lines go (CaptureService: the journal); null: nowhere. */
+    java.util.function.Consumer<String> logSink;
+
+    private void note(String part, String what, String why) {
+        String line = shownLog.set(part, what, why, android.os.SystemClock.uptimeMillis());
+        java.util.function.Consumer<String> sink = logSink;
+        if (line != null && sink != null) sink.accept(line);
+    }
+
+    /** The opponent list's tags in one word ("5 tags: 1 %, 4 ?"), or null. */
+    private static String tagsOf(Pvp p) {
+        if (p == null) return null;
+        int values = 0, unknown = 0;
+        for (Tag t : p.tags) if (t.small == null) values++; else unknown++;
+        return com.factsofplay.dungeonrush.engine.OverlayLog.tags(values, unknown);
+    }
+
+    private static String panelOf(Pvp p) {
+        if (p == null) return null;
+        if (!Double.isNaN(p.win)) return "win panel";
+        return p.bottom > p.top && p.title != null ? "text panel" : null;
     }
 
     /** PvP drawing: a panel (profile popup) and/or small chips next to rows (opponent list). Screen pixels. */
@@ -113,6 +139,8 @@ public class OverlayView extends View {
 
     public void showPvp(Pvp p) {
         pvp = p;
+        note("PvP list", tagsOf(p), "the profile's panel replaced them");
+        note("PvP profile", panelOf(p), "the list's tags replaced it");
         invalidate();
     }
 
@@ -126,16 +154,29 @@ public class OverlayView extends View {
     }
 
     public void clearPvp() {
+        clearPvp(null);
+    }
+
+    /** @param why why the PvP tags or panel go, for the log */
+    public void clearPvp(String why) {
         if (pvp == null) return;
         pvp = null;
+        note("PvP list", null, why);
+        note("PvP profile", null, why);
         invalidate();
     }
 
     public void clear() {
+        clear(null);
+    }
+
+    /** @param why why the Pick One verdict goes, for the log */
+    public void clear(String why) {
         if (pick == null && result == null && message == null) return;
         pick = null;
         result = null;
         message = null;
+        note("Pick One", null, why);
         invalidate();
     }
 
@@ -381,12 +422,14 @@ public class OverlayView extends View {
 
     public void showCape(Pvp p) {
         cape = p;
+        note("Cloak advice", "pill", null);
         invalidate();
     }
 
     public void clearCape() {
         if (cape == null) return;
         cape = null;
+        note("Cloak advice", null, null);
         invalidate();
     }
 
@@ -395,12 +438,14 @@ public class OverlayView extends View {
 
     public void showRunes(Pvp p) {
         runes = p;
+        note("Rune advice", p == null ? null : p.tags.size() + " tags", null);
         invalidate();
     }
 
     public void clearRunes() {
         if (runes == null) return;
         runes = null;
+        note("Rune advice", null, null);
         invalidate();
     }
 
@@ -409,12 +454,14 @@ public class OverlayView extends View {
 
     public void showMastery(Pvp p) {
         mastery = p;
+        note("Mastery star", "star", null);
         invalidate();
     }
 
     public void clearMastery() {
         if (mastery == null) return;
         mastery = null;
+        note("Mastery star", null, null);
         invalidate();
     }
 

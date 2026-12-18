@@ -22,6 +22,8 @@ public final class ReaderStats {
     /** How often each tile (row by row, tilesAcross in a row) kept the battle screen from being known (issue #15). */
     private final java.util.Map<Integer, Integer> homeOffTiles = new java.util.HashMap<>();
     private int tilesAcross;
+    /** What the "card changed" reads on a Pick One saw. */
+    public final CardChange cards = new CardChange();
 
     public void clear() {
         reads.clear();
@@ -30,6 +32,7 @@ public final class ReaderStats {
         skipped = known = 0;
         gateNanos = bitmapNanos = handlerNanos = 0;
         homeOffTiles.clear();
+        cards.clear();
     }
 
     /** @param why the frame gate's reason; "(grew)" is added when parts were asked for and the Tracker read it whole */
@@ -112,6 +115,7 @@ public final class ReaderStats {
                 + (whyWhole.isEmpty() ? "" : "; whole reads for: " + tally(whyWhole))
                 + (whyParts.isEmpty() ? "" : "; parts for: " + tally(whyParts))
                 + offTiles()
+                + cards.part()
                 + String.format(Locale.US, "; looking thread: looks %.1f s, bitmaps %.1f s, screen handlers %.1f s",
                 gateNanos / 1e9, bitmapNanos / 1e9, handlerNanos / 1e9);
     }

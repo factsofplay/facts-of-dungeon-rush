@@ -14,6 +14,21 @@ import java.util.Locale;
 public final class BattleName {
     private BattleName() {}
 
+    /**
+     * The dungeon's and co-op's end popups say "Defeat" / "Victory!" too: "co-op" or "dungeon" for one of them, null for
+     * any other frame (the PvP end popup among them). The dungeon's says "Run in progress" / "Retreat" under its stage
+     * title, co-op's "CO-OP" on top (2026-12-03 07:56 Cultist Ritual stage 91, 08:09 co-op: both were logged as PvP
+     * defeats against nobody). The PvP one says "Battle in Progress" and now "Run Away" too: "run" and "progress"
+     * apart are no dungeon (issue #20 report: a Defeat and a Victory were not recorded), "Run in progress" is.
+     */
+    public static String otherEnd(List<PickParser.Box> boxes) {
+        String all = " ";
+        for (PickParser.Box b : boxes) all += PickParser.normalize(b.text).replaceAll("[^a-z]", "") + " ";
+        if (all.contains(" coop ")) return "co-op";
+        if (all.contains(" retreat ") || all.contains(" retreating ") || all.replace(" ", "").contains("runinprogress")) return "dungeon";
+        return null;
+    }
+
     public static boolean isBattle(List<String> texts) {
         // ML Kit gives words: "Battle" "in" "Progress" are three boxes (2026-11-22: no fight was recognised)
         StringBuilder all = new StringBuilder();

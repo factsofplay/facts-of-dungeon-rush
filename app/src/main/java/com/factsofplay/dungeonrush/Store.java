@@ -328,6 +328,27 @@ public final class Store {
         journal(c).file("failshot", "shot-" + frame + ".jpg", bytes, "\"frame\":" + frame + ",\"entry\":" + t);
     }
 
+    /**
+     * A screenshot a screen handler asked for (issue #20: the opponent list's tags taken off while the list may still
+     * be on screen), with why: the same half size JPEG, the same 15 s gap and the same newest-5 cache as the failure
+     * screenshots, so the journal grows no faster than with them.
+     */
+    public static synchronized void saveKeptShot(Context c, android.graphics.Bitmap shot, String why) {
+        long now = System.currentTimeMillis();
+        if (shot == null || now - lastFailShotAt < FAIL_SHOT_GAP_MS) return;
+        lastFailShotAt = now;
+        java.io.ByteArrayOutputStream jpg = new java.io.ByteArrayOutputStream();
+        shot.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, jpg);
+        byte[] bytes = jpg.toByteArray();
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(new File(failShotDir(c), now + ".jpg"))) {
+            out.write(bytes);
+        } catch (Exception ignored) {
+        }
+        keepNewest(failShotDir(c), FAIL_SHOTS_KEEP);
+        journal(c).file("failshot", "shot-" + now + ".jpg", bytes,
+                "\"frame\":" + now + ",\"why\":" + com.factsofplay.dungeonrush.engine.Journal.quote(why));
+    }
+
     /** The evidence (JSON array text) kept for an ocrFrames entry, or null. */
     public static String evidenceOf(Context c, long t) {
         File f = new File(evidenceDir(c), t + ".json");

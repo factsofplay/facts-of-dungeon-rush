@@ -76,8 +76,10 @@ public final class Tracker {
     private List<PaddleOcr.Crop> keptCrops;
 
     /**
-     * Keeps the last frame's state for back() (one at a time). Its pixels are not copied: a whole read takes new ones,
-     * and after a read in parts of this same screen keep() is to be called again (or the state is not used).
+     * Keeps the last frame's state for back() (one at a time). Its pixels are not copied here: a whole read takes new
+     * ones, and a read in parts copies them before it changes any (issue #20: a read in parts of the next screen wrote
+     * into the kept picture, back() then paired that screen's picture with the kept screen's lines, and the next frames
+     * looked unchanged and kept those lines).
      */
     public void keep() {
         keptBase = base;
@@ -219,7 +221,8 @@ public final class Tracker {
         }
         r.lines.addAll(lines);
         r.boxes = lines.size();
-        // the changed tiles now stand for this frame
+        // the changed tiles now stand for this frame; the kept screen's picture stays as it was
+        if (base == keptBase) base = base.clone();
         for (int j = 0; j < ty; j++)
             for (int i = 0; i < tx; i++) {
                 if (!changed[j * tx + i]) continue;
