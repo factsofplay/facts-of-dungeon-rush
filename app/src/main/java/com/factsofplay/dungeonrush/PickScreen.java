@@ -136,7 +136,7 @@ final class PickScreen {
 
     void hide() {
         overlayShown = false;
-        host.runOnMain(() -> { if (host.overlay() != null) host.overlay().clear(); });
+        host.runOnMain(() -> { if (host.overlay() != null) host.overlay().clear("the game left the front"); });
     }
 
     void reshow() {
@@ -176,7 +176,7 @@ final class PickScreen {
                 shownPick = null;
                 shownResult = null;
                 shownMsg = null;
-                host.runOnMain(() -> { if (host.overlay() != null) host.overlay().clear(); });
+                host.runOnMain(() -> { if (host.overlay() != null) host.overlay().clear("2 frames without a Pick One"); });
             }
             return;
         }
@@ -192,6 +192,7 @@ final class PickScreen {
             if (!sig.equals(candidate) && pending == null) {
                 firstSeen = android.os.SystemClock.uptimeMillis();
                 fontMs = 0;
+                host.pickSeen();
             }
             candidate = sig;
             pending = pick;
@@ -275,6 +276,7 @@ final class PickScreen {
         lastRight = pick.right;
         lastVerdict = r.pick;
         display(pick, r, null);
+        host.pickVerdict();
         host.tip("pick");
         maybeAutoTap(sig, pick, r);
     }
@@ -380,6 +382,7 @@ final class PickScreen {
             tappedSig = sig;
             if (TapService.tap((b.l + b.r) / 2f, (b.t + b.b) / 2f)) {
                 autoTapAt = System.currentTimeMillis();
+                host.pickTapped();
                 Store.markAutoChosen(host.context(), r.pick == Evaluator.Pick.RIGHT);
                 Store.markHistoryChosen(host.context(), r.pick == Evaluator.Pick.RIGHT);
                 clearOverlay();
@@ -430,7 +433,7 @@ final class PickScreen {
     private void clearOverlay() {
         if (!overlayShown) return;
         overlayShown = false;
-        host.runOnMain(() -> { if (host.overlay() != null) host.overlay().clear(); });
+        host.runOnMain(() -> { if (host.overlay() != null) host.overlay().clear("a frame without a Pick One: Choose pressed or the screen changed"); });
     }
 
     /**

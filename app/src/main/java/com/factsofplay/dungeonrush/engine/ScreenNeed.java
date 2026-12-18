@@ -27,6 +27,9 @@ public final class ScreenNeed {
         if (ProfileParser.isOwnProfileContext(boxes, screenH)) return FrameGate.Need.SCREEN;
         if (some(ChallengeParser.parse(boxes, screenW)) || some(ChallengeParser.parseClanWar(boxes, screenW)))
             return FrameGate.Need.SCREEN;
+        // the opponent list before its rows can be read (issue #20: read twice so, it became the idle screen to come
+        // back to, and coming back to it took the chance tags off the list on screen)
+        if (ChallengeParser.isChallengeScreen(boxes)) return FrameGate.Need.EVERY;
         int forge = ForgeLevelParser.parse(boxes, screenW);
         if (forge > 0 && ForgeLevelParser.lastFromPopup) return FrameGate.Need.SCREEN;
         if (ForgeLevelParser.maxItemLevelBonus(boxes) >= 0 || ForgeLevelParser.moveMastery(boxes) > 0) return FrameGate.Need.SCREEN;

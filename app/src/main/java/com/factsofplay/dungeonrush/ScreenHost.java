@@ -33,6 +33,18 @@ interface ScreenHost {
     /** A Pick One was read from a fresh frame: the game is visible right now. */
     void pickFrameSeen();
 
+    /**
+     * Where the lines being handled come from, for the log: "a read frame", "the last read frame again", "the kept
+     * idle screen's lines (frame gate HOME)".
+     */
+    default String handedFrom() {
+        return "a read frame";
+    }
+
+    /** Keep the screen as it is now in the report's journal (a screenshot, rate-limited), with why. */
+    default void keepFrame(String why) {
+    }
+
     /** How long the text reader took on the last frame, in ms (0 when not known). */
     default long ocrMs() {
         return 0;
@@ -40,6 +52,16 @@ interface ScreenHost {
 
     /** Look at the screen again soon, out of the usual pace (a reading waits for its confirming frame). */
     default void lookSoon() {
+    }
+
+    /** A Pick One was read for the first time, its verdict shown, one of its Choose buttons tapped by the app (log). */
+    default void pickSeen() {
+    }
+
+    default void pickVerdict() {
+    }
+
+    default void pickTapped() {
     }
 
     OverlayView overlay();
