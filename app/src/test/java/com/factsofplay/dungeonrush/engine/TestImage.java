@@ -4,7 +4,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.ref.SoftReference;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.Inflater;
 
 /**
@@ -16,7 +19,24 @@ import java.util.zip.Inflater;
 final class TestImage {
     private TestImage() {}
 
+    /**
+     * Decoded screenshots by resource name. The pixels are read-only and several tests read the same screenshots (the
+     * glyph templates are learned from all of them for every held-out case), so each is decoded once per test JVM. Soft
+     * references let the collector drop them when the heap runs short.
+     */
+    private static final Map<String, SoftReference<BadgeSampler.Pixels>> DECODED = new ConcurrentHashMap<>();
+
     static BadgeSampler.Pixels load(String resource) throws IOException {
+        SoftReference<BadgeSampler.Pixels> ref = DECODED.get(resource);
+        BadgeSampler.Pixels px = ref == null ? null : ref.get();
+        if (px == null) {
+            px = decode(resource);
+            DECODED.put(resource, new SoftReference<>(px));
+        }
+        return px;
+    }
+
+    private static BadgeSampler.Pixels decode(String resource) throws IOException {
         try (InputStream raw = TestImage.class.getClassLoader().getResourceAsStream(resource)) {
             // The game screenshots are not published; tests that need them skip without them.
             org.junit.Assume.assumeTrue("no resource " + resource, raw != null);
