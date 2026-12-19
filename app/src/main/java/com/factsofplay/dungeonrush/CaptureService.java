@@ -257,6 +257,8 @@ public class CaptureService extends Service implements ScreenHost {
                 updateVisibility();
             }
             img = reader.acquireLatestImage();
+            if (img != null) stats.mirror.frame(System.nanoTime() - img.getTimestamp());
+            else stats.mirror.none();
             if (img != null && hiddenStale) {
                 if (now - hiddenReadAt < HIDDEN_INTERVAL_MS) return;   // the frame is let go (closed below)
                 hiddenReadAt = now;
