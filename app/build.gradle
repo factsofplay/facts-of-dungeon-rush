@@ -17,8 +17,8 @@ android {
         applicationId = 'com.factsofplay.dungeonrush'
         minSdk = 26
         targetSdk = 34
-        versionCode = 252
-        versionName = '1.1.7'
+        versionCode = 253
+        versionName = '1.1.8'
         // onnxruntime's native library is about 36 MB per ABI: 64-bit ARM only for now (the maintainer's phone and nearly every
         // phone sold in recent years); other ABIs (armeabi-v7a, x86_64) go in when the F-Droid build is set up, as
         // separate APKs per ABI
@@ -117,3 +117,20 @@ tasks.register('engineCoverageVerification', JacocoCoverageVerification) {
 }
 
 tasks.named('check') { dependsOn 'engineCoverageVerification' }
+
+// Test JVMs: two from 4 cores up, one per four cores from 12 up (at most four), each told it has its share of the cores.
+// Gradle hands the test classes to the JVMs in turn. The heaviest tests run on several threads of their own (simulated
+// fights, the OCR input's parallel streams, all sized by availableProcessors()); without the share, four JVMs started
+// four times those threads and slowed each other down. Each JVM's JaCoCo agent appends to the same execution data file.
+// The core count is read through a value source: the configuration cache checks it again on every build and does not
+// reuse a JVM count computed on a machine with a different number of cores.
+abstract class ProcessorCount implements ValueSource<Integer, org.gradle.api.provider.ValueSourceParameters.None> {
+    @Override
+    Integer obtain() { Runtime.runtime.availableProcessors() }
+}
+def testCores = providers.of(ProcessorCount) {}.get()
+def testForks = testCores < 4 ? 1 : Math.min(4, Math.max(2, testCores.intdiv(4)))
+tasks.withType(Test).configureEach {
+    maxParallelForks = testForks
+    jvmArgs "-XX:ActiveProcessorCount=${testCores.intdiv(testForks)}"
+}

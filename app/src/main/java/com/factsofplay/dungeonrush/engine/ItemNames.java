@@ -30,8 +30,11 @@ public final class ItemNames {
         BY_KEY.put(key(name), new Entry(name, slot, kind));
     }
 
+    private static final java.util.regex.Pattern NOT_LETTER = java.util.regex.Pattern.compile("[^a-z]");
+    private static final java.util.regex.Pattern TAG_AT_END = java.util.regex.Pattern.compile("(rang[a-z]{0,2}|mele[a-z]{0,2})$");
+
     static String key(String name) {
-        return name == null ? "" : name.toLowerCase(java.util.Locale.US).replaceAll("[^a-z]", "");
+        return name == null ? "" : NOT_LETTER.matcher(name.toLowerCase(java.util.Locale.US)).replaceAll("");
     }
 
     /**
@@ -41,7 +44,7 @@ public final class ItemNames {
     public static Entry find(String ocrName) {
         String k = key(ocrName);
         // "[Range]" / "(Melee)" tags are read into the name sometimes
-        k = k.replaceAll("(rang[a-z]{0,2}|mele[a-z]{0,2})$", "");   // also misread tags: "[Rangel", "[Meleel"
+        k = TAG_AT_END.matcher(k).replaceAll("");   // also misread tags: "[Rangel", "[Meleel"
         if (k.isEmpty()) return null;
         Entry e = BY_KEY.get(k);
         if (e != null || k.length() < 6) return e;

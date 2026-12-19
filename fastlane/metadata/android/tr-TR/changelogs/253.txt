@@ -1,0 +1,2 @@
+- Her ekran okumasındaki metin eşleştirme daha az iş yapıyor: uygulama metin kalıplarını okuduğu her satırda yeniden değil, bir kez hazırlıyor.
+- Projenin geliştiricileri için birim testleri daha hızlı çalışıyor.

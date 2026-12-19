@@ -343,6 +343,10 @@ public final class PvpSim {
     /** How near the next hit count may be and still be called an edge with a narrow range (the model's error). */
     static final double CLIFF = 0.10;
 
+    private static final java.util.regex.Pattern PLAIN_RANGED = java.util.regex.Pattern.compile(".*\\b(javelin|bow|viking spear|longbow)\\b.*");
+    private static final java.util.regex.Pattern MAGIC_RANGED =
+            java.util.regex.Pattern.compile(".*(arcane|sacred|druidic|ice|frost|undying|void|eternal|mystic|celestial).*");
+
     /** Projectile speed of a ranged weapon by its name; 8 when not known. */
     public static double projectileSpeed(String weapon) {
         if (weapon == null) return 8;
@@ -353,7 +357,7 @@ public final class PvpSim {
         if (n.contains("sling") || n.contains("throwing stick") || n.contains("primitive bow")) return 20;
         if (n.contains("squire javelin") || n.contains("soldier bow") || n.contains("squire crossbow")
                 || n.contains("knight javelin") || n.contains("knight crossbow")) return 15;
-        if (n.matches(".*\\b(javelin|bow|viking spear|longbow)\\b.*") && !n.matches(".*(arcane|sacred|druidic|ice|frost|undying|void|eternal|mystic|celestial).*"))
+        if (PLAIN_RANGED.matcher(n).matches() && !MAGIC_RANGED.matcher(n).matches())
             return 10;   // Javelin, Bow, Viking Spear, Viking Bow, Longbow
         return 8;
     }

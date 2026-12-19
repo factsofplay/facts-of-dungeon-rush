@@ -20,10 +20,15 @@ import org.junit.Test;
 public class FrameGateTest {
     static final int W = 640, H = 1280, T = FrameGate.TILE;
 
+    /** The battle screen's background, a checkerboard, drawn once: every frame starts from a copy of it. */
+    private static final int[] BOARD = new int[W * H];
+    static {
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) BOARD[y * W + x] = (x / 20 + y / 20) % 2 == 0 ? 0x404040 : 0x909090;
+    }
+
     /** The battle screen: a fight in the middle, a level label and a counter under it. */
     static int[] battle(long t, int counter) {
-        int[] p = new int[W * H];
-        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) p[y * W + x] = (x / 20 + y / 20) % 2 == 0 ? 0x404040 : 0x909090;
+        int[] p = BOARD.clone();
         fight(p, t, 1);
         fill(p, 64, 1088, 100, 1110, 0x200000 + counter * 0x4000);
         return p;
