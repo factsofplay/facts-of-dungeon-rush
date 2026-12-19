@@ -333,9 +333,9 @@ public final class Store {
      * be on screen), with why: the same half size JPEG, the same 15 s gap and the same newest-5 cache as the failure
      * screenshots, so the journal grows no faster than with them.
      */
-    public static synchronized void saveKeptShot(Context c, android.graphics.Bitmap shot, String why) {
+    public static synchronized boolean saveKeptShot(Context c, android.graphics.Bitmap shot, String why) {
         long now = System.currentTimeMillis();
-        if (shot == null || now - lastFailShotAt < FAIL_SHOT_GAP_MS) return;
+        if (shot == null || now - lastFailShotAt < FAIL_SHOT_GAP_MS) return false;
         lastFailShotAt = now;
         java.io.ByteArrayOutputStream jpg = new java.io.ByteArrayOutputStream();
         shot.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, jpg);
@@ -347,6 +347,7 @@ public final class Store {
         keepNewest(failShotDir(c), FAIL_SHOTS_KEEP);
         journal(c).file("failshot", "shot-" + now + ".jpg", bytes,
                 "\"frame\":" + now + ",\"why\":" + com.factsofplay.dungeonrush.engine.Journal.quote(why));
+        return true;
     }
 
     /** The evidence (JSON array text) kept for an ocrFrames entry, or null. */

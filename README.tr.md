@@ -93,6 +93,7 @@ Gerekenler: Android 8.0 (API 26) ya da üstü, 64 bit ARM işlemcili bir telefon
 | `PACKAGE_USAGE_STATS` (kullanım erişimi, isteğe bağlı) | Oyunun önde olup olmadığını anlar. Oyundan çıkınca öneri gizlenir. |
 | Accessibility service (isteğe bağlı) | Yalnızca otomatik seçim için gerekir. Önerilen Choose butonuna dokunur. |
 | `com.lavalabs.dungeonrush` paket görünürlüğü | Rapora yazmak için yüklü oyunun sürümünü okur. |
+| `DUMP` (isteğe bağlı, yalnız adb ile) | CPU, GPU, gövde (skin) ve pil sıcaklığını log'a yazar. Bkz. [Log'da sıcaklıklar](#logda-sıcaklıklar). Android bu izni kurulumda hiç vermez. |
 
 APK başka izin istemez. OCR kütüphanesi onnxruntime, internet iznini ve bir telemetri başlatıcısını kendiliğinden ekliyor. Uygulama ikisini de manifest'inde kaldırır.
 
@@ -122,9 +123,19 @@ GitHub sayfasında dosya ekleme alanına dokun ve kaydettiğin .zip dosyasını 
 
 Dosya biçimi [docs/bug-report-format.md](docs/bug-report-format.md) dosyasında anlatılıyor.
 
+### Log'da sıcaklıklar
+
+Ek izin olmadan Android bir uygulamaya pil sıcaklığını ve thermal headroom'u (telefonun throttling'e ne kadar yakın olduğunu) verir, CPU ve GPU sıcaklığını vermez. Uygulama bunları da `dumpsys thermalservice` ile log'a yazabilir. Bunun için `DUMP` izni gerekir. Bu izni bilgisayardan adb ile bir kere verirsin. USB hata ayıklama açık olmalı, root gerekmez. Android bu izin için pencere açmaz. Görebileceğin tek soru, telefon o bilgisayara ilk bağlandığında çıkan "USB hata ayıklamaya izin verilsin mi?" sorusudur. Bilgisayar yoksa Kablosuz hata ayıklamayı aç ve aynı komutu telefondaki bir adb uygulamasında çalıştır. Bu uygulama bunu kendisi yapamaz, çünkü internet izni yok. Telefonda iş profili varsa `--user 0` izni kişisel profilde verir:
+
+```sh
+adb shell pm grant --user 0 com.factsofplay.dungeonrush android.permission.DUMP
+```
+
+Bir sonraki BAŞLAT'tan sonra log'daki "Text reader" satırı yaklaşık 72 saniyede bir yazılır. Satırın sonunda telefonun sıcaklık sensörleri türe göre yer alır. Örnek: `temperatures: CPU 52.1 °C (highest of 8), GPU 48.0 °C, skin 38.2 °C, battery 36.5 °C`. İzin yoksa log bir kere `Temperatures: DUMP not granted` yazar, geri kalan her şey eskisi gibi çalışır. İzni geri almak için `adb shell pm revoke --user 0 com.factsofplay.dungeonrush android.permission.DUMP` komutunu kullan. Uygulamayı kaldırmak da izni siler.
+
 ## Kaynaktan build
 
-JDK 17 ve platform 34 kurulu Android SDK gerekir. Gradle wrapper Gradle 8.7'yi kendisi indirir.
+JDK 17 ve platform 37 kurulu Android SDK gerekir. Gradle wrapper Gradle 9.9.4'ü kendisi indirir.
 
 ```sh
 ./gradlew assembleDebug

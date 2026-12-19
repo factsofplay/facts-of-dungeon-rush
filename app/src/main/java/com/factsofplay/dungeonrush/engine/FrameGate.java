@@ -14,6 +14,8 @@ import java.util.Arrays;
  *   stands (at most MAX_WAIT_MS later);
  * - the calm tiles are those of the last screen nobody needed (HOME, normally the battle after a popup closes): its
  *   lines are taken back, nothing is read;
+ * - the same for the last screen the handlers let stand again (BACK: an opponent's profile after one of the item
+ *   popups on it closed, issue #23), with the tiles that moved while it was on screen left out;
  * - some calm tiles changed: only they are read again (the Tracker gets the restless ones as ignored()). On a Pick One
  *   only a change inside its cards counts, and only the cards are read again;
  * - the idle screen's watched rectangle (the forge level) reads something else and stands: its tiles are read at once,
@@ -36,7 +38,9 @@ public final class FrameGate {
         /** Read it (ignored() to the Tracker), then report with done(). */
         READ,
         /** The idle screen kept with remembered() is back: take its lines (and the Tracker's state) again. */
-        HOME
+        HOME,
+        /** The screen kept with seenKept() is back: take its lines (and the Tracker's state kept for it) again. */
+        BACK
     }
 
     /** What the last read frame showed. */
@@ -137,6 +141,24 @@ public final class FrameGate {
      * there is still read, in parts, once the idle screen is back. Forgotten when another idle screen comes.
      */
     private boolean[] homeLoose;
+    /**
+     * The last screen the handlers let stand again (done() with remember), besides the idle one: issue #23, 1.1.8 log,
+     * an opponent's profile with its 8 item popups opened one after the other: 34 of 38 whole reads in 72 s were
+     * "another screen", about one of them the profile again after each popup. One is enough: the item popups open from the
+     * profile and close back to it, another opponent's profile comes after the list, which forgets it (forgetSeen()). Its picture and lines are those
+     * of its last read, its heat goes on while it is on screen: what moved there is left out of the match and taken
+     * as restless when it is back.
+     */
+    private int[] seenRef, seenHeat;
+    private boolean[] seenCover;
+    private int[][] seenFocus;
+    /** It is the screen on (since its read or BACK); the last done() kept it. */
+    private boolean onSeen, seenKept;
+    /** How long it had been on screen since its last whole read when it was left: the safety read counts on from there. */
+    private long seenFor;
+    /** This look's comparison with it, as homeOff. */
+    private int seenOff = NOT_TRIED;
+
     /** The tiles off for the read handed out, when few enough to learn from (homeLoose); null: none. */
     private int[] readLearn;
     static final int HOME_SHARE_LEARN = 10;
@@ -145,6 +167,10 @@ public final class FrameGate {
     public void reset() {
         ref = null;
         homeRef = homeHeat = null;
+        seenRef = seenHeat = null;
+        seenCover = null;
+        seenFocus = null;
+        onSeen = seenKept = false;
         refCover = homeCover = null;
         watch = homeWatch = null;
         watchReadAt = -IDLE_SMALL_MS;
@@ -207,7 +233,7 @@ public final class FrameGate {
         prev = seen;
         prevCover = cover;
         standing = moving = false;
-        homeOff = NOT_TRIED;
+        homeOff = seenOff = NOT_TRIED;
         if (ref == null) return read(now, null, true, "first");
 
         compare(ref, seen, refCover, cover, changed);
@@ -223,6 +249,10 @@ public final class FrameGate {
             goHome(now);
             return Act.HOME;
         }
+        if (calmChanged > 0 && !onSeen && !every && isSeen(seen)) {
+            goBack(now);
+            return Act.BACK;
+        }
         mass = calmChanged > 0 && calmChanged >= MASS * calm;
         // less than another screen so far, but maybe the first step of a popup's fade: it changes only the bright tiles
         boolean few = idle && !mass && calmChanged > 0 && calmChanged >= FEW * calm;
@@ -230,7 +260,7 @@ public final class FrameGate {
         if (mass || few) {
             if (changeSince == 0) {
                 changeSince = now;
-                heatBefore = atHome ? heat.clone() : null;
+                heatBefore = atHome || onSeen ? heat.clone() : null;
             }
             moving = calmMoved > MOVING * calm;
             wait = moving && !eager && now - changeSince < MAX_WAIT_MS;
@@ -238,6 +268,7 @@ public final class FrameGate {
         if (mass) {
             // what moved on the way here was the popup, not the idle screen
             if (atHome && heatBefore != null) homeHeat = heatBefore;
+            if (onSeen && heatBefore != null) seenHeat = heatBefore;
             return wait ? waitFor("another screen") : read(now, null, true, "another screen");
         }
         boolean some = false;
@@ -337,13 +368,23 @@ public final class FrameGate {
         return tx;
     }
 
-    /** Only where a screen came that might have been the battle screen again. */
+    /**
+     * Only where a screen came that might have been the battle screen again: "; home off >35%", and when the screen
+     * seen before (BACK) was compared too, ", screen seen before off 2-10%".
+     */
     private String homeTag(String why) {
-        if (homeOff == NOT_TRIED || !(why.equals("another screen") || why.equals("new idle screen") || why.equals("small popup")
+        if (!(why.equals("another screen") || why.equals("new idle screen") || why.equals("small popup")
                 || why.equals("few calm tiles"))) return "";
-        if (homeOff == NO_HOME) return "; no home";
-        if (homeOff == HOME_TOO_RESTLESS) return "; home too restless";
-        return "; home off " + (homeOff <= 10 ? "2-10%" : homeOff <= 35 ? "10-35%" : ">35%");
+        String home = homeOff == NOT_TRIED ? "" : homeOff == NO_HOME ? "no home" : homeOff == HOME_TOO_RESTLESS ? "home too restless"
+                : "home off " + share(homeOff);
+        String seen = seenOff == NOT_TRIED ? "" : seenOff == HOME_TOO_RESTLESS ? "screen seen before too restless"
+                : "screen seen before off " + share(seenOff);
+        if (home.isEmpty() && seen.isEmpty()) return "";
+        return "; " + home + (home.isEmpty() || seen.isEmpty() ? "" : ", ") + seen;
+    }
+
+    private static String share(int off) {
+        return off <= 10 ? "2-10%" : off <= 35 ? "10-35%" : ">35%";
     }
 
     /** The tiles (Tracker.TILE, row by row) the read need not look at; null: none. */
@@ -365,9 +406,19 @@ public final class FrameGate {
      *         HOME, in place of the ones before
      */
     public boolean done(Need shown, int[][] focus, int[] level) {
+        return done(shown, focus, level, false);
+    }
+
+    /**
+     * @param remember the handlers make the same of the same lines again (an opponent's profile without a popup): a
+     *                 screen they know (SCREEN) is then kept for BACK, see seenKept()
+     */
+    public boolean done(Need shown, int[][] focus, int[] level, boolean remember) {
+        seenKept = false;
         if (!reading || prev == null) return false;
         reading = false;
         boolean wasHome = atHome;
+        long deepBefore = deepAt;
         if (shown == Need.IDLE) {
             if (readLearn != null) for (int i : readLearn) homeLoose[i] = true;
             else if (readMass && readOff == null) Arrays.fill(homeLoose, false);
@@ -377,6 +428,8 @@ public final class FrameGate {
             refCover = prevCover;
             deepAt = readAt;
         } else {
+            // the screen seen before keeps its own picture (it goes with the lines kept for it)
+            if (ref == seenRef) ref = ref.clone();
             for (int j = 0; j < ty; j++)
                 for (int i = 0; i < tx; i++) if (!readKeeps[j * tx + i]) copyTile(prev, ref, i, j);
             // the tiles not copied keep their old picture: what was covered on either is unknown
@@ -407,7 +460,43 @@ public final class FrameGate {
             // read in parts into the idle screen's own picture: that one is gone
             if (readIgnored != null) homeRef = homeHeat = null;
         }
+        seenKept = remember && shown == Need.SCREEN;
+        if (seenKept) {
+            seenRef = ref;
+            seenCover = refCover;
+            seenHeat = heat;
+            seenFocus = this.focus;
+            onSeen = true;
+        } else if (shown != Need.SCREEN) {
+            forgetSeen();
+        } else if (onSeen) {
+            onSeen = false;
+            seenFor = Math.max(0, readAt - deepBefore);
+            if (heat == seenHeat) heat = heat.clone();
+        }
         return atHome;
+    }
+
+    /**
+     * The last done() kept its frame as the screen seen before: keep its lines (and the Tracker's state) for BACK, in
+     * place of the ones before.
+     */
+    public boolean seenKept() {
+        return seenKept;
+    }
+
+    /**
+     * The screen seen before may not come back as it was: another opponent's profile can differ from it in the name and
+     * power tiles alone (two players in the same gear: a few of some 880 tiles, under HOME_SHARE), and BACK would hand
+     * the earlier opponent's lines to the panel. Forgotten after a read the handlers did not take for that screen or a
+     * popup over it (the opponent list), after a screen they do not know or one still unread (done()), and on HOME.
+     */
+    public void forgetSeen() {
+        if (onSeen && heat == seenHeat) heat = heat.clone();
+        seenRef = seenHeat = null;
+        seenCover = null;
+        seenFocus = null;
+        onSeen = seenKept = false;
     }
 
     /**
@@ -434,25 +523,46 @@ public final class FrameGate {
             if (note) homeOff = NO_HOME;
             return false;
         }
-        int calm = 0, off = 0, n = homeHeat.length;
         if (note) offTiles.clear();
-        for (int i = 0; i < n; i++) if (homeHeat[i] == 0 && !homeLoose[i]) calm++;   // not moved for a while when it was left
-        if (calm < CALM_MIN * n) {
-            if (note) homeOff = HOME_TOO_RESTLESS;
-            return false;
-        }
+        int off = off(homeRef, homeHeat, homeLoose, homeCover, seen, note ? offTiles : null);
+        if (note) homeOff = off;
+        return off >= 0 && offCount <= HOME_SHARE * offCalm;
+    }
+
+    /** The same test against the screen seen before; how far off it was is kept for reason(). */
+    private boolean isSeen(int[] seen) {
+        if (seenRef == null) return false;
+        seenOff = off(seenRef, seenHeat, null, seenCover, seen, new java.util.ArrayList<>());
+        return seenOff >= 0 && offCount <= HOME_SHARE * offCalm;
+    }
+
+    /** The last off(): the calm tiles that differed (up to where it stopped counting) and the calm tiles. */
+    private int offCount, offCalm;
+
+    /**
+     * How far the frame is from a kept screen: the % (rounded up) of its calm tiles (not moved for a while when it was
+     * left, not loose) that differ, or HOME_TOO_RESTLESS when it has too few calm tiles.
+     *
+     * @param out the tiles off are added here, counted up to 35% for the log; null: counted only up to a match
+     */
+    private int off(int[] keptRef, int[] keptHeat, boolean[] loose, boolean[] keptCover, int[] seen, java.util.List<Integer> out) {
+        int calm = 0, off = 0, n = keptHeat.length;
+        for (int i = 0; i < n; i++) if (keptHeat[i] == 0 && (loose == null || !loose[i])) calm++;
+        if (calm < CALM_MIN * n) return HOME_TOO_RESTLESS;
         for (int i = 0; i < n; i++)
-            if (homeHeat[i] == 0 && !homeLoose[i] && differs(homeRef, seen, homeCover, cover, i % tx, i / tx)) {
+            if (keptHeat[i] == 0 && (loose == null || !loose[i]) && differs(keptRef, seen, keptCover, cover, i % tx, i / tx)) {
                 off++;
-                if (note) offTiles.add(i);
+                if (out != null) out.add(i);
                 // the rest is counted only for the log; a popup ends it early
-                if (off > HOME_SHARE * calm && (!note || off > 0.35 * calm)) break;
+                if (off > HOME_SHARE * calm && (out == null || off > 0.35 * calm)) break;
             }
-        if (note) homeOff = (int) Math.ceil(100.0 * off / calm);
-        return off <= HOME_SHARE * calm;
+        offCount = off;
+        offCalm = calm;
+        return (int) Math.ceil(100.0 * off / calm);
     }
 
     private void goHome(long now) {
+        forgetSeen();
         ref = homeRef;
         refCover = homeCover;
         watch = homeWatch;
@@ -468,6 +578,26 @@ public final class FrameGate {
         againLeft = AGAIN;
         // what little differs (a title, the level) is read soon, not after IDLE_SMALL_MS
         quick = standing = atHome = true;
+    }
+
+    /** Back to the screen seen before: as goHome, its heat goes on, and what moved there is restless at once. */
+    private void goBack(long now) {
+        ref = seenRef;
+        refCover = seenCover;
+        heat = seenHeat;
+        hist = new int[hist.length];
+        for (int i = 0; i < hist.length; i++) if (heat[i] > 0) hist[i] = BUSY_WINDOW;
+        watch = null;
+        // the time its popups were open does not count for the safety read
+        deepAt = now - seenFor;
+        need = Need.SCREEN;
+        focus = seenFocus;
+        idleReads = everyReads = 0;
+        changeSince = 0;
+        readAt = now;
+        againLeft = AGAIN;
+        quick = atHome = false;
+        standing = onSeen = true;
     }
 
     /** The tiles left out of a read of these rectangles: the given ones and every tile not touching a rectangle. */
