@@ -20,14 +20,17 @@ public final class Vocab {
     public static final String[] RARITIES = {"Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Artifact",
             "Ancient", "Immortal", "Divine", "Ultimate"};
 
+    private static final java.util.regex.Pattern NOT_LETTER_OR_DIGIT = java.util.regex.Pattern.compile("[^a-z0-9|]");
+    private static final java.util.regex.Pattern DIGIT = java.util.regex.Pattern.compile("[0-9]");
+
     static String letters(String s) {
-        return s == null ? "" : s.toLowerCase(Locale.US).replaceAll("[^a-z0-9|]", "");
+        return s == null ? "" : NOT_LETTER_OR_DIGIT.matcher(s.toLowerCase(Locale.US)).replaceAll("");
     }
 
     /** The read letters with the font's look-alikes made one. */
     static String fold(String k) {
-        return k.replace("rn", "m").replace('|', 'i').replace('1', 'i').replace('l', 'i').replace('c', 'e').replace('0', 'o')
-                .replaceAll("[0-9]", "");
+        return DIGIT.matcher(k.replace("rn", "m").replace('|', 'i').replace('1', 'i').replace('l', 'i').replace('c', 'e').replace('0', 'o'))
+                .replaceAll("");
     }
 
     static int distance(String a, String b) {

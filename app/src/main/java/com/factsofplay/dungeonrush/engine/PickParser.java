@@ -100,30 +100,42 @@ public final class PickParser {
         return cur;
     }
 
+    // normalize's patterns, compiled once: normalize runs for every OCR line, and String.replaceAll compiles its pattern on each call
+    private static final Pattern SIX_AS_O = Pattern.compile("(?<=[0-9.])ó|ó(?=[0-9.])");
+    private static final Pattern SPACES = Pattern.compile("\\s+");
+    private static final Pattern PERCENT_WITH_STROKE = Pattern.compile("(?<=\\d)[l|i!]?%[%°o]?");
+    private static final Pattern PERCENT_AS_STROKE = Pattern.compile("(?<=\\d\\.\\d{1,2})[l|i!][o°]?\\.?(?=" + PickParser.STAT_START + ")");
+    private static final Pattern PERCENT_AS_O = Pattern.compile("(?<=\\+\\d{1,3}\\.\\d{1,2})[o°](?=" + PickParser.STAT_START + ")");
+    private static final Pattern PERCENT_AS_POINT = Pattern.compile("(?<=\\+\\d{1,3}\\.\\d{1,2})\\.(?=" + PickParser.STAT_START + ")");
+    private static final Pattern ZERO_AS_O = Pattern.compile("(?<=\\d\\.)o(?=[0-9o]?[kmbtq%])");
+    private static final Pattern SECOND_ZERO_AS_O = Pattern.compile("(?<=\\d\\.\\d)o(?=[kmbtq%])");
+    private static final Pattern EXTRA_O = Pattern.compile("(?<=\\d\\.\\d\\d)o(?=[kmb])");
+
     public static String normalize(String s) {
-        return s.toLowerCase(Locale.US)
-                // the font's 6 read as ó: "Damage 50.6óK" for 50.66K on an opponent's Green Dragon (2026-11-25), "roveró"
-                // for "rover6" (2026-11-20)
-                .replaceAll("(?<=[0-9.])ó|ó(?=[0-9.])", "6")
-                .replaceAll("\\s+", "")
+        String t = s.toLowerCase(Locale.US);
+        // the font's 6 read as ó: "Damage 50.6óK" for 50.66K on an opponent's Green Dragon (2026-11-25), "roveró"
+        // for "rover6" (2026-11-20)
+        t = SIX_AS_O.matcher(t).replaceAll("6");
+        t = SPACES.matcher(t).replaceAll("")
                 .replace(',', '.')
-                .replace('−', '-').replace('–', '-').replace('—', '-').replace('~', '-')
-                // the % sign read with a stray stroke around it, seen on cloak popups (2026-11-17): "+10.0l% Damage",
-                // "+22.5%% Damage", "+22.5%o Damage" (no stat name starts with o)
-                .replaceAll("(?<=\\d)[l|i!]?%[%°o]?", "%")
-                // the % read as a stroke alone: "+22.5l Health" on a Knight Cloak (2026-11-19); only before a stat name,
-                // so "+12.5 Lifesteal" keeps its l
-                // an opponent's Knight Cloak (2026-11-24): "+24.9lo Damage", "+13.97l, Damage" (the comma is a "." by now)
-                .replaceAll("(?<=\\d\\.\\d{1,2})[l|i!][o°]?\\.?(?=" + STAT_START + ")", "%")
-                // the % read as an o: "+10.0o Damage" on an Orange Cloak (2026-12-09 sweep)
-                .replaceAll("(?<=\\+\\d{1,3}\\.\\d{1,2})[o°](?=" + STAT_START + ")", "%")
-                // the % read as a point: "+18.58. Companion Damage" on a Peasant Cloak (2026-12-09 sweep of the reports)
-                .replaceAll("(?<=\\+\\d{1,3}\\.\\d{1,2})\\.(?=" + STAT_START + ")", "%")
-                // the font's 0 read as O after a decimal point: "Damage 37.0OK" on the Wings screen (2026-11-17), a Pick
-                // One card's power difference "+1.8OT" (issue #13), which otherwise joined the stats as "+1.8%ot"
-                .replaceAll("(?<=\\d\\.)o(?=[0-9o]?[kmbtq%])", "0").replaceAll("(?<=\\d\\.\\d)o(?=[kmbtq%])", "0")
-                // an extra O read after two decimals: "Health 489.00OK" (Fiend, 2026-11-21)
-                .replaceAll("(?<=\\d\\.\\d\\d)o(?=[kmb])", "");
+                .replace('−', '-').replace('–', '-').replace('—', '-').replace('~', '-');
+        // the % sign read with a stray stroke around it, seen on cloak popups (2026-11-17): "+10.0l% Damage",
+        // "+22.5%% Damage", "+22.5%o Damage" (no stat name starts with o)
+        t = PERCENT_WITH_STROKE.matcher(t).replaceAll("%");
+        // the % read as a stroke alone: "+22.5l Health" on a Knight Cloak (2026-11-19); only before a stat name,
+        // so "+12.5 Lifesteal" keeps its l
+        // an opponent's Knight Cloak (2026-11-24): "+24.9lo Damage", "+13.97l, Damage" (the comma is a "." by now)
+        t = PERCENT_AS_STROKE.matcher(t).replaceAll("%");
+        // the % read as an o: "+10.0o Damage" on an Orange Cloak (2026-12-09 sweep)
+        t = PERCENT_AS_O.matcher(t).replaceAll("%");
+        // the % read as a point: "+18.58. Companion Damage" on a Peasant Cloak (2026-12-09 sweep of the reports)
+        t = PERCENT_AS_POINT.matcher(t).replaceAll("%");
+        // the font's 0 read as O after a decimal point: "Damage 37.0OK" on the Wings screen (2026-11-17), a Pick
+        // One card's power difference "+1.8OT" (issue #13), which otherwise joined the stats as "+1.8%ot"
+        t = ZERO_AS_O.matcher(t).replaceAll("0");
+        t = SECOND_ZERO_AS_O.matcher(t).replaceAll("0");
+        // an extra O read after two decimals: "Health 489.00OK" (Fiend, 2026-11-21)
+        return EXTRA_O.matcher(t).replaceAll("");
     }
 
     /** Why the last parse() returned null (for the app's log). Parsing runs on one thread. */

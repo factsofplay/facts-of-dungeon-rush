@@ -1,0 +1,2 @@
+- Text matching on each screen read does less work: the app prepares its text patterns once instead of on every line it reads.
+- Faster unit tests for the project's developers.

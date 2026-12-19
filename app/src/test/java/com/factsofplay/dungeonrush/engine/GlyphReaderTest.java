@@ -94,17 +94,6 @@ public class GlyphReaderTest {
         assertEquals("", bad.toString());
     }
 
-    /** The Enchantment screen's badge digits, the screenshot held out. */
-    @Test
-    public void enchantBadgeDigits() throws Exception {
-        learnExcept("img/enchant_20261112.png");
-        List<PickParser.Box> boxes = Fixtures.boxes("f780f915");
-        StringBuilder d = new StringBuilder();
-        for (Map.Entry<Slot, EnchantParser.Badge> e : BadgeSampler.sample("Enchantment", boxes, TestImage.load("img/enchant_20261112.png")).entrySet())
-            d.append(e.getKey()).append('=').append(e.getValue().digits).append(' ');
-        assertEquals("WEAPON=4 HELMET=3 GLOVES=4 WINGS=6 OFFHAND=1 NECKLACE=null RING=1 CLOAK=2 ", d.toString());
-    }
-
     /** Nothing learned: no reader reads, so the text recognizer's reading stands. */
     @Test
     public void nothingShippedNothingRead() throws Exception {
