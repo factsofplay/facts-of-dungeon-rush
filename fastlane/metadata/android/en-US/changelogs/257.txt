@@ -1,0 +1,1 @@
+- The app's header shows the app's own icon instead of a star.

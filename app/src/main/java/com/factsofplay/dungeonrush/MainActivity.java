@@ -173,7 +173,7 @@ public class MainActivity extends Activity {
         // on narrow phones
         LinearLayout title = Views.row(this);
         title.setGravity(Gravity.CENTER_VERTICAL);
-        title.addView(Views.starIcon(this, 30), Views.margins(Views.lp(-2, -2), this, 0, 0, 8, 0));
+        title.addView(Views.appIcon(this, 34), Views.margins(Views.lp(-2, -2), this, 0, 0, 8, 0));
         title.addView(new OutlinedLabel(this, T.upper("Facts of Dungeon Rush"), 20, true, Color.WHITE).fit(), Views.weight(1));
         headerBox.addView(title);
         LinearLayout h = Views.row(this);

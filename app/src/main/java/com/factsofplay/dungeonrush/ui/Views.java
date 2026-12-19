@@ -128,21 +128,19 @@ public final class Views {
         return card;
     }
 
-    /** Small star drawn like the overlay's, for headers. */
-    public static View starIcon(Context c, float sizeDp) {
-        return new View(c) {
+    /** The app's own launcher icon (the adaptive icon, in the launcher's shape), for the header. */
+    public static View appIcon(Context c, float sizeDp) {
+        android.widget.ImageView v = new android.widget.ImageView(c) {
             @Override
             protected void onMeasure(int w, int h) {
                 int s = Theme.dpi(c, sizeDp);
                 setMeasuredDimension(s, s);
             }
-
-            @Override
-            protected void onDraw(Canvas cv) {
-                float s = getWidth();
-                Theme.star(cv, s / 2, s / 2 + s * 0.04f, s * 0.44f, -12, Theme.STAR, Theme.dp(c, 3));
-            }
         };
+        v.setImageResource(com.factsofplay.dungeonrush.R.mipmap.ic_launcher);
+        v.setContentDescription(null);
+        v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return v;
     }
 
     /** Coloured dot for the running / stopped status. */
