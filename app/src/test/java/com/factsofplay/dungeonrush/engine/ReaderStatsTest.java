@@ -63,6 +63,19 @@ public class ReaderStatsTest {
         assertEquals(line, false, line.contains("seen before") || line.contains("PvP"));
     }
 
+    /** Issue #23: the mirror's frames as the looks found them, cleared with the block. */
+    @Test
+    public void saysWhatTheMirrorGaveTheLooks() {
+        ReaderStats s = new ReaderStats();
+        for (int i = 1; i <= 10; i++) s.mirror.frame(i * 800_000L);
+        s.mirror.none();
+        String line = s.line(72, 1000);
+        assertEquals(line, true, line.contains("; mirror: a new frame at 10 of 11 looks, 10 of them under 50 ms old (median 4.8 ms, "
+                + "90% under 7.2 ms: about 125 frames a second while the screen changes, estimated); looking thread:"));
+        s.clear();
+        assertEquals(false, s.line(72, 1000).contains("mirror"));
+    }
+
     @Test
     public void countsReadAndSkippedFrames() {
         ReaderStats s = new ReaderStats();

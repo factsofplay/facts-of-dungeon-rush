@@ -25,6 +25,8 @@ public final class ReaderStats {
     private int tilesAcross;
     /** What the "card changed" reads on a Pick One saw. */
     public final CardChange cards = new CardChange();
+    /** Whether the looks found new frames, and how old (MirrorFrames). */
+    public final MirrorFrames mirror = new MirrorFrames();
 
     public void clear() {
         reads.clear();
@@ -35,6 +37,7 @@ public final class ReaderStats {
         gateNanos = bitmapNanos = handlerNanos = 0;
         homeOffTiles.clear();
         cards.clear();
+        mirror.clear();
     }
 
     /** @param why the frame gate's reason; "(grew)" is added when parts were asked for and the Tracker read it whole */
@@ -134,6 +137,7 @@ public final class ReaderStats {
                 + (whyParts.isEmpty() ? "" : "; parts for: " + tally(whyParts))
                 + offTiles()
                 + cards.part()
+                + mirror.part()
                 + String.format(Locale.US, "; looking thread: looks %.1f s, bitmaps %.1f s, screen handlers %.1f s",
                 gateNanos / 1e9, bitmapNanos / 1e9, handlerNanos / 1e9)
                 + (estimates == 0 ? "" : String.format(Locale.US, "; PvP estimates %d, their fights %.1f s on the looking thread", estimates, fightNanos / 1e9));
