@@ -290,6 +290,7 @@ public class CaptureService extends Service implements ScreenHost {
             // behind another app a look comes only every HIDDEN_INTERVAL_MS: nothing to wait for
             FrameGate.Act act = gate.look(now, eager || hiddenStale, pvp.fightExpected());
             stats.looked(android.os.Debug.threadCpuTimeNanos() - cpu);
+            if (gate.picturesLeftUnread()) stats.cards.leftUnread(now);
             eager = false;
             switch (act) {
                 case READ:
@@ -456,11 +457,12 @@ public class CaptureService extends Service implements ScreenHost {
      * @param remember the handlers make the same of these lines again (FrameGate.done)
      * @param forgetSeen the frame was no opponent's profile nor a popup over one (FrameGate.forgetSeen)
      */
-    private void readDone(FrameGate.Need need, int[][] focus, int[] level, boolean remember, boolean forgetSeen, Runnable frame) {
+    private void readDone(FrameGate.Need need, int[][] focus, int[] level, boolean remember, boolean forgetSeen, boolean[] pictures,
+                          Runnable frame) {
         lastFrame = frame;
         handedKept = null;
         journalLog(shownLog.frame("read, " + need.name().toLowerCase(java.util.Locale.US), readWhy));
-        boolean home = gate.done(need, focus, level, remember);
+        boolean home = gate.done(need, focus, level, remember, pictures);
         if (forgetSeen) gate.forgetSeen();
         if (home) {
             homeFrame = frame;
@@ -806,6 +808,7 @@ public class CaptureService extends Service implements ScreenHost {
             FrameGate.Need need = FrameGate.Need.IDLE;
             int[][] focus = null;
             int[] level = null;
+            boolean[] pictures = null;
             boolean remember = false, forgetSeen = true;
             try {
                 toHandlers(boxes, ev, cards, popup, profFail, autoLoot, autoLootFail, badges, profile, screenW, pic, frameShot, false);
@@ -819,10 +822,12 @@ public class CaptureService extends Service implements ScreenHost {
                 if (pickUp) {
                     focus = ScreenNeed.cards(boxes, screenW, screenH);
                     cardAreas = com.factsofplay.dungeonrush.engine.CardChange.areas(boxes, focus, screenW, screenH, com.factsofplay.dungeonrush.engine.FrameDiff.TILE);
+                    // issue #26: after the verdict a change in the item icons alone asks for no read
+                    pictures = com.factsofplay.dungeonrush.engine.CardChange.pictures(cardAreas);
                 }
                 else if (need == FrameGate.Need.IDLE) level = ForgeLevelParser.levelBox(boxes, screenW);
             } finally {
-                readDone(need, focus, level, remember, forgetSeen, () -> toHandlers(boxes, ev, cards, popup, profFail, autoLoot, autoLootFail, badges, profile,
+                readDone(need, focus, level, remember, forgetSeen, pictures, () -> toHandlers(boxes, ev, cards, popup, profFail, autoLoot, autoLootFail, badges, profile,
                         screenW, pic, frameShot, true));
                 stats.handled(android.os.Debug.threadCpuTimeNanos() - cpu);
             }
@@ -1290,11 +1295,13 @@ public class CaptureService extends Service implements ScreenHost {
     @Override
     public void pickSeen() {
         stats.cards.seen(android.os.SystemClock.uptimeMillis());
+        gate.verdict(false);
     }
 
     @Override
     public void pickVerdict() {
         stats.cards.verdict(android.os.SystemClock.uptimeMillis());
+        gate.verdict(true);
     }
 
     @Override

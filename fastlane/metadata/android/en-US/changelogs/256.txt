@@ -1,0 +1,1 @@
+- Pick One: after the verdict, the turning background of a rarity icon no longer makes the app read both cards again (#26).

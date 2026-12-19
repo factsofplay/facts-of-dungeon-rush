@@ -17,7 +17,8 @@ import java.util.Arrays;
  * - the same for the last screen the handlers let stand again (BACK: an opponent's profile after one of the item
  *   popups on it closed, issue #23), with the tiles that moved while it was on screen left out;
  * - some calm tiles changed: only they are read again (the Tracker gets the restless ones as ignored()). On a Pick One
- *   only a change inside its cards counts, and only the cards are read again;
+ *   only a change inside its cards counts, and only the cards are read again; once its verdict is made, a change in
+ *   the cards' item icons alone does not count (an animated icon, issue #26);
  * - the idle screen's watched rectangle (the forge level) reads something else and stands: its tiles are read at once,
  *   whatever moves next to it;
  * - nothing of that: the frame is skipped, except that the whole frame is read every DEEP_*_MS whatever the tiles say.
@@ -105,6 +106,15 @@ public final class FrameGate {
 
     private Need need = Need.IDLE;
     private int[][] focus;
+    /**
+     * Issue #26 (1.1.10 log): the animated background of an Immortal item's icon changed the cards about once on every
+     * Pick One after its verdict, and each time the cards were read again (about 13 reads in 72 s, some of them whole).
+     * The icon tiles of the cards in focus (CardChange.pictures), null: none known; once the verdict for that Pick One
+     * is made (verdict()), a change in them alone asks for no read.
+     */
+    private boolean[] pictures;
+    private boolean verdict, picturesLeft;
+    private long picturesLeftAt;
     private int idleReads, everyReads;
     /** Since when many calm tiles differ (0: they do not), and whether they are enough for another screen. */
     private long changeSince;
@@ -178,8 +188,25 @@ public final class FrameGate {
         if (homeLoose != null) Arrays.fill(homeLoose, false);
         need = Need.IDLE;
         focus = null;
+        pictures = null;
+        verdict = false;
         idleReads = everyReads = againLeft = 0;
         changeSince = 0;
+    }
+
+    /**
+     * The verdict for the Pick One on screen was made (true), or a Pick One not judged yet came (false): see pictures.
+     */
+    public void verdict(boolean made) {
+        verdict = made;
+    }
+
+    /**
+     * The last look left a change in the cards' icons alone unread after the verdict: one at most in GAP_MS, the pace of
+     * the reads it stands for (the log). Valid until the next look.
+     */
+    public boolean picturesLeftUnread() {
+        return picturesLeft;
     }
 
     /** A frame of this size is coming: give its rows 0, STEP_Y, 2 STEP_Y... to row(), then look(). */
@@ -232,7 +259,7 @@ public final class FrameGate {
         cur = first ? new int[seen.length] : prev;
         prev = seen;
         prevCover = cover;
-        standing = moving = false;
+        standing = moving = picturesLeft = false;
         homeOff = seenOff = NOT_TRIED;
         if (ref == null) return read(now, null, true, "first");
 
@@ -294,7 +321,8 @@ public final class FrameGate {
                 for (int i = watch[0] / TILE; i <= Math.min(tx - 1, (watch[2] - 1) / TILE); i++) left[j * tx + i] = false;
             return read(now, left, false, "level");
         }
-        if (focus != null ? changedIn(focus) : some) {
+        boolean[] still = verdict && focus != null ? pictures : null;
+        if (focus != null ? changedIn(focus, still) : some) {
             if (idle && !quick) due = now - readAt >= IDLE_SMALL_MS;
             // until then the lines stand for what an idle screen's handlers look at
             standing = idle;
@@ -307,6 +335,10 @@ public final class FrameGate {
             return Act.READ;
         }
         if (now - deepAt >= (idle ? DEEP_IDLE_MS : DEEP_SCREEN_MS)) return read(now, null, false, "safety");
+        if (still != null && changedIn(focus, null) && (eager || now - Math.max(readAt, picturesLeftAt) >= GAP_MS)) {
+            picturesLeft = true;
+            picturesLeftAt = now;
+        }
         standing = true;
         return Act.SKIP;
     }
@@ -414,6 +446,11 @@ public final class FrameGate {
      *                 screen they know (SCREEN) is then kept for BACK, see seenKept()
      */
     public boolean done(Need shown, int[][] focus, int[] level, boolean remember) {
+        return done(shown, focus, level, remember, null);
+    }
+
+    /** @param pictures the icon tiles of the cards in focus (CardChange.pictures), row by row; null: none known */
+    public boolean done(Need shown, int[][] focus, int[] level, boolean remember, boolean[] pictures) {
         seenKept = false;
         if (!reading || prev == null) return false;
         reading = false;
@@ -444,6 +481,8 @@ public final class FrameGate {
         need = shown == Need.EVERY && everyReads > EVERY_MAX ? Need.SCREEN : shown;
         idleReads = need == Need.IDLE ? idleReads + 1 : 0;
         this.focus = need == Need.SCREEN ? focus : null;
+        this.pictures = this.focus != null && pictures != null && pictures.length == changed.length ? pictures : null;
+        if (this.focus == null) verdict = false;
         quick = false;
         againLeft = AGAIN;
         atHome = need == Need.IDLE && idleReads >= IDLE_READS;
@@ -571,6 +610,8 @@ public final class FrameGate {
         deepAt = homeDeepAt;
         need = Need.IDLE;
         focus = null;
+        pictures = null;
+        verdict = false;
         idleReads = IDLE_READS;
         everyReads = 0;
         changeSince = 0;
@@ -592,6 +633,8 @@ public final class FrameGate {
         deepAt = now - seenFor;
         need = Need.SCREEN;
         focus = seenFocus;
+        pictures = null;
+        verdict = false;
         idleReads = everyReads = 0;
         changeSince = 0;
         readAt = now;
@@ -611,11 +654,12 @@ public final class FrameGate {
         return out;
     }
 
-    private boolean changedIn(int[][] rects) {
+    /** A tile wholly inside one of the rectangles changed, the tiles of left (null: none) left out. */
+    private boolean changedIn(int[][] rects, boolean[] left) {
         for (int[] r : rects)
             for (int j = (r[1] + TILE - 1) / TILE; j < Math.min(ty, r[3] / TILE); j++)
                 for (int i = (r[0] + TILE - 1) / TILE; i < Math.min(tx, r[2] / TILE); i++)
-                    if (changed[j * tx + i]) return true;
+                    if (changed[j * tx + i] && (left == null || !left[j * tx + i])) return true;
         return false;
     }
 

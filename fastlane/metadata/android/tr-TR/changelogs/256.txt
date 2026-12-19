@@ -1,0 +1,1 @@
+- Pick One: karardan sonra nadirlik ikonunun dönen arka planı artık iki kartı yeniden okutmuyor (#26).

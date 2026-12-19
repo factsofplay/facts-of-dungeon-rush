@@ -3,9 +3,9 @@ package com.factsofplay.dungeonrush.engine;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
 /**
  * For the log's "Text reader" line: what the "card changed" reads on a Pick One saw (issue #15, 1.1.6: about two of
@@ -72,6 +72,14 @@ public final class CardChange {
         else if (iconOnly) g.iconOnly++;
     }
 
+    /**
+     * Issue #26: a change in the cards' item pictures alone was left unread (FrameGate.picturesLeftUnread), one at most
+     * at the pace of the reads it stands for.
+     */
+    public void leftUnread(long now) {
+        (verdictAt == NONE ? before : after).unread++;
+    }
+
     public void clear() {
         before.clear();
         after.clear();
@@ -131,21 +139,20 @@ public final class CardChange {
 
     /**
      * "; card changed reads: before verdict 11 (seen 310 ms ago; left icon 11, right text 2; icon only 9), after verdict
-     * 12 (seen 900, verdict 420 ms ago; 8 after the app's tap, 60 ms; 4 with no tap yet; left button 8, ...)"; "" when
-     * there was none. Times are medians.
+     * 12 (seen 900, verdict 420 ms ago; 8 after the app's tap, 60 ms; 4 with no tap yet; left button 8, ...; icon alone,
+     * not read 13)"; "" when there was none. Times are medians; "icon alone, not read" counts leftUnread(), not reads.
      */
     public String part() {
-        if (before.n + after.n == 0) return "";
+        if (before.n + after.n + before.unread + after.unread == 0) return "";
         List<String> l = new ArrayList<>();
-        for (Group g : new Group[]{before, after}) if (g.n > 0) l.add(g.text());
+        for (Group g : new Group[]{before, after}) if (g.n > 0 || g.unread > 0) l.add(g.text());
         return "; card changed reads: " + String.join(", ", l);
     }
 
     /**
      * What each tile of the cards covers. Only tiles wholly inside a card count, as for FrameGate's "card changed".
-     * In a card: a tile touching the Choose button is "button"; one whose centre lies in the rows of the item icon
-     * (icon()) is "icon"; one touching a
-     * line of text is "text"; any other is "other".
+     * In a card: a tile touching the Choose button is "button"; one touching the item icon (icon()) is "icon"; one
+     * touching a line of text is "text"; any other is "other".
      * @param focus the cards {x0, y0, x1, y1} (ScreenNeed.cards), left one first
      */
     public static int[] areas(List<PickParser.Box> boxes, int[][] focus, int screenW, int screenH, int tile) {
@@ -157,18 +164,16 @@ public final class CardChange {
         for (int side = 0; side < 2; side++) {
             int[] r = focus[side];
             PickParser.Box choose = side == 0 ? p.leftChoose : p.rightChoose;
-            List<PickParser.Box> text = new ArrayList<>(), lvl = new ArrayList<>();
-            for (PickParser.Box b : boxes) {
-                if (b == choose || b.cx() < r[0] || b.cx() >= r[2] || b.cy() < r[1] || b.cy() >= r[3]) continue;
-                (b.text.trim().toLowerCase(Locale.ROOT).startsWith("lv") ? lvl : text).add(b);
-            }
-            int[] icon = icon(text, lvl, r);
+            List<PickParser.Box> text = new ArrayList<>();
+            for (PickParser.Box b : boxes)
+                if (b != choose && b.cx() >= r[0] && b.cx() < r[2] && b.cy() >= r[1] && b.cy() < r[3]) text.add(b);
+            int[] icon = icon(text, side == 0 ? p.leftHeader : p.rightHeader, r);
             for (int j = (r[1] + tile - 1) / tile; j < Math.min(ty, r[3] / tile); j++)
                 for (int i = (r[0] + tile - 1) / tile; i < Math.min(tx, r[2] / tile); i++) {
-                    int x0 = i * tile, y0 = j * tile, x1 = x0 + tile, y1 = y0 + tile, cx = x0 + tile / 2, cy = y0 + tile / 2;
+                    int x0 = i * tile, y0 = j * tile, x1 = x0 + tile, y1 = y0 + tile;
                     int kind = OTHER;
                     if (choose != null && touches(choose, x0, y0, x1, y1)) kind = BUTTON;
-                    else if (icon != null && cy >= icon[0] && cy < icon[1]) kind = ICON;
+                    else if (icon != null && icon[0] < x1 && icon[2] > x0 && icon[1] < y1 && icon[3] > y0) kind = ICON;
                     else for (PickParser.Box b : text) if (touches(b, x0, y0, x1, y1)) kind = TEXT;
                     out[j * tx + i] = side * 4 + kind;
                 }
@@ -177,25 +182,41 @@ public final class CardChange {
     }
 
     /**
-     * {y0, y1} of the item icon: the "Lvl" label sits on its lower edge and is about 4/5 of its width (the square icon);
-     * without a label, the tallest stretch without text in the card's upper half; null if none.
+     * The item icon's side, a share of the card's width. Issue #26, a 1.1.10 report on a 1272 px wide screen: a 216 px
+     * square on a 568 px card; the "Lvl" label's lower edge 2/3 of its height above the square's, the rarity word's
+     * lower edge 2/3 of its height above the square's upper edge.
      */
-    private static int[] icon(List<PickParser.Box> text, List<PickParser.Box> lvl, int[] card) {
-        if (!lvl.isEmpty()) {
-            PickParser.Box b = lvl.get(0);
-            return new int[]{b.b - 5 * (b.r - b.l) / 4, b.b};
+    static final double ICON_SIDE = 0.38;
+    /** The "Lvl N" label as the text reader gives it: "Lvl 12", "LvI102", "-Lvl8". */
+    private static final Pattern LEVEL_LABEL = Pattern.compile("^[^a-z0-9]?[l1i|]{1,2}[vu]");
+
+    /**
+     * {x0, y0, x1, y1} of the item icon: a square of ICON_SIDE of the card's width under the header's centre, placed by
+     * the "Lvl" label at its lower edge, or without a label by the rarity word (the first line under the header) above
+     * it; null when neither was read.
+     */
+    private static int[] icon(List<PickParser.Box> card, PickParser.Box header, int[] r) {
+        int side = (int) (ICON_SIDE * (r[2] - r[0])), cx = header.cx();
+        PickParser.Box label = null, first = null;
+        for (PickParser.Box b : card) {
+            if (b == header || b.t < header.b) continue;
+            if (LEVEL_LABEL.matcher(b.norm()).find()) {
+                if (Math.abs(b.cx() - cx) < side / 2 && b.b < header.b + 8 * side / 5 && (label == null || b.t < label.t)) label = b;
+            } else if (first == null || b.t < first.t) first = b;
         }
-        List<int[]> rows = new ArrayList<>();
-        for (PickParser.Box b : text) rows.add(new int[]{b.t, b.b});
-        rows.sort((a, b) -> a[0] - b[0]);
-        int mid = (card[1] + card[3]) / 2, y = card[1];
-        int[] best = null;
-        for (int[] row : rows) {
-            if (y >= mid) break;
-            if (row[0] > y && (best == null || row[0] - y > best[1] - best[0])) best = new int[]{y, row[0]};
-            y = Math.max(y, row[1]);
-        }
-        return best;
+        int top;
+        if (label != null) top = label.b + 2 * label.h() / 3 - side;
+        else if (first != null) top = first.b + 2 * first.h() / 3;
+        else return null;
+        return new int[]{cx - side / 2, top, cx + side / 2, top + side};
+    }
+
+    /** The tiles of areas() on either card's item icon, for FrameGate (issue #26); null for null. */
+    public static boolean[] pictures(int[] areas) {
+        if (areas == null) return null;
+        boolean[] out = new boolean[areas.length];
+        for (int i = 0; i < areas.length; i++) out[i] = areas[i] >= 0 && areas[i] % 4 == ICON;
+        return out;
     }
 
     private static boolean touches(PickParser.Box b, int x0, int y0, int x1, int y1) {
@@ -205,6 +226,8 @@ public final class CardChange {
     private static final class Group {
         final String name;
         int n, noTap, unknown, none, iconOnly;
+        /** Changes in the item pictures alone left unread (leftUnread()): not in n. */
+        int unread;
         final List<Long> sinceSeen = new ArrayList<>(), sinceVerdict = new ArrayList<>(), sinceTap = new ArrayList<>();
         /** side * 4 + kind: in how many reads its tiles changed. */
         final Map<Integer, Integer> parts = new TreeMap<>();
@@ -214,7 +237,7 @@ public final class CardChange {
         }
 
         void clear() {
-            n = noTap = unknown = none = iconOnly = 0;
+            n = noTap = unknown = none = iconOnly = unread = 0;
             sinceSeen.clear();
             sinceVerdict.clear();
             sinceTap.clear();
@@ -238,6 +261,7 @@ public final class CardChange {
             if (iconOnly > 0) l.add("icon only " + iconOnly);
             if (none > 0) l.add("no card tile " + none);
             if (unknown > 0) l.add("cards unknown " + unknown);
+            if (unread > 0) l.add("icon alone, not read " + unread);
             for (String s : l) sb.append(sb.charAt(sb.length() - 1) == '(' ? "" : "; ").append(s);
             return sb.append(')').toString();
         }

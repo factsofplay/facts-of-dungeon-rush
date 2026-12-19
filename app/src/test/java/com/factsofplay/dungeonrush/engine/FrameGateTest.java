@@ -249,6 +249,114 @@ public class FrameGateTest {
         }
     }
 
+    /** The icon tiles of both cards (CardChange.pictures): 2..3 and 6..7 across, 9..10 down. */
+    static boolean[] pictures() {
+        boolean[] p = new boolean[(W / T) * (H / T)];
+        for (int j = 9; j <= 10; j++) for (int i : new int[]{2, 3, 6, 7}) p[j * (W / T) + i] = true;
+        return p;
+    }
+
+    /** The cards with an icon whose background animates (an Immortal item): another colour in each phase. */
+    static int[] animated(long t, int value, int phase) {
+        int[] p = popup(t, 1, value);
+        int c = 0x400000 + phase * 0x2010;
+        fill(p, 2 * T, 9 * T, 4 * T, 11 * T, c);
+        fill(p, 6 * T, 9 * T, 8 * T, 11 * T, c ^ 0x30);
+        return p;
+    }
+
+    /** A Pick One opens over the battle and is read whole, its icon tiles known. */
+    void openPick() {
+        assertEquals(Act.WAIT, look(animated(t, 0, 0)));
+        t += 80;
+        assertEquals(Act.READ, look(animated(t, 0, 0)));
+        assertNull(g.ignored());
+        assertFalse(g.done(Need.SCREEN, CARDS, null, false, pictures()));
+    }
+
+    /**
+     * Issue #26 (1.1.10 log): after the verdict the animated icons changed the cards about once on every Pick One, and
+     * each time the cards were read again. Now a change in the icons alone is skipped, and the log counts it at the
+     * pace of the reads it stands for.
+     */
+    @Test
+    public void afterTheVerdictTheIconsAloneAskForNoRead() {
+        settleOnBattle(6000);
+        openPick();
+        g.verdict(true);
+        int left = 0;
+        for (int i = 1; i <= 8; i++) {
+            t += 200;
+            assertEquals("look " + i, Act.SKIP, look(animated(t, 0, i)));
+            if (g.picturesLeftUnread()) left++;
+        }
+        // 1600 ms: one at 800 ms, the next 650 ms later
+        assertEquals(2, left);
+        assertEquals(Repeat.AGAIN, g.repeat(t));
+    }
+
+    /** A text row that changes after the verdict is read as before, with the icons. */
+    @Test
+    public void afterTheVerdictATextRowIsStillRead() {
+        settleOnBattle(6000);
+        openPick();
+        g.verdict(true);
+        t += 700;
+        assertEquals(Act.READ, look(animated(t, 5, 1)));
+        assertEquals("card changed", g.reason());
+        assertFalse(g.picturesLeftUnread());
+    }
+
+    /** A change beyond the icons on a card (not a text row) is read too. */
+    @Test
+    public void afterTheVerdictAChangeBesideTheIconsIsRead() {
+        settleOnBattle(6000);
+        openPick();
+        g.verdict(true);
+        t += 700;
+        int[] p = animated(t, 0, 1);
+        fill(p, T, 14 * T, 2 * T, 15 * T, 0xFFFFFF);   // tile (1, 14) of the left card
+        assertEquals(Act.READ, look(p));
+        assertEquals("card changed", g.reason());
+    }
+
+    /** Before the verdict (the confirming read) a change in the icons is read. */
+    @Test
+    public void beforeTheVerdictTheIconsAreRead() {
+        settleOnBattle(6000);
+        openPick();
+        t += 700;
+        assertEquals(Act.READ, look(animated(t, 0, 1)));
+        assertEquals("card changed", g.reason());
+        assertFalse(g.picturesLeftUnread());
+    }
+
+    /** Another Pick One not judged yet (verdict(false)), or one read without its icons known: the icons are read again. */
+    @Test
+    public void aNewPickOneOrUnknownIconsReadTheIconsAgain() {
+        settleOnBattle(6000);
+        openPick();
+        g.verdict(true);
+        t += 700;
+        assertEquals(Act.SKIP, look(animated(t, 0, 1)));
+        g.verdict(false);
+        t += 200;
+        assertEquals(Act.READ, look(animated(t, 0, 2)));
+        g.done(Need.SCREEN, CARDS, null);            // icons not known
+        g.verdict(true);
+        t += 700;
+        assertEquals(Act.READ, look(animated(t, 0, 3)));
+        // a read without cards ends the verdict: the cards that come next are another Pick One's
+        g.done(Need.SCREEN, null, null, false, pictures());
+        t += 700;
+        assertEquals(Act.READ, look(animated(t, 7, 4)));
+        assertEquals("small change", g.reason());
+        g.done(Need.SCREEN, CARDS, null, false, pictures());
+        t += 700;
+        assertEquals(Act.READ, look(animated(t, 7, 5)));
+        assertEquals("card changed", g.reason());
+    }
+
     /** Issues #4 and #6: what was drawn for a screen goes after two frames without it, also when those are not read. */
     @Test
     public void theBattleScreenIsKnownAgainAndClearsWhatThePopupLeft() {
