@@ -77,6 +77,58 @@ public final class CardChange {
         after.clear();
     }
 
+    /** At most one frame of a card change after the verdict is kept in this long: about 55 KB each in the journal. */
+    public static final long SHOT_GAP_MS = 10 * 60_000;
+    private long shotAt = NONE;
+
+    /**
+     * Issue #23 (1.1.8 log): on every Pick One one "card changed" read came after the verdict and before the app's tap,
+     * with the icon and the rest of both cards changed; the log could not tell what moved there. Such a read keeps its
+     * frame, at most one in SHOT_GAP_MS, with this text: the changed card tiles, marked where the app's overlay covered
+     * part of them (the cover is left out of the comparison, so a tile changed beside it).
+     *
+     * @param areas   as for read()
+     * @param changed as for read()
+     * @param covered the cells (OverlayCover) the overlay covered on that look, or null
+     * @return the text, or null when no frame is to be kept
+     */
+    public String shotWhy(long now, int[] areas, boolean[] changed, boolean[] covered, int tile, int screenW) {
+        if (verdictAt == NONE || tapAt != NONE || (shotAt != NONE && now - shotAt < SHOT_GAP_MS)) return null;
+        if (areas == null || changed == null || areas.length != changed.length) return null;
+        int across = (screenW + tile - 1) / tile;
+        Map<Integer, List<String>> byArea = new TreeMap<>();
+        for (int i = 0; i < areas.length; i++) {
+            if (!changed[i] || areas[i] < 0) continue;
+            int x = i % across * tile, y = i / across * tile;
+            byArea.computeIfAbsent(areas[i], k -> new ArrayList<>()).add(x + "," + y + (covers(covered, x, y, tile, screenW) ? "*" : ""));
+        }
+        if (byArea.isEmpty()) return null;
+        StringBuilder sb = new StringBuilder("Pick One card changed after the verdict, no tap yet: verdict ").append(now - verdictAt)
+                .append(" ms ago, seen ").append(seenAt == NONE ? "?" : String.valueOf(now - seenAt))
+                .append(" ms ago; changed card tiles (").append(tile).append(" px, x,y; * the overlay covered part of it):");
+        String sep = " ";
+        for (Map.Entry<Integer, List<String>> e : byArea.entrySet()) {
+            sb.append(sep).append(SIDE[e.getKey() / 4]).append(' ').append(KIND[e.getKey() % 4]).append(' ').append(String.join(" ", e.getValue()));
+            sep = "; ";
+        }
+        return sb.toString();
+    }
+
+    /** The frame of shotWhy() went into the journal. */
+    public void shotKept(long now) {
+        shotAt = now;
+    }
+
+    private static boolean covers(boolean[] covered, int x0, int y0, int tile, int screenW) {
+        if (covered == null) return false;
+        for (int y = y0; y < y0 + tile; y += OverlayCover.CELL)
+            for (int x = x0; x < Math.min(screenW, x0 + tile); x += OverlayCover.CELL) {
+                int c = OverlayCover.cell(x, y, screenW);
+                if (c < covered.length && covered[c]) return true;
+            }
+        return false;
+    }
+
     /**
      * "; card changed reads: before verdict 11 (seen 310 ms ago; left icon 11, right text 2; icon only 9), after verdict
      * 12 (seen 900, verdict 420 ms ago; 8 after the app's tap, 60 ms; 4 with no tap yet; left button 8, ...)"; "" when

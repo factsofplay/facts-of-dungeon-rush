@@ -91,7 +91,9 @@ final class PvpScreen {
     /** @param picture an item / pet popup's picture corner found in the pixels (OtherItemParser.pictureCorner), or null */
     boolean onFrame(List<PickParser.Box> boxes, ProfileParser.Profile sampled, int screenW, float[] picture) {
         this.picture = picture;
+        bareBoxes = profileBoxes = null;
         onProfile = ProfileParser.isProfileContext(boxes);
+        if (onProfile) profileBoxes = boxes;
         fightUnnamed = false;
         if (onProfile) {
             boolean listWasShowing = list.showing();
@@ -112,6 +114,7 @@ final class PvpScreen {
             // weapon, helmet and gloves were read every frame but not seen as popups: no timing, no tick)
             boolean popup = shown || op != null || oi != null;
             final boolean popupNow = popup;
+            if (!popup) bareBoxes = boxes;
             host.runOnMain(() -> { if (host.overlay() != null) host.overlay().setPopupOpen(popupNow); });
             if (popup && !shown && !popupShapeLogged) {
                 popupShapeLogged = true;
@@ -273,6 +276,25 @@ final class PvpScreen {
     private long listAt;
     /** How long after the opponent list a fight may start. */
     static final long FIGHT_STARTS_MS = 10_000;
+
+    /**
+     * The boxes of the last frame that showed a profile with no popup over it (issue #23), and of the last one that
+     * showed a profile at all (a popup over it too); null: none.
+     */
+    private List<PickParser.Box> bareBoxes, profileBoxes;
+
+    /** These boxes were handled here as an opponent's profile, with or without a popup over it. */
+    boolean onProfile(List<PickParser.Box> boxes) {
+        return boxes != null && boxes == profileBoxes;
+    }
+
+    /**
+     * These boxes were handled here as a profile with no popup over it: the same boxes again make the same panel, so
+     * the frame gate may take them again for the same picture (FrameGate BACK) when one of its item popups closes.
+     */
+    boolean bareProfile(List<PickParser.Box> boxes) {
+        return boxes != null && boxes == bareBoxes;
+    }
 
     /** Something on the last frame is still to be read: the profile, the popup over it, or whom the fight is against. */
     boolean wantsFrames() {
@@ -480,6 +502,7 @@ final class PvpScreen {
         PvpSim.Fighter me = PvpSim.of(b);
         OpponentModel.Estimate e = OpponentModel.estimate(p);
         int[] past0 = Store.oppResults(host.context(), p.name, p.power);
+        long fightsCpu = android.os.Debug.threadCpuTimeNanos();
         PvpSim.Result r = PvpSim.simulateUncertain(me, e.fighter, e.sigma, RUNS, p.name.hashCode(), past0[0], past0[1]);
         String kindNote = null, kindShort = null;
         if (!e.kindSure) {
@@ -492,6 +515,7 @@ final class PvpScreen {
             if (r2.win < r.win) { e = e2; r = r2; }
             e.notes.add(0, kindNote);
         }
+        host.fightsRun(android.os.Debug.threadCpuTimeNanos() - fightsCpu);
         int[] past = Store.oppResults(host.context(), p.name, p.power);
         // shown: the bad case (PvpSim.cautious), the estimate's middle stays in the log
         final double shown = PvpSim.cautious(me, e.fighter, r);

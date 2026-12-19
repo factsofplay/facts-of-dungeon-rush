@@ -17,7 +17,8 @@ public final class ReaderStats {
     private final List<long[]> reads = new ArrayList<>();
     /** Why each whole and part read was asked for (FrameGate.reason), counted. */
     private final java.util.Map<String, Integer> whyWhole = new java.util.HashMap<>(), whyParts = new java.util.HashMap<>();
-    private int skipped, known;
+    private int skipped, known, seenAgain, estimates;
+    private long fightNanos;
     private long gateNanos, bitmapNanos, handlerNanos;
     /** How often each tile (row by row, tilesAcross in a row) kept the battle screen from being known (issue #15). */
     private final java.util.Map<Integer, Integer> homeOffTiles = new java.util.HashMap<>();
@@ -29,7 +30,8 @@ public final class ReaderStats {
         reads.clear();
         whyWhole.clear();
         whyParts.clear();
-        skipped = known = 0;
+        skipped = known = seenAgain = estimates = 0;
+        fightNanos = 0;
         gateNanos = bitmapNanos = handlerNanos = 0;
         homeOffTiles.clear();
         cards.clear();
@@ -56,6 +58,21 @@ public final class ReaderStats {
     public void known() {
         skipped++;
         known++;
+    }
+
+    /** ... because the screen seen before was back (FrameGate BACK: an opponent's profile after an item popup), its lines kept. */
+    public void back() {
+        skipped++;
+        seenAgain++;
+    }
+
+    /**
+     * A PvP estimate's fight simulations, with the CPU time of the thread that ran them (the looking thread): issue #23,
+     * the profile is estimated again after each of its item popups is read.
+     */
+    public void fights(long nanos) {
+        estimates++;
+        fightNanos += nanos;
     }
 
     /** The looking thread's CPU time for one look (the frame's thinned copy and FrameGate). */
@@ -108,7 +125,8 @@ public final class ReaderStats {
                         + (whole.isEmpty() ? "" : " (whole reads " + mid(whole) + ": detection " + mid(dets) + ", tiny reader "
                         + mid(tiny) + ", small reader " + mid(small) + ")")
                         + ", slowest " + ms.get(n - 1) + " ms")
-                + "; skipped " + skipped + " (battle screen known " + known + "), unchanged " + modes[0] + ", read in parts "
+                + "; skipped " + skipped + " (battle screen known " + known + (seenAgain > 0 ? ", screen seen before " + seenAgain : "")
+                + "), unchanged " + modes[0] + ", read in parts "
                 + modes[1] + ", read whole " + modes[2] + "; lines " + lines + ", taken from the frame before " + cached
                 + String.format(Locale.US, "; a look %.1f ms; app CPU %.2f s a second, %d ms a frame (%.0f s)",
                 gateNanos / 1e6 / all, cpuMs / 1000.0 / Math.max(wallS, 0.001), cpuMs / all, wallS)
@@ -117,7 +135,8 @@ public final class ReaderStats {
                 + offTiles()
                 + cards.part()
                 + String.format(Locale.US, "; looking thread: looks %.1f s, bitmaps %.1f s, screen handlers %.1f s",
-                gateNanos / 1e9, bitmapNanos / 1e9, handlerNanos / 1e9);
+                gateNanos / 1e9, bitmapNanos / 1e9, handlerNanos / 1e9)
+                + (estimates == 0 ? "" : String.format(Locale.US, "; PvP estimates %d, their fights %.1f s on the looking thread", estimates, fightNanos / 1e9));
     }
 
     /** The tiles most often off: "; battle screen off at (64 px tiles, x,y): 640,192 12, 0,2560 9" (8 at most). */

@@ -90,8 +90,11 @@ public class CaptureService extends Service implements ScreenHost {
     /** A frame to be read if no newer one comes (FrameGate.Act.WAIT); its buffer stays open until then. */
     private Image held;
     private int[] rowBuf;
-    /** The last read frame for the handlers, to hand out again (FrameGate.Repeat.AGAIN), and the idle screen's. */
-    private Runnable lastFrame, homeFrame;
+    /**
+     * The last read frame for the handlers, to hand out again (FrameGate.Repeat.AGAIN), the idle screen's (HOME) and
+     * the screen seen before's (BACK).
+     */
+    private Runnable lastFrame, homeFrame, seenFrame;
     private WindowManager wm;
     private OverlayView overlay;
     private int width, height;
@@ -280,7 +283,8 @@ public class CaptureService extends Service implements ScreenHost {
             OverlayView drawn = overlay;
             boolean[] covered = drawn == null ? null : drawn.cover.at(now);
             // another size: the screen turned, the overlay is not drawn anew yet
-            gate.cover(covered != null && covered.length == OverlayCover.cells(img.getWidth()) * OverlayCover.cells(img.getHeight()) ? covered : null);
+            lookCover = covered != null && covered.length == OverlayCover.cells(img.getWidth()) * OverlayCover.cells(img.getHeight()) ? covered : null;
+            gate.cover(lookCover);
             // behind another app a look comes only every HIDDEN_INTERVAL_MS: nothing to wait for
             FrameGate.Act act = gate.look(now, eager || hiddenStale, pvp.fightExpected());
             stats.looked(android.os.Debug.threadCpuTimeNanos() - cpu);
@@ -293,9 +297,18 @@ public class CaptureService extends Service implements ScreenHost {
                     stats.known();
                     forgePopupSeen = maxItemSeen = pickUp = false;
                     lastFrame = homeFrame;
-                    ocrHandler.post(() -> { Ocr o = ocr; if (o != null) o.back(); });
-                    homeHanded = true;
+                    ocrHandler.post(() -> { Ocr o = ocr; if (o != null) o.back(com.factsofplay.dungeonrush.engine.Tracker.HOME); });
+                    handedKept = KEPT_HOME;
                     journalLog(shownLog.frame("kept idle screen", "frame gate HOME"));
+                    again(now, img);
+                    break;
+                case BACK:
+                    stats.back();
+                    forgePopupSeen = maxItemSeen = pickUp = false;
+                    lastFrame = seenFrame;
+                    ocrHandler.post(() -> { Ocr o = ocr; if (o != null) o.back(com.factsofplay.dungeonrush.engine.Tracker.SEEN); });
+                    handedKept = KEPT_SEEN;
+                    journalLog(shownLog.frame("kept screen seen before", "frame gate BACK"));
                     again(now, img);
                     break;
                 case WAIT:
@@ -348,7 +361,7 @@ public class CaptureService extends Service implements ScreenHost {
             case AGAIN:
                 if (lastFrame != null) {
                     long cpu = android.os.Debug.threadCpuTimeNanos();
-                    handedFrom = homeHanded ? "the kept idle screen's lines (frame gate HOME)" : "the last read frame again";
+                    handedFrom = handedKept != null ? handedKept : "the last read frame again";
                     try {
                         lastFrame.run();
                     } finally {
@@ -392,7 +405,13 @@ public class CaptureService extends Service implements ScreenHost {
         boolean[] ignored = gate.ignored();
         final String why = gate.reason();
         readWhy = why;
-        if (why.startsWith("card changed")) stats.cards.read(android.os.SystemClock.uptimeMillis(), cardAreas, gate.changedTiles());
+        if (why.startsWith("card changed")) {
+            long up = android.os.SystemClock.uptimeMillis();
+            stats.cards.read(up, cardAreas, gate.changedTiles());
+            // issue #23: a card change after the verdict, before the app's tap: the frame and its changed tiles, now and then
+            String shot = stats.cards.shotWhy(up, cardAreas, gate.changedTiles(), lookCover, com.factsofplay.dungeonrush.engine.FrameDiff.TILE, bmp.getWidth());
+            if (shot != null && keepShot(bmp, shot)) stats.cards.shotKept(up);
+        }
         stats.homeOff(gate.homeOffTiles(), gate.tilesAcross());
         busy = true;
         boolean posted = ocrHandler.post(() -> {
@@ -431,13 +450,23 @@ public class CaptureService extends Service implements ScreenHost {
     }
 
     /** The handlers had the frame just read (worker thread). */
-    private void readDone(FrameGate.Need need, int[][] focus, int[] level, Runnable frame) {
+    /**
+     * @param remember the handlers make the same of these lines again (FrameGate.done)
+     * @param forgetSeen the frame was no opponent's profile nor a popup over one (FrameGate.forgetSeen)
+     */
+    private void readDone(FrameGate.Need need, int[][] focus, int[] level, boolean remember, boolean forgetSeen, Runnable frame) {
         lastFrame = frame;
-        homeHanded = false;
+        handedKept = null;
         journalLog(shownLog.frame("read, " + need.name().toLowerCase(java.util.Locale.US), readWhy));
-        if (gate.done(need, focus, level)) {
+        boolean home = gate.done(need, focus, level, remember);
+        if (forgetSeen) gate.forgetSeen();
+        if (home) {
             homeFrame = frame;
-            ocrHandler.post(() -> { Ocr o = ocr; if (o != null) o.keep(); });
+            ocrHandler.post(() -> { Ocr o = ocr; if (o != null) o.keep(com.factsofplay.dungeonrush.engine.Tracker.HOME); });
+        }
+        if (gate.seenKept()) {
+            seenFrame = frame;
+            ocrHandler.post(() -> { Ocr o = ocr; if (o != null) o.keep(com.factsofplay.dungeonrush.engine.Tracker.SEEN); });
         }
         busy = false;
         // a Pick One seen once: the next frame now (lookSoon)
@@ -456,6 +485,7 @@ public class CaptureService extends Service implements ScreenHost {
             Ocr o = Ocr.open(this);
             ocr = o;
             worker.post(this::startBlock);
+            logThermalSetup();
             Store.log(this, "Text reader ready: PP-OCR " + PaddleOcr.LIVE.id + ", loaded in "
                     + (android.os.SystemClock.uptimeMillis() - t0) + " ms; " + o.readers + " lines read side by side"
                     + (o.pinnedTo.isEmpty() ? "" : "; detection's extra threads on cores " + o.pinnedTo + " (ids from 1)"));
@@ -526,6 +556,7 @@ public class CaptureService extends Service implements ScreenHost {
 
     private void startBlock() {
         stats.clear();
+        temperaturesAsked = false;
         blockWall = android.os.SystemClock.elapsedRealtime();
         blockCpu = android.os.Process.getElapsedCpuTime();
         currentSum = 0;
@@ -566,10 +597,81 @@ public class CaptureService extends Service implements ScreenHost {
                 currentN++;
             }
         }
+        if (now - blockWall >= ReaderStats.BLOCK_MS - TEMPERATURES_AHEAD_MS && !temperaturesAsked) {
+            temperaturesAsked = true;
+            askTemperatures();
+        }
         if (now - blockWall < ReaderStats.BLOCK_MS) return;
         long cpuMs = android.os.Process.getElapsedCpuTime() - blockCpu;
-        Store.log(this, stats.line((now - blockWall) / 1000.0, cpuMs) + battery(bm) + threads());
+        String t = temperatures;
+        temperatures = null;
+        Store.log(this, stats.line((now - blockWall) / 1000.0, cpuMs) + battery(bm) + (t == null ? "" : "; temperatures: " + t) + threads());
         startBlock();
+    }
+
+    // ---- the temperatures of dumpsys thermalservice, when DUMP was granted over adb (issue #23) ----
+    /** Asked this long before a block ends, so that the dump (taken off this thread) is there for its line. */
+    private static final long TEMPERATURES_AHEAD_MS = 5000;
+    /** A dumpsys that takes longer is stopped: the line goes without temperatures. */
+    private static final long DUMPSYS_TIMEOUT_MS = 2000;
+    private boolean temperaturesAsked;
+    /** The last dump's temperatures for the next line ("CPU 52.1 °C ..., dumpsys 80 ms"), null: none. */
+    private volatile String temperatures;
+    private volatile boolean dumpRunning;
+    /** Why there were none was logged (once a run of the service). */
+    private volatile boolean temperaturesWhyLogged;
+
+    private boolean dumpGranted() {
+        return checkSelfPermission(android.Manifest.permission.DUMP) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** At the service's start: whether the temperatures can be read, and this phone's thermal headroom thresholds. */
+    private void logThermalSetup() {
+        if (!dumpGranted()) Store.log(this, "Temperatures: DUMP not granted");
+        if (Build.VERSION.SDK_INT >= 35) {
+            try {
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                if (pm != null) Store.log(this, "Thermal headroom thresholds (headroom where each thermal status begins): "
+                        + com.factsofplay.dungeonrush.engine.ThermalDump.thresholds(pm.getThermalHeadroomThresholds()));
+            } catch (Exception e) {
+                Store.log(this, "Thermal headroom thresholds: " + e);
+            }
+        }
+    }
+
+    /** Runs dumpsys thermalservice on its own thread; its temperatures go into the next "Text reader" line. */
+    private void askTemperatures() {
+        if (dumpRunning || !dumpGranted()) return;
+        dumpRunning = true;
+        new Thread(() -> {
+            try {
+                java.io.File out = new java.io.File(getCacheDir(), "thermalservice.txt");
+                long t0 = android.os.SystemClock.elapsedRealtime();
+                // to a file: a pipe that fills up would stop dumpsys before the timeout could tell
+                Process p = new ProcessBuilder("dumpsys", "thermalservice").redirectErrorStream(true).redirectOutput(out).start();
+                if (!p.waitFor(DUMPSYS_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                    p.destroy();
+                    noTemperatures("dumpsys thermalservice took over " + DUMPSYS_TIMEOUT_MS + " ms");
+                    return;
+                }
+                long ms = android.os.SystemClock.elapsedRealtime() - t0;
+                String dump = new String(java.nio.file.Files.readAllBytes(out.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+                out.delete();
+                String t = com.factsofplay.dungeonrush.engine.ThermalDump.temperatures(dump);
+                if (t == null) noTemperatures(com.factsofplay.dungeonrush.engine.ThermalDump.whyNone(dump));
+                else temperatures = t + ", dumpsys " + ms + " ms";
+            } catch (Exception e) {
+                noTemperatures("dumpsys thermalservice failed: " + e);
+            } finally {
+                dumpRunning = false;
+            }
+        }, "thermal-dump").start();
+    }
+
+    private void noTemperatures(String why) {
+        if (temperaturesWhyLogged) return;
+        temperaturesWhyLogged = true;
+        Store.log(this, "Temperatures: none, " + why);
     }
 
     private final com.factsofplay.dungeonrush.engine.ThreadCpu threadCpu = new com.factsofplay.dungeonrush.engine.ThreadCpu();
@@ -702,9 +804,14 @@ public class CaptureService extends Service implements ScreenHost {
             FrameGate.Need need = FrameGate.Need.IDLE;
             int[][] focus = null;
             int[] level = null;
+            boolean remember = false, forgetSeen = true;
             try {
                 toHandlers(boxes, ev, cards, popup, profFail, autoLoot, autoLootFail, badges, profile, screenW, pic, frameShot, false);
                 need = needOf(boxes, popup, autoLoot == null && !autoLootFail.isEmpty(), screenW, screenH);
+                // an opponent's profile without a popup: the same lines give the same panel again (issue #23)
+                remember = need == FrameGate.Need.SCREEN && pvp.bareProfile(boxes);
+                // anything but that profile or a popup over it (the list, the next opponent's profile): it may not come back
+                forgetSeen = !pvp.onProfile(boxes);
                 // a game screen on this frame: the game is in front, whatever the tracker says (issue #12)
                 if (front.frame(pickUp, need, takenAt) && hiddenStale) updateVisibility();
                 if (pickUp) {
@@ -713,7 +820,7 @@ public class CaptureService extends Service implements ScreenHost {
                 }
                 else if (need == FrameGate.Need.IDLE) level = ForgeLevelParser.levelBox(boxes, screenW);
             } finally {
-                readDone(need, focus, level, () -> toHandlers(boxes, ev, cards, popup, profFail, autoLoot, autoLootFail, badges, profile,
+                readDone(need, focus, level, remember, forgetSeen, () -> toHandlers(boxes, ev, cards, popup, profFail, autoLoot, autoLootFail, badges, profile,
                         screenW, pic, frameShot, true));
                 stats.handled(android.os.Debug.threadCpuTimeNanos() - cpu);
             }
@@ -1123,8 +1230,12 @@ public class CaptureService extends Service implements ScreenHost {
     static final String READ_FRAME = "a read frame";
     /** Worker thread: where the lines being handled come from (ScreenHost.handedFrom). */
     private String handedFrom = READ_FRAME;
-    /** The last frames handed out are the kept idle screen's (HOME) until the next read. */
-    private boolean homeHanded;
+    static final String KEPT_HOME = "the kept idle screen's lines (frame gate HOME)",
+            KEPT_SEEN = "the kept screen's lines, seen before (frame gate BACK)";
+    /** Where the last frames handed out came from until the next read: KEPT_HOME, KEPT_SEEN, or null (a read frame). */
+    private String handedKept;
+    /** What the overlay covered on the last look (FrameGate.cover), for the log. Worker thread. */
+    private boolean[] lookCover;
     /** The frame gate's reason for the read in progress. */
     private String readWhy = "";
     /** A screenshot a handler asked for (keepFrame), taken after its frame; null: none. */
@@ -1134,6 +1245,24 @@ public class CaptureService extends Service implements ScreenHost {
     /** A line for the report's journal only (the app's log panel keeps its short cap). */
     void journalLog(String line) {
         if (line != null) Store.journal(this).log(line);
+    }
+
+    /** A frame about to be read, half size, into the journal with why; false when the journal's limits left it out. */
+    private boolean keepShot(Bitmap bmp, String why) {
+        try {
+            Bitmap half = Bitmap.createScaledBitmap(bmp, bmp.getWidth() / 2, bmp.getHeight() / 2, true);
+            boolean kept = Store.saveKeptShot(this, half, why);
+            half.recycle();
+            return kept;
+        } catch (Exception e) {
+            Log.w(TAG, "keep shot", e);
+            return false;
+        }
+    }
+
+    @Override
+    public void fightsRun(long cpuNanos) {
+        stats.fights(cpuNanos);
     }
 
     /** The frame looked at, half size, for keepFrame. */

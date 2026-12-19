@@ -37,7 +37,7 @@ import java.util.List;
  *
  * Which frames come here at all is FrameGate's decision; it may name tiles whose changes are to be left out (the fight
  * behind a popup): they keep their old lines and pixels until a frame is read without leaving them out. keep() and
- * back() hold the state of one screen, so that returning to it needs no reading.
+ * back() hold the state of two screens (FrameGate's HOME and BACK), so that returning to one needs no reading.
  */
 public final class Tracker {
     /** Detection input pixels of context on each side of a changed part (about 110 frame pixels at 1600). */
@@ -65,34 +65,52 @@ public final class Tracker {
     private final PaddleOcr.RecCache cache = new PaddleOcr.RecCache();
 
     public void reset() {
-        base = keptBase = null;
+        base = null;
+        java.util.Arrays.fill(keptBase, null);
         lines = new ArrayList<>();
         crops = new ArrayList<>();
         cache.clear();
     }
 
-    private int[] keptBase;
-    private List<PaddleOcr.Line> keptLines;
-    private List<PaddleOcr.Crop> keptCrops;
+    /** The slots of keep() and back(): the idle screen (FrameGate HOME) and the screen seen before (BACK). */
+    public static final int HOME = 0, SEEN = 1;
 
-    /**
-     * Keeps the last frame's state for back() (one at a time). Its pixels are not copied here: a whole read takes new
-     * ones, and a read in parts copies them before it changes any (issue #20: a read in parts of the next screen wrote
-     * into the kept picture, back() then paired that screen's picture with the kept screen's lines, and the next frames
-     * looked unchanged and kept those lines).
-     */
+    private final int[][] keptBase = new int[2][];
+    private final List<?>[] keptLines = new List<?>[2], keptCrops = new List<?>[2];
+
     public void keep() {
-        keptBase = base;
-        keptLines = lines;
-        keptCrops = crops;
+        keep(HOME);
     }
 
-    /** The kept screen is on again: the next frame is compared with it. */
+    /**
+     * Keeps the last frame's state for back(slot), in place of what the slot held. Its pixels are not copied here: a
+     * whole read takes new ones, and a read in parts copies them before it changes any (issue #20: a read in parts of
+     * the next screen wrote into the kept picture, back() then paired that screen's picture with the kept screen's
+     * lines, and the next frames looked unchanged and kept those lines).
+     */
+    public void keep(int slot) {
+        keptBase[slot] = base;
+        keptLines[slot] = lines;
+        keptCrops[slot] = crops;
+    }
+
     public void back() {
-        if (keptBase == null || keptBase.length != bw * bh) return;
-        base = keptBase;
-        lines = keptLines;
-        crops = keptCrops;
+        back(HOME);
+    }
+
+    /** The screen kept in the slot is on again: the next frame is compared with it. */
+    @SuppressWarnings("unchecked")
+    public void back(int slot) {
+        int[] b = keptBase[slot];
+        if (b == null || b.length != bw * bh) return;
+        base = b;
+        lines = (List<PaddleOcr.Line>) keptLines[slot];
+        crops = (List<PaddleOcr.Crop>) keptCrops[slot];
+    }
+
+    private boolean kept(int[] b) {
+        for (int[] k : keptBase) if (k == b) return true;
+        return false;
     }
 
     public PaddleOcr.Result read(int[] argb, int w, int h, PaddleOcr.Config cfg, PaddleOcr.Runner det,
@@ -222,7 +240,7 @@ public final class Tracker {
         r.lines.addAll(lines);
         r.boxes = lines.size();
         // the changed tiles now stand for this frame; the kept screen's picture stays as it was
-        if (base == keptBase) base = base.clone();
+        if (kept(base)) base = base.clone();
         for (int j = 0; j < ty; j++)
             for (int i = 0; i < tx; i++) {
                 if (!changed[j * tx + i]) continue;
