@@ -1,0 +1,1 @@
+- The report estimates how many frames a second Android draws into the app's screen mirror while the game moves, to tell whether a 120 Hz screen adds to the heat (#23).

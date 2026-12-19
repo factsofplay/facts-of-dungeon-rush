@@ -1,0 +1,1 @@
+- Rapor, oyun hareket ederken Android'in uygulamanın ekran yansıtmasına saniyede kaç kare çizdiğini tahmin ediyor. Böylece 120 Hz ekranın ısınmaya katkısı görülebilecek (#23).
