@@ -64,5 +64,9 @@ interface ScreenHost {
     default void pickTapped() {
     }
 
+    /** A PvP estimate's fight simulations ran, taking this much CPU time of the thread (the log's "Text reader" line). */
+    default void fightsRun(long cpuNanos) {
+    }
+
     OverlayView overlay();
 }

@@ -1,0 +1,3 @@
+- PvP: closing an opponent's item popup no longer reads the profile behind it again (#23).
+- The report shows how many reads a remembered screen saved, the CPU time of PvP estimates and, once in 10 minutes, the frame of a Pick One whose cards changed after the verdict.
+- With the DUMP permission granted once over adb, the report shows the CPU, GPU, skin and battery temperatures (see the README).

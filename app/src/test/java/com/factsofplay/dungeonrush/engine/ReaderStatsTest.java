@@ -46,6 +46,23 @@ public class ReaderStatsTest {
         assertEquals(false, s.line(72, 1000).contains("battle screen off"));
     }
 
+    /** Issue #23: reads the screen seen before saved, and what the PvP estimates' fights cost. */
+    @Test
+    public void countsTheScreenSeenBeforeAndThePvpFights() {
+        ReaderStats s = new ReaderStats();
+        s.known();
+        s.back();
+        s.back();
+        s.fights(120_000_000L);
+        s.fights(180_000_000L);
+        String line = s.line(72, 1000);
+        assertEquals(line, true, line.contains("; skipped 3 (battle screen known 1, screen seen before 2), unchanged 0"));
+        assertEquals(line, true, line.endsWith("screen handlers 0.0 s; PvP estimates 2, their fights 0.3 s on the looking thread"));
+        s.clear();
+        line = s.line(72, 1000);
+        assertEquals(line, false, line.contains("seen before") || line.contains("PvP"));
+    }
+
     @Test
     public void countsReadAndSkippedFrames() {
         ReaderStats s = new ReaderStats();

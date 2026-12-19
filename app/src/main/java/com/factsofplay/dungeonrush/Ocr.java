@@ -102,14 +102,14 @@ final class Ocr {
         tracker.reset();
     }
 
-    /** The last frame read is the screen to come back to (FrameGate.Act.HOME). */
-    void keep() {
-        tracker.keep();
+    /** The last frame read is the screen to come back to (Tracker.HOME: FrameGate.Act.HOME, Tracker.SEEN: BACK). */
+    void keep(int slot) {
+        tracker.keep(slot);
     }
 
     /** That screen is on again. */
-    void back() {
-        tracker.back();
+    void back(int slot) {
+        tracker.back(slot);
     }
 
     void close() {

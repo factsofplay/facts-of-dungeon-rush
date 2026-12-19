@@ -1,0 +1,3 @@
+- PvP: rakibin eşya popup'ı kapanınca arkasındaki profil yeniden okunmuyor (#23).
+- Rapor, hatırlanan ekranın kaç okumayı önlediğini, PvP tahminlerinin CPU süresini ve 10 dakikada bir, karardan sonra kartları değişen bir Pick One karesini gösteriyor.
+- DUMP izni adb ile bir kez verilirse rapor CPU, GPU, gövde ve pil sıcaklıklarını gösteriyor (bkz. README).

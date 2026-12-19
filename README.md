@@ -93,6 +93,7 @@ First run: allow "display over other apps", press START, and pick the game in An
 | `PACKAGE_USAGE_STATS` (usage access, optional) | Tells whether the game is in front, so the advice hides when you leave the game. |
 | Accessibility service (optional) | Only for auto-pick: taps the advised Choose button. |
 | Package visibility for `com.lavalabs.dungeonrush` | Reads the installed game's version for the report. |
+| `DUMP` (optional, only over adb) | Writes the CPU, GPU, skin and battery temperatures into the log, see [Temperatures in the log](#temperatures-in-the-log). Android never grants it on install. |
 
 The APK asks for nothing else. The OCR library, onnxruntime, adds the internet permission and a telemetry starter by default; the app removes both in its manifest.
 
@@ -114,9 +115,19 @@ On the GitHub page, tap the file area and pick the saved .zip. Opening an issue 
 
 The file format is described in [docs/bug-report-format.md](docs/bug-report-format.md).
 
+### Temperatures in the log
+
+Without extra permissions Android gives an app the battery's temperature and a thermal headroom (how near the phone is to throttling), not the CPU or GPU temperature. The app can write those too, from `dumpsys thermalservice`. That needs the `DUMP` permission, which you can grant once from a computer with adb (USB debugging on, no root needed). Android shows no dialog for it; the only prompt is the phone's "Allow USB debugging?" the first time it meets that computer. Without a computer, turn on Wireless debugging and run the same command in an adb app on the phone; this app cannot do it itself, because it has no internet permission. On a phone with a work profile, `--user 0` grants it in the personal profile:
+
+```sh
+adb shell pm grant --user 0 com.factsofplay.dungeonrush android.permission.DUMP
+```
+
+From the next START, the log's "Text reader" line, written about every 72 seconds, ends with the phone's temperature sensors by type, for example `temperatures: CPU 52.1 °C (highest of 8), GPU 48.0 °C, skin 38.2 °C, battery 36.5 °C`. Without the permission the log says `Temperatures: DUMP not granted` once, and the rest works as before. `adb shell pm revoke --user 0 com.factsofplay.dungeonrush android.permission.DUMP` takes the permission back. Uninstalling the app removes it too.
+
 ## Build from source
 
-You need JDK 17 and the Android SDK with platform 34 (the Gradle wrapper fetches Gradle 8.7).
+You need JDK 17 and the Android SDK with platform 37 (the Gradle wrapper fetches Gradle 9.9.4).
 
 ```sh
 ./gradlew assembleDebug
