@@ -105,6 +105,70 @@ public class TrackerTest {
         assertEquals(5, read[0]);   // only the new line read
     }
 
+    /** Tiles (TILE, row by row) from row y0 to y1 (frame pixels) left out of a read. */
+    static boolean[] ignoredRows(int y0, int y1) {
+        int tx = (W + TILE - 1) / TILE, ty = (H + TILE - 1) / TILE;
+        boolean[] ig = new boolean[tx * ty];
+        for (int j = y0 / TILE; j <= (y1 - 1) / TILE; j++) for (int i = 0; i < tx; i++) ig[j * tx + i] = true;
+        return ig;
+    }
+
+    static final int TILE = Tracker.TILE;
+
+    /**
+     * A frame read without the Tracker (a Pick One by its cards): the lines it holds are of an older frame. The next
+     * read leaves no tile out, so no line of that older frame is handed on as this screen's.
+     */
+    @Test
+    public void afterAFrameReadWithoutItNoTileIsLeftOut() throws Exception {
+        int[][] before = {{50, 100, 250, 140, RED}, {60, 1000, 260, 1040, GREEN}};
+        int[][] now = {{50, 100, 250, 140, GREEN}, {300, 1000, 500, 1040, RED}};
+        boolean[] lower = ignoredRows(960, 1088);
+        int[] runs = new int[1], read = new int[1];
+        long[] area = new long[1];
+        PaddleOcr.Result full = PaddleOcr.read(frame(now), W, H, CFG, det(new int[1], new long[1]), rec(new int[1]), CHARS);
+        String stale = texts(PaddleOcr.read(frame(before), W, H, CFG, det(new int[1], new long[1]), rec(new int[1]), CHARS)).get(1);
+        String fresh = texts(full).get(1);
+
+        // as before: the tiles left out keep the older frame's line
+        Tracker plain = new Tracker();
+        plain.read(frame(before), W, H, CFG, det(runs, area), rec(read), CHARS, null, null);
+        PaddleOcr.Result r = plain.read(frame(now), W, H, CFG, det(runs, area), rec(read), CHARS, null, null, lower);
+        assertTrue(texts(r).toString(), texts(r).contains(stale) && !texts(r).contains(fresh));
+
+        Tracker t = new Tracker();
+        t.read(frame(before), W, H, CFG, det(runs, area), rec(read), CHARS, null, null);
+        t.behind();
+        r = t.read(frame(now), W, H, CFG, det(runs, area), rec(read), CHARS, null, null, lower);
+        assertEquals(texts(full), texts(r));
+        // once read, tiles are left out again
+        r = t.read(frame(before), W, H, CFG, det(runs, area), rec(read), CHARS, null, null, lower);
+        assertTrue(texts(r).toString(), texts(r).contains(fresh) && !texts(r).contains(stale));
+    }
+
+    /** While behind, its state is not kept for coming back; back() to a state kept before brings lines and picture together. */
+    @Test
+    public void behindItKeepsNothingAndBackSetsItRight() throws Exception {
+        int[][] home = {{50, 100, 250, 140, RED}};
+        int[][] other = {{50, 100, 250, 140, GREEN}, {60, 1000, 260, 1040, GREEN}};
+        int[] runs = new int[1], read = new int[1];
+        long[] area = new long[1];
+        Tracker t = new Tracker();
+        t.read(frame(home), W, H, CFG, det(runs, area), rec(read), CHARS, null, null);
+        t.keep(Tracker.HOME);
+        t.behind();
+        t.keep(Tracker.SEEN);
+        t.back(Tracker.SEEN);   // nothing kept: still behind
+        PaddleOcr.Result r = t.read(frame(other), W, H, CFG, det(runs, area), rec(read), CHARS, null, null, ignoredRows(960, 1088));
+        PaddleOcr.Result full = PaddleOcr.read(frame(other), W, H, CFG, det(new int[1], new long[1]), rec(new int[1]), CHARS);
+        assertEquals(texts(full), texts(r));
+        t.behind();
+        t.back(Tracker.HOME);
+        r = t.read(frame(home), W, H, CFG, det(runs, area), rec(read), CHARS, null, null, ignoredRows(960, 1088));
+        assertEquals("same", r.mode);
+        assertEquals(texts(PaddleOcr.read(frame(home), W, H, CFG, det(new int[1], new long[1]), rec(new int[1]), CHARS)), texts(r));
+    }
+
     @Test
     public void aLineRunningOutOfItsPartGrowsThePart() throws Exception {
         // a long line whose left end changes colour: its part (around the changed tiles) cuts the line, grows to hold it

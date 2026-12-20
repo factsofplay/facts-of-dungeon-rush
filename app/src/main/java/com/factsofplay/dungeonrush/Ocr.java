@@ -4,6 +4,8 @@ import android.content.Context;
 import android.graphics.Bitmap;
 
 import com.factsofplay.dungeonrush.engine.PaddleOcr;
+import com.factsofplay.dungeonrush.engine.PickOneRead;
+import com.factsofplay.dungeonrush.engine.PickParser;
 import com.factsofplay.dungeonrush.engine.Tracker;
 
 import java.io.ByteArrayOutputStream;
@@ -33,6 +35,8 @@ final class Ocr {
     private final PaddleOcr.Runner detR, recR, rec2R;
     private final String[] chars, chars2;
     private final Tracker tracker = new Tracker();
+    /** Pick Ones read by their cards alone (its layouts and kept left cards); OCR thread, match() on the looking thread. */
+    final PickOneRead pick = new PickOneRead();
     private int[] px;
     /** For the log: which cores the detection's extra threads were pinned to ("" if not pinned). */
     final String pinnedTo;
@@ -95,6 +99,35 @@ final class Ocr {
             if (e.getCause() instanceof Exception) throw (Exception) e.getCause();
             throw e;
         }
+    }
+
+    /**
+     * A Pick One's cards alone (PickOneRead.read). The Tracker keeps the lines and picture it had, which are of an
+     * older frame now: its next read leaves no tile out (Tracker.behind), so it hands on no line of that frame as this
+     * screen's.
+     * @param cover the cells the app's overlay covers (OverlayCover), or null
+     */
+    PickOneRead.Outcome readPick(Bitmap bmp, PickOneRead.Layout layout, boolean[] cover) throws Exception {
+        int w = bmp.getWidth(), h = bmp.getHeight();
+        if (px == null || px.length != w * h) px = new int[w * h];
+        bmp.getPixels(px, 0, w, 0, 0, w, h);
+        tracker.behind();
+        PaddleOcr.Config cfg = PaddleOcr.LIVE;
+        try {
+            return steps.submit(() -> pick.read(layout, px, w, h, cfg, detR, recR, chars, rec2R, chars2, cover)).get();
+        } catch (java.util.concurrent.ExecutionException e) {
+            if (e.getCause() instanceof Exception) throw (Exception) e.getCause();
+            throw e;
+        }
+    }
+
+    /**
+     * After a read, with the pixels of the frame read last (read or readPick): a Pick One teaches PickOneRead its layout
+     * (lines of the whole frame) and its left card.
+     */
+    void learnPick(List<PaddleOcr.Line> lines, List<PickParser.Box> extra, int w, int h, boolean whole, boolean[] cover) {
+        if (px == null || px.length != w * h) return;
+        pick.learn(lines, extra, px, w, h, whole, cover);
     }
 
     /** The next frame is read as a whole (after the screen was off, the projection restarted, ...). */

@@ -160,6 +160,17 @@ final class PickScreen {
     private long firstSeen = android.os.SystemClock.uptimeMillis();
     /** Time spent reading this Pick One's cards with the game's font (PickFont), over its frames. */
     private long fontMs;
+    /** How the frame of this Pick One's first sighting was read (ScreenHost.pickRead). */
+    private String firstRead = "";
+
+    /**
+     * For the journal's pick record: how the first sighting's frame and the frame of the verdict were read
+     * ("first cards; verdict left known, a read frame"); see PickOneRead.readClass.
+     */
+    private String readHow() {
+        return "first " + firstRead + "; verdict " + host.pickRead() + ", " + host.handedFrom();
+    }
+
     /** Overlay message (a T key) while a frame is still being read (OverlayView shows "READING…"). */
     static final String READING = "pick.msg.reading";
 
@@ -192,6 +203,7 @@ final class PickScreen {
             if (!sig.equals(candidate) && pending == null) {
                 firstSeen = android.os.SystemClock.uptimeMillis();
                 fontMs = 0;
+                firstRead = host.pickRead();
                 host.pickSeen();
             }
             candidate = sig;
@@ -265,7 +277,7 @@ final class PickScreen {
         build.items.put(slot, pick.left);
         Store.save(host.context(), build);
         Store.saveLastPick(host.context(), slot, pick.left, pick.right, "OK", r);
-        Store.addHistory(host.context(), slot, pick.left, pick.right, "OK", r, null);
+        Store.addHistory(host.context(), slot, pick.left, pick.right, "OK", r, null, readHow());
         host.log(Labels.slotName(slot) + ": " + r.headline() + (r.shotNote == null ? "" : " · " + r.shotNote)
                 + (r.refInfo == null ? "" : " · " + r.refInfo)
                 + String.format(java.util.Locale.US, " · seen %d ms ago, verdict %d ms%s (drop pools %d ms; fights %d ms, %d draws; look-ahead %d ms; font reading %d ms; OCR %d ms a frame)",
@@ -358,7 +370,7 @@ final class PickScreen {
     /** A Pick One we will not act on: recorded for the report, nothing changes. */
     private void reject(PickParser.Pick pick, Slot slot, String sig, String status, Evaluator.Result r, String msg) {
         Store.saveLastPick(host.context(), slot, pick.left, pick.right, status, r);
-        Store.addHistory(host.context(), slot, pick.left, pick.right, status, r, null);
+        Store.addHistory(host.context(), slot, pick.left, pick.right, status, r, null, readHow());
         lastSignature = sig;
         lastSlot = null;
         lastRight = null;

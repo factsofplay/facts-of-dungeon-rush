@@ -63,8 +63,20 @@ public final class Tracker {
     private List<PaddleOcr.Line> lines = new ArrayList<>();
     private List<PaddleOcr.Crop> crops = new ArrayList<>();
     private final PaddleOcr.RecCache cache = new PaddleOcr.RecCache();
+    /**
+     * A frame was handed to the handlers without this Tracker (a Pick One read by its cards, PickOneRead): its lines
+     * and picture are of an older frame. Tiles left out (ignored) would hand those old lines on as this frame's, so
+     * the next read leaves none out until a read or back() brings lines and picture of the screen on.
+     */
+    private boolean behind;
+
+    /** A frame was read without this Tracker: see behind. */
+    public void behind() {
+        behind = true;
+    }
 
     public void reset() {
+        behind = false;
         base = null;
         java.util.Arrays.fill(keptBase, null);
         lines = new ArrayList<>();
@@ -89,6 +101,12 @@ public final class Tracker {
      * lines, and the next frames looked unchanged and kept those lines).
      */
     public void keep(int slot) {
+        if (behind) {
+            // the lines are not the screen's on: nothing to come back to
+            keptBase[slot] = null;
+            keptLines[slot] = keptCrops[slot] = null;
+            return;
+        }
         keptBase[slot] = base;
         keptLines[slot] = lines;
         keptCrops[slot] = crops;
@@ -103,6 +121,7 @@ public final class Tracker {
     public void back(int slot) {
         int[] b = keptBase[slot];
         if (b == null || b.length != bw * bh) return;
+        behind = false;
         base = b;
         lines = (List<PaddleOcr.Line>) keptLines[slot];
         crops = (List<PaddleOcr.Crop>) keptCrops[slot];
@@ -123,6 +142,8 @@ public final class Tracker {
                                  PaddleOcr.Runner rec, String[] chars, PaddleOcr.Runner rec2, String[] chars2,
                                  boolean[] ignored) throws Exception {
         long t0 = System.nanoTime();
+        if (behind) ignored = null;
+        behind = false;
         PaddleOcr.Result r = new PaddleOcr.Result();
         int[] size = PaddleOcr.detSize(w, h, cfg.limitType, cfg.side);
         int dw = size[0], dh = size[1], f = cfg.chroma;

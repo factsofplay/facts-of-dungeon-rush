@@ -202,6 +202,16 @@ public final class FrameGate {
     }
 
     /**
+     * The least time between two reads of small changes (ThermalBrake: the phone hot), 0: the usual pace (GAP_MS). Not
+     * held back: a changed screen, the first frame, an eager look, and a Pick One's cards before its verdict.
+     */
+    public void brake(long gapMs) {
+        brakeGapMs = gapMs;
+    }
+
+    private long brakeGapMs;
+
+    /**
      * The last look left a change in the cards' icons alone unread after the verdict: one at most in GAP_MS, the pace of
      * the reads it stands for (the log). Valid until the next look.
      */
@@ -243,6 +253,15 @@ public final class FrameGate {
 
     public static int rowStep() {
         return STEP_Y;
+    }
+
+    /**
+     * The pixel nearest (x, y) on the thinned copy of the frame last looked at (the one a READ is about to read), as
+     * row() got it; 0 outside the frame or before the first look.
+     */
+    public int thinned(int x, int y) {
+        if (prev == null || x < 0 || y < 0 || x >= w || y >= h) return 0;
+        return prev[y / STEP_Y * cols + x / STEP_X];
     }
 
     /**
@@ -305,7 +324,7 @@ public final class FrameGate {
             if (changed[i] && !restless[i]) some = true;
         }
         if (wait) return waitFor("small popup");
-        boolean due = eager || now - readAt >= GAP_MS;
+        boolean due = eager || now - readAt >= Math.max(GAP_MS, brakeGapMs);
         if (every || need == Need.EVERY || (idle && idleReads < IDLE_READS) || calm < 0.1 * changed.length) {
             String why = every ? "fight expected" : need == Need.EVERY ? "unfinished" : idle && idleReads < IDLE_READS
                     ? "new idle screen" : "few calm tiles";
@@ -324,6 +343,8 @@ public final class FrameGate {
         boolean[] still = verdict && focus != null ? pictures : null;
         if (focus != null ? changedIn(focus, still) : some) {
             if (idle && !quick) due = now - readAt >= IDLE_SMALL_MS;
+            // a Pick One not judged yet: its cards are read at the usual pace, braking or not
+            if (focus != null && !verdict) due = eager || now - readAt >= GAP_MS;
             // until then the lines stand for what an idle screen's handlers look at
             standing = idle;
             String why = focus != null ? "card changed" : "small change";
@@ -334,7 +355,7 @@ public final class FrameGate {
             if (focus != null) readIgnored = beyond(focus, readIgnored);
             return Act.READ;
         }
-        if (now - deepAt >= (idle ? DEEP_IDLE_MS : DEEP_SCREEN_MS)) return read(now, null, false, "safety");
+        if (now - deepAt >= (idle ? DEEP_IDLE_MS : DEEP_SCREEN_MS) && now - readAt >= brakeGapMs) return read(now, null, false, "safety");
         if (still != null && changedIn(focus, null) && (eager || now - Math.max(readAt, picturesLeftAt) >= GAP_MS)) {
             picturesLeft = true;
             picturesLeftAt = now;

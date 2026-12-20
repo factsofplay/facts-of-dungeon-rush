@@ -1,0 +1,2 @@
+- Pick One: the app also reads the two cards on their own and compares that with its full reading on every Pick One. The advice still comes from the full reading; the report shows whether the faster card reading can be trusted to save heat in the next version (#26).
+- When Android reports the phone as hot (moderate throttling), the app looks at the screen and reads less often and says so; it goes back to normal a minute after the phone cools down.

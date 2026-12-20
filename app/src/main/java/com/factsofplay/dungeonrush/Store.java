@@ -543,7 +543,8 @@ public final class Store {
         }
     }
 
-    public static void addHistory(Context c, Slot slot, Item left, Item right, String status, Evaluator.Result r, String shot) {
+    /** @param read how the Pick One's frames were read (PickScreen.readHow), or null */
+    public static void addHistory(Context c, Slot slot, Item left, Item right, String status, Evaluator.Result r, String shot, String read) {
         historyAdds++;
         try {
             org.json.JSONArray a = history(c);
@@ -565,6 +566,7 @@ public final class Store {
             }
             if (!"OK".equals(status)) { o.put("rawL", left.raw); o.put("rawR", right.raw); }
             if (shot != null) o.put("shot", shot);
+            if (read != null) o.put("read", read);
             // what the decision was made with, to replay it exactly from the report (2026-11-29: the maintainer's Crimson Gloves
             // came out +2.3 instead of +9.2 from the build and profiles of a minute later). The Movement Speed
             // mastery is stored apart from the build and changes the walk: without it no replay matched (2026-11-30)

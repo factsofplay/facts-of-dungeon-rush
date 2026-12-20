@@ -15,6 +15,8 @@ public final class ReaderStats {
     public static final long BLOCK_MS = 72_000;
 
     private final List<long[]> reads = new ArrayList<>();
+    /** How long each Pick One card read took (PickOneRead.read), whether its reading stood or the frame was read whole after it. */
+    private final List<Long> cardMs = new ArrayList<>();
     /** Why each whole and part read was asked for (FrameGate.reason), counted. */
     private final java.util.Map<String, Integer> whyWhole = new java.util.HashMap<>(), whyParts = new java.util.HashMap<>();
     private int skipped, known, seenAgain, estimates;
@@ -25,11 +27,14 @@ public final class ReaderStats {
     private int tilesAcross;
     /** What the "card changed" reads on a Pick One saw. */
     public final CardChange cards = new CardChange();
+    /** The Pick Ones and how their frames were read (PickOneRead). */
+    public final PickOneRead.Tally picks = new PickOneRead.Tally();
     /** Whether the looks found new frames, and how old (MirrorFrames). */
     public final MirrorFrames mirror = new MirrorFrames();
 
     public void clear() {
         reads.clear();
+        cardMs.clear();
         whyWhole.clear();
         whyParts.clear();
         skipped = known = seenAgain = estimates = 0;
@@ -37,6 +42,7 @@ public final class ReaderStats {
         gateNanos = bitmapNanos = handlerNanos = 0;
         homeOffTiles.clear();
         cards.clear();
+        picks.clear();
         mirror.clear();
     }
 
@@ -48,8 +54,13 @@ public final class ReaderStats {
     }
 
     public void read(PaddleOcr.Result r, long ms) {
-        reads.add(new long[]{ms, "same".equals(r.mode) ? 0 : "parts".equals(r.mode) ? 1 : 2, r.lines.size(), r.cached,
+        reads.add(new long[]{ms, "same".equals(r.mode) ? 0 : "parts".equals(r.mode) ? 1 : "cards".equals(r.mode) ? 3 : 2, r.lines.size(), r.cached,
                 r.detPreMs + r.detRunMs + r.detPostMs, r.cropMs + r.recPreMs + r.recRunMs, r.rec2PreMs + r.rec2RunMs});
+    }
+
+    /** A Pick One's cards read alone, in ms (its frame's read() follows with the reading handed on). */
+    public void cardRead(long ms) {
+        cardMs.add(ms);
     }
 
     /** A frame looked at and not read. */
@@ -108,7 +119,7 @@ public final class ReaderStats {
     public String line(double wallS, long cpuMs) {
         int n = reads.size(), all = Math.max(1, frames());
         List<Long> ms = new ArrayList<>(), whole = new ArrayList<>(), dets = new ArrayList<>(), tiny = new ArrayList<>(), small = new ArrayList<>();
-        int[] modes = new int[3];
+        int[] modes = new int[4];
         long lines = 0, cached = 0;
         for (long[] e : reads) {
             ms.add(e[0]);
@@ -127,16 +138,18 @@ public final class ReaderStats {
                 + (n == 0 ? "none read" : "median " + ms.get(n / 2) + " ms"
                         + (whole.isEmpty() ? "" : " (whole reads " + mid(whole) + ": detection " + mid(dets) + ", tiny reader "
                         + mid(tiny) + ", small reader " + mid(small) + ")")
+                        + (cardMs.isEmpty() ? "" : " (Pick One card reads " + mid(new ArrayList<>(cardMs)) + " ms, " + cardMs.size() + " of them)")
                         + ", slowest " + ms.get(n - 1) + " ms")
                 + "; skipped " + skipped + " (battle screen known " + known + (seenAgain > 0 ? ", screen seen before " + seenAgain : "")
                 + "), unchanged " + modes[0] + ", read in parts "
-                + modes[1] + ", read whole " + modes[2] + "; lines " + lines + ", taken from the frame before " + cached
+                + modes[1] + ", read whole " + modes[2] + (modes[3] > 0 ? ", Pick One cards alone " + modes[3] : "") + "; lines " + lines + ", taken from the frame before " + cached
                 + String.format(Locale.US, "; a look %.1f ms; app CPU %.2f s a second, %d ms a frame (%.0f s)",
                 gateNanos / 1e6 / all, cpuMs / 1000.0 / Math.max(wallS, 0.001), cpuMs / all, wallS)
                 + (whyWhole.isEmpty() ? "" : "; whole reads for: " + tally(whyWhole))
                 + (whyParts.isEmpty() ? "" : "; parts for: " + tally(whyParts))
                 + offTiles()
                 + cards.part()
+                + picks.part(cpuMs)
                 + mirror.part()
                 + String.format(Locale.US, "; looking thread: looks %.1f s, bitmaps %.1f s, screen handlers %.1f s",
                 gateNanos / 1e9, bitmapNanos / 1e9, handlerNanos / 1e9)

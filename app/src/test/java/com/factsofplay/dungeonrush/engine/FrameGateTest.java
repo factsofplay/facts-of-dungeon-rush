@@ -486,6 +486,62 @@ public class FrameGateTest {
         assertNull(g.ignored());
     }
 
+    /** The thermal brake: reads of small changes at least its gap apart. */
+    @Test
+    public void theBrakeSpacesReadsOfSmallChanges() {
+        g.brake(1300);
+        look(popup(0, 1, 0));
+        g.done(Need.EVERY, null, null);
+        List<Long> reads = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            t += 200;
+            if (look(popup(0, 1, 0)) == Act.READ) { reads.add(t); g.done(Need.EVERY, null, null); }
+        }
+        assertEquals(1400, reads.get(1) - reads.get(0));
+        g.brake(0);
+        long last = reads.get(reads.size() - 1);
+        t = last;
+        look(popup(0, 1, 0));
+        g.done(Need.EVERY, null, null);
+        reads.clear();
+        for (int i = 0; i < 10; i++) {
+            t += 200;
+            if (look(popup(0, 1, 0)) == Act.READ) { reads.add(t); g.done(Need.EVERY, null, null); }
+        }
+        assertEquals("off: the usual pace", 800, reads.get(1) - reads.get(0));
+    }
+
+    /** Braking, a popup is read as soon as it stands, and a Pick One's cards before the verdict at the usual pace. */
+    @Test
+    public void theBrakeDoesNotHoldBackAPickOneBeforeItsVerdict() {
+        settleOnBattle(6000);
+        g.brake(1300);
+        open(CARDS);
+        t += 330;
+        assertEquals("the confirming frame", Act.READ, look(popup(t, 1, 5), true, false));
+        g.done(Need.SCREEN, CARDS, null);
+        t += 200;
+        assertEquals(Act.WAIT, look(popup(t, 1, 9)));
+        t += 500;
+        assertEquals("700 ms later, as without the brake", Act.READ, look(popup(t, 1, 9)));
+    }
+
+    /** After the verdict a change on the cards waits for the brake's gap. */
+    @Test
+    public void afterTheVerdictTheBrakeSpacesCardReads() {
+        settleOnBattle(6000);
+        g.brake(1300);
+        openPick();
+        g.verdict(true);
+        t += 700;
+        assertEquals(Act.WAIT, look(animated(t, 5, 1)));
+        t += 400;
+        assertEquals(Act.WAIT, look(animated(t, 5, 1)));
+        t += 200;
+        assertEquals(Act.READ, look(animated(t, 5, 1)));
+        assertEquals("card changed", g.reason());
+    }
+
     @Test
     public void anUnfinishedReadingKeepsTheOldPaceForAWhile() {
         look(popup(0, 1, 0));

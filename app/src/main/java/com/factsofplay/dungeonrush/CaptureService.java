@@ -39,6 +39,7 @@ import com.factsofplay.dungeonrush.engine.IconBank;
 import com.factsofplay.dungeonrush.engine.IconLearner;
 import com.factsofplay.dungeonrush.engine.OcrWords;
 import com.factsofplay.dungeonrush.engine.PaddleOcr;
+import com.factsofplay.dungeonrush.engine.PickOneRead;
 import com.factsofplay.dungeonrush.engine.PickParser;
 import com.factsofplay.dungeonrush.engine.ProfileParser;
 import com.factsofplay.dungeonrush.engine.ReaderStats;
@@ -174,6 +175,7 @@ public class CaptureService extends Service implements ScreenHost {
         final Context ctx = this;
         ocrHandler.post(this::openOcr);
 
+        watchThermal();
         fgTracker = new ForegroundTracker(this);
         ExitLog.logNew(this);
         ExitLog.dropBenchFiles(this);
@@ -182,6 +184,40 @@ public class CaptureService extends Service implements ScreenHost {
         running = true;
         worker.postDelayed(tick, 800);
         return START_NOT_STICKY;
+    }
+
+    /** The phone hot (thermal status ThermalBrake.THRESHOLD or higher): fewer looks and reads, said on the overlay. Worker thread. */
+    private final com.factsofplay.dungeonrush.engine.ThermalBrake brake = new com.factsofplay.dungeonrush.engine.ThermalBrake();
+    private Object thermalListener;
+
+    /** Android tells the thermal status at once and on each change (API 29+); older phones have no brake. */
+    private void watchThermal() {
+        if (Build.VERSION.SDK_INT < 29) return;
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (pm == null) return;
+        android.os.PowerManager.OnThermalStatusChangedListener l = s -> worker.post(() -> onThermal(s));
+        thermalListener = l;
+        pm.addThermalStatusListener(l);
+    }
+
+    private void onThermal(int status) {
+        Boolean on = brake.status(status, android.os.SystemClock.elapsedRealtime());
+        if (on != null) brakeChanged(on);
+        worker.removeCallbacks(brakeCheck);
+        long in = brake.offIn(android.os.SystemClock.elapsedRealtime());
+        if (in >= 0) worker.postDelayed(brakeCheck, in);
+    }
+
+    /** The status stayed below the threshold long enough (ThermalBrake.OFF_AFTER_MS): the brake goes off. */
+    private final Runnable brakeCheck = () -> {
+        Boolean on = brake.check(android.os.SystemClock.elapsedRealtime());
+        if (on != null) brakeChanged(on);
+    };
+
+    private void brakeChanged(boolean on) {
+        gate.brake(brake.readGapMs());
+        Store.log(this, brake.line(LOOK_MS));
+        notifyUser(com.factsofplay.dungeonrush.engine.T.m(on ? "note.thermal.slow" : "note.thermal.normal"));
     }
 
     private void startAsForeground() {
@@ -234,7 +270,7 @@ public class CaptureService extends Service implements ScreenHost {
         public void run() {
             if (!running) return;
             if (!busy) captureOnce();
-            worker.postDelayed(this, LOOK_MS);
+            worker.postDelayed(this, brake.lookMs(LOOK_MS));
         }
     };
 
@@ -317,7 +353,8 @@ public class CaptureService extends Service implements ScreenHost {
                 case WAIT:
                     held = img;
                     img = null;
-                    if (gate.moving()) {
+                    // while the thermal brake is on the next regular look takes it
+                    if (gate.moving() && brake.quickLook()) {
                         worker.removeCallbacks(soon);
                         worker.postDelayed(soon, LOOK_SOON_MS);
                     }
@@ -383,6 +420,26 @@ public class CaptureService extends Service implements ScreenHost {
         }
     }
 
+    /**
+     * The frame gate's thinned copy of the frame about to be read, as ARGB (the image's buffer holds RGBA bytes, read
+     * as native-order ints: R in the low byte), and what the overlay covered on that look; for PickOneRead.match.
+     */
+    private final PickOneRead.Thin thinView = new PickOneRead.Thin() {
+        @Override
+        public int argb(int x, int y) {
+            int v = gate.thinned(x, y);
+            return (v & 0xFF00FF00) | (v & 0xFF) << 16 | (v >> 16 & 0xFF);
+        }
+
+        @Override
+        public boolean covered(int x, int y) {
+            boolean[] c = lookCover;
+            if (c == null) return false;
+            int i = OverlayCover.cell(x, y, width);
+            return i >= 0 && i < c.length && c[i];
+        }
+    };
+
     /** What each tile of the last Pick One read covers (CardChange.areas), for the log. Worker thread. */
     private int[] cardAreas;
 
@@ -416,6 +473,12 @@ public class CaptureService extends Service implements ScreenHost {
             if (shot != null && keepShot(bmp, shot)) stats.cards.shotKept(up);
         }
         stats.homeOff(gate.homeOffTiles(), gate.tilesAcross());
+        // a Pick One of a learned layout: its cards alone are read (issue #26); every AUDIT_EVERY-th both ways
+        Ocr ready = ocr;
+        final PickOneRead.Layout layout = ready == null ? null : ready.pick.match(thinView, bmp.getWidth(), bmp.getHeight());
+        final boolean fresh = !pickUp;
+        final boolean auditDue = layout != null && stats.picks.auditDue(fresh);
+        final boolean[] cover = lookCover;
         busy = true;
         boolean posted = ocrHandler.post(() -> {
             boolean handed = false;
@@ -424,19 +487,65 @@ public class CaptureService extends Service implements ScreenHost {
                 if (o == null) return;   // still loading, or failed to load (logged)
                 final long ocrStart = android.os.SystemClock.uptimeMillis();
                 PaddleOcr.Result r;
+                PickOneRead.Outcome po = null;
+                long cardsDone = ocrStart;
                 try {
-                    r = o.read(bmp, ignored);
+                    if (layout != null) {
+                        po = o.readPick(bmp, layout, cover);
+                        cardsDone = android.os.SystemClock.uptimeMillis();
+                    }
+                    // after a card read the frame is read as a whole, not in the frame gate's parts: the Tracker's
+                    // lines beyond the cards are of a frame before this one
+                    if (po == null) r = o.read(bmp, ignored);
+                    else if (po.fallback == null && !auditDue) r = po.result;
+                    else r = o.read(bmp, null);
                 } catch (Throwable e) {
                     Log.w(TAG, "ocr", e);
                     o.reset();   // the next frame is read as a whole
                     logOnceAMinute("Text reader failed on a frame: " + e);
                     return;
                 }
-                final long ms = android.os.SystemClock.uptimeMillis() - ocrStart;
-                lastOcrMs = ms;
-                worker.post(() -> noteOcr(r, ms, why, ignored != null));
+                final long end = android.os.SystemClock.uptimeMillis();
+                lastOcrMs = end - ocrStart;
+                final boolean cardsOnly = po != null && r == po.result;
+                final boolean audited = auditDue && po != null && po.fallback == null;
+                List<PickParser.Box> boxes = cardsOnly ? po.boxes : OcrWords.boxes(r.lines);
+                if (cardsOnly) {
+                    if (!po.leftKnown) o.learnPick(r.lines, po.kept, bmp.getWidth(), bmp.getHeight(), false, cover);
+                } else o.learnPick(r.lines, null, bmp.getWidth(), bmp.getHeight(), true, cover);
+                String diff = null;
+                boolean shotKept = false;
+                if (audited) {
+                    diff = o.pick.audit(po.boxes, boxes);
+                    if (!diff.isEmpty()) shotKept = keepShot(bmp, "Pick One audit: cards read alone / whole read differ: " + diff);
+                }
+                pickReadClass = PickOneRead.readClass(po, audited, r);
+                final PickOneRead.Outcome read = po;
+                final String auditDiff = diff;
+                final boolean auditShot = shotKept;
+                // the reading handed on, and the card read before it, each with its own time
+                final long readMs = cardsOnly ? end - ocrStart : end - cardsDone, cardMs = cardsDone - ocrStart;
+                final boolean partsAsked = po == null && ignored != null;
+                worker.post(() -> {
+                    noteOcr(r, readMs, why, partsAsked);
+                    if (read != null) {
+                        stats.cardRead(cardMs);
+                        stats.picks.read(read);
+                        stats.picks.spent(fresh, read);
+                    }
+                    if (auditDiff != null) {
+                        stats.picks.audit(auditDiff);
+                        Store.log(this, "Pick One audit: " + (auditDiff.isEmpty() ? "the cards read alone agree with the whole read"
+                                : "the cards read alone differ from the whole read (card read / whole read): " + auditDiff)
+                                + (read.leftKnown ? " (left card known, not read)" : " (both cards read)")
+                                + (auditDiff.isEmpty() ? "" : auditShot ? "; the frame is kept in the journal" : "; the frame is not kept (kept frames are rate-limited)"));
+                        if (!auditDiff.isEmpty() && PickOneRead.AUDIT_EVERY > 1)
+                            Store.log(this, "Pick One card read off for the rest of this run: the learned layouts and left cards are"
+                                    + " forgotten, every Pick One is read whole until the service starts again");
+                    }
+                });
                 learnGlyphs(r, bmp);
-                onText(OcrWords.text(r.lines), OcrWords.boxes(r.lines), bmp, takenAt);
+                onText(cardsOnly ? po.text() : OcrWords.text(r.lines), boxes, bmp, takenAt);
                 handed = true;
             } catch (Throwable e) {
                 Log.w(TAG, "frame", e);
@@ -609,7 +718,7 @@ public class CaptureService extends Service implements ScreenHost {
         long cpuMs = android.os.Process.getElapsedCpuTime() - blockCpu;
         String t = temperatures;
         temperatures = null;
-        Store.log(this, stats.line((now - blockWall) / 1000.0, cpuMs) + battery(bm) + (t == null ? "" : "; temperatures: " + t) + threads());
+        Store.log(this, stats.line((now - blockWall) / 1000.0, cpuMs) + brake.part(now, now - blockWall) + battery(bm) + (t == null ? "" : "; temperatures: " + t) + threads());
         startBlock();
     }
 
@@ -1243,6 +1352,14 @@ public class CaptureService extends Service implements ScreenHost {
     private String handedKept;
     /** What the overlay covered on the last look (FrameGate.cover), for the log. Worker thread. */
     private boolean[] lookCover;
+    /** How the last read frame was read (PickOneRead.readClass), for the journal's pick record. */
+    private volatile String pickReadClass = "";
+
+    @Override
+    public String pickRead() {
+        return pickReadClass;
+    }
+
     /** The frame gate's reason for the read in progress. */
     private String readWhy = "";
     /** A screenshot a handler asked for (keepFrame), taken after its frame; null: none. */
@@ -1295,6 +1412,7 @@ public class CaptureService extends Service implements ScreenHost {
     @Override
     public void pickSeen() {
         stats.cards.seen(android.os.SystemClock.uptimeMillis());
+        stats.picks.pick();
         gate.verdict(false);
     }
 
@@ -1325,6 +1443,10 @@ public class CaptureService extends Service implements ScreenHost {
     public void onDestroy() {
         if (running) Store.log(this, "Service stopped");
         running = false;
+        if (thermalListener != null && Build.VERSION.SDK_INT >= 29) {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null) pm.removeThermalStatusListener((android.os.PowerManager.OnThermalStatusChangedListener) thermalListener);
+        }
         if (worker != null) worker.removeCallbacksAndMessages(null);
         if (display != null) display.release();
         release();

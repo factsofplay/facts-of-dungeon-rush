@@ -41,6 +41,14 @@ interface ScreenHost {
         return "a read frame";
     }
 
+    /**
+     * How the last read frame was read, for the journal's pick record (PickOneRead.readClass): "cards", "left known",
+     * "audit", "fallback:<why>", "whole", "parts", "unchanged"; "" when not known.
+     */
+    default String pickRead() {
+        return "";
+    }
+
     /** Keep the screen as it is now in the report's journal (a screenshot, rate-limited), with why. */
     default void keepFrame(String why) {
     }

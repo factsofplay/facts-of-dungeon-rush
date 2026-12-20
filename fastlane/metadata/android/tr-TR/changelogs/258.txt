@@ -1,0 +1,2 @@
+- Pick One: uygulama her Pick One'da iki kartı ayrıca tek başına okuyup tam okumayla karşılaştırıyor. Tavsiye hâlâ tam okumadan geliyor; rapor, daha hızlı kart okumasının bir sonraki sürümde ısıyı azaltmak için güvenilir olup olmadığını gösterecek (#26).
+- Android telefonu sıcak bildirince (orta throttling) uygulama ekrana daha seyrek bakıp daha seyrek okuyor ve bunu söylüyor; telefon soğuduktan bir dakika sonra normale dönüyor.

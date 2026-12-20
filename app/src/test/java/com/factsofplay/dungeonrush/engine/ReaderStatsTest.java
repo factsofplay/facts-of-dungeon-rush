@@ -17,6 +17,34 @@ public class ReaderStatsTest {
     }
 
     @Test
+    public void pickOneCardReadsAndTheirTally() {
+        ReaderStats s = new ReaderStats();
+        s.read(r("cards", 12, 0, 40, 30, 0), 80, "another screen", false);
+        s.picks.pick();
+        String line = s.line(4.0, 2000);
+        assertEquals(line, true, line.contains(", read whole 0, Pick One cards alone 1; lines 12"));
+        assertEquals(line, true, line.contains("; Pick Ones 1, the window's app CPU (all its work, not only these) per Pick One 2.00 s"));
+        s.clear();
+        assertEquals(false, s.line(4.0, 2000).contains("Pick One"));
+    }
+
+    /** The card reads' median stands next to the whole reads', fallbacks' card reads included. */
+    @Test
+    public void cardReadsHaveTheirOwnMedian() {
+        ReaderStats s = new ReaderStats();
+        s.read(r("whole", 30, 10, 200, 110, 70), 330, "another screen", false);
+        s.read(r("cards", 12, 0, 40, 30, 0), 90, "card changed", false);
+        s.cardRead(90);
+        s.read(r("whole", 30, 10, 200, 110, 70), 350, "card changed", false);
+        s.cardRead(120);
+        s.cardRead(70);
+        String line = s.line(4.0, 2000);
+        assertEquals(line, true, line.contains("(whole reads 350: detection 200, tiny reader 110, small reader 70) (Pick One card reads 90 ms, 3 of them)"));
+        s.clear();
+        assertEquals(false, s.line(4.0, 2000).contains("card reads"));
+    }
+
+    @Test
     public void countsWhyFramesWereRead() {
         ReaderStats s = new ReaderStats();
         for (int i = 0; i < 3; i++) s.read(r("whole", 30, 10, 200, 110, 70), 330, "another screen; home off >35%", false);
