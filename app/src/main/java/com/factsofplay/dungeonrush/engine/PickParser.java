@@ -405,6 +405,11 @@ public final class PickParser {
         return n.matches("^(damage|health)\\d.*") || n.matches("^[+-]?\\d+(\\.\\d+)?%.*");
     }
 
+    /** A card's level label as read ("Lvl 87", "Lv16"): the badge drawn on the item's picture. */
+    static boolean levelLabel(String text) {
+        return LEVEL.matcher(normalize(text)).find();
+    }
+
     static boolean isBadge(String n) {
         return n.matches("^(new|nevv|nev|neu|nem)!?$");
     }

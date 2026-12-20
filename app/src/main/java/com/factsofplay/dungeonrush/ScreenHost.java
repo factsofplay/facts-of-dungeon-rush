@@ -72,6 +72,13 @@ interface ScreenHost {
     default void pickTapped() {
     }
 
+    /**
+     * A Pick One read for the first time was read once more from a read frame (not the kept lines handed on again):
+     * whether the two readings differed (the log's "Text reader" line: what the second read catches).
+     */
+    default void pickSecondReading(boolean differed) {
+    }
+
     /** A PvP estimate's fight simulations ran, taking this much CPU time of the thread (the log's "Text reader" line). */
     default void fightsRun(long cpuNanos) {
     }

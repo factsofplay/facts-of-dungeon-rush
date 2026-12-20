@@ -124,4 +124,42 @@ public class ReaderStatsTest {
                 + "whole 0; lines 0, taken from the frame before 0; a look 0.0 ms; app CPU 0.00 s a second, 0 ms a frame (1 s)"
                 + "; looking thread: looks 0.0 s, bitmaps 0.0 s, screen handlers 0.0 s", s.line(1, 0));
     }
+
+    /** Issue #32: the looks the gate held back are counted by rule in the line. */
+    @Test
+    public void looksHeldBackAreCounted() {
+        ReaderStats s = new ReaderStats();
+        s.heldBack(null);
+        assertEquals(false, s.line(1, 0).contains("held back"));
+        s.heldBack("after the app's tap");
+        s.heldBack("a moving screen");
+        s.heldBack("a moving screen");
+        String line = s.line(1, 0);
+        assertEquals(line, true, line.contains("; looks held back, not read: a moving screen 2, after the app's tap 1"));
+        s.clear();
+        assertEquals(false, s.line(1, 0).contains("held back"));
+    }
+
+    /** Review of 1.1.15: the battle screen's signature (its size, restarts, rejected learns) is in the line. */
+    @Test
+    public void theSignatureIsInTheLine() {
+        ReaderStats s = new ReaderStats();
+        assertEquals(false, s.line(1, 0).contains("signature"));
+        s.signature(412, 1, 3);
+        String line = s.line(1, 0);
+        assertEquals(line, true, line.contains("; battle screen signature 412 tiles, since the start restarts 1, rejected learns 3"));
+    }
+
+    /** Review of 1.1.15: how often a Pick One's second reading (from a read frame) differed from its first. */
+    @Test
+    public void secondReadingsOfAPickOneAreCounted() {
+        ReaderStats s = new ReaderStats();
+        s.picks.second(false);
+        s.picks.second(true);
+        s.picks.second(false);
+        String line = s.line(1, 0);
+        assertEquals(line, true, line.contains("; first and second reading of a Pick One differed 1 of 3"));
+        s.clear();
+        assertEquals(false, s.line(1, 0).contains("second reading"));
+    }
 }

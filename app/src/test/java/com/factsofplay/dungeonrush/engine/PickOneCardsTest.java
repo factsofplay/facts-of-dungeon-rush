@@ -205,6 +205,60 @@ public class PickOneCardsTest {
         assertEquals(o.boxes.size(), o.kept.size());
     }
 
+    /**
+     * Issue #32 (1.1.14 log): the left card was found again on 29 of the 30 Pick Ones with a Divine item equipped and
+     * on 6 of the 229 with an Immortal one, whose picture animates under its level badge. The badge's pixels are not
+     * compared now; its words are kept, and every other line must still match.
+     */
+    @Test
+    public void theLeftCardIsFoundWhileThePictureUnderItsBadgeAnimates() throws Exception {
+        PickOneRead pr = new PickOneRead();
+        int[] px = frame(5);
+        knowTheLeft(pr, px);
+        int[] animated = px.clone();
+        for (int y = 162; y < 176; y++) for (int x = 70; x < 130; x++) animated[y * W + x] ^= 0xC0C0C0;   // the "Lvl 81" badge
+        PickOneRead.Outcome o = read(pr, animated, new NoText(), null);
+        assertTrue(o.leftKnown);
+        assertTrue(o.text(), o.text().contains("Lvl 81"));
+        assertNull(o.leftMiss);
+    }
+
+    /** Issue #32: a left card read although one with its text is kept: the log says which kept line was not found. */
+    @Test
+    public void aKeptLeftCardNotFoundSaysWhichLine() throws Exception {
+        PickOneRead pr = new PickOneRead();
+        int[] px = frame(6);
+        knowTheLeft(pr, px);
+        int[] changed = px.clone();
+        for (int y = 262; y < 278; y++) for (int x = 60; x < 64; x++) changed[y * W + x] ^= 0xC0C0C0;   // in "+5.00% Attack Speed"
+        List<PickParser.Box> words = OcrWords.boxes(lines());
+        assertEquals("sub stat line", pr.missed(words, changed, W, H, null));
+        int[] name = px.clone();
+        for (int y = 182; y < 198; y++) for (int x = 60; x < 64; x++) name[y * W + x] ^= 0xC0C0C0;      // in "Iron Helm"
+        assertEquals("name line", pr.missed(words, name, W, H, null));
+        assertEquals("every line matches at the read's place", pr.missed(words, px, W, H, null));
+        boolean[] cover = new boolean[OverlayCover.cells(W) * OverlayCover.cells(H)];
+        cover[OverlayCover.cell(100, 230, W)] = true;
+        assertEquals("a line under the overlay or off the frame", pr.missed(words, px, W, H, cover));
+        assertNull("another left card", pr.missed(OcrWords.boxes(otherLeft()), px, W, H, null));
+        assertEquals("main stat", PickOneRead.kind("Health 1.00K"));
+        assertEquals("level badge", PickOneRead.kind("Lvl 81"));
+        assertEquals("rarity", PickOneRead.kind("Rare"));
+        assertEquals("other", PickOneRead.kind("X 1.00T"));
+        // the read's outcome carries it to the "Text reader" line
+        PickOneRead.Tally tally = new PickOneRead.Tally();
+        PickOneRead.Outcome o = read(pr, changed, new NoText(), null);
+        o.leftMiss = "sub stat line";
+        tally.read(o);
+        assertTrue(tally.part(0), tally.part(0).contains("left card kept but not found again 1 (sub stat line 1)"));
+    }
+
+    static List<PaddleOcr.Line> otherLeft() {
+        List<PaddleOcr.Line> o = lines();
+        o.set(4, line("Steel Helm", 0.99f, 50, 180, 150, 200));
+        return o;
+    }
+
     @Test
     public void theLeftCardIsFoundHigherOrLowerAndNotWhenItChanged() throws Exception {
         PickOneRead pr = new PickOneRead();

@@ -18,7 +18,7 @@ import java.util.zip.ZipOutputStream;
 
 /**
  * The bug report file. Inner zip (encrypted, never seen by anyone but the maintainer): report.json, journal/...,
- * message.txt, photos/NN.jpg, failshots/<t>.jpg. Outer file, the one the user saves and attaches to a GitHub issue:
+ * message.txt, photos/NN.jpg, failshots/<t>.jpg, gate/<t>.xz (GateRecorder). Outer file, the one the user saves and attaches to a GitHub issue:
  * a plain zip (GitHub accepts .zip attachments up to 25 MB, not a custom extension) holding README.txt and
  * report.enc ({@link ReportCipher}).
  */
@@ -62,6 +62,11 @@ public final class BugBundle {
             return new Part(name, text.getBytes(StandardCharsets.UTF_8), null);
         }
 
+        /** Its size before the zip compresses it (a file gone meanwhile: 0). */
+        public long bytes() {
+            return data != null ? data.length : file != null ? file.length() : 0;
+        }
+
         public static Part of(String name, File file) {
             return new Part(name, null, file);
         }
@@ -72,8 +77,9 @@ public final class BugBundle {
         try (ZipOutputStream z = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(out), 1 << 16))) {
             for (Part p : parts) {
                 if (p.file != null && !p.file.isFile()) continue;   // pruned by the journal meanwhile
-                boolean jpeg = p.name.endsWith(".jpg");
-                z.setLevel(jpeg ? Deflater.NO_COMPRESSION : Deflater.DEFAULT_COMPRESSION);
+                // JPEGs and xz chunks are compressed already
+                boolean stored = p.name.endsWith(".jpg") || p.name.endsWith(".xz");
+                z.setLevel(stored ? Deflater.NO_COMPRESSION : Deflater.DEFAULT_COMPRESSION);
                 z.putNextEntry(new ZipEntry(p.name));
                 if (p.data != null) z.write(p.data);
                 else try (InputStream in = new FileInputStream(p.file)) {

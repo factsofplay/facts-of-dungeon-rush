@@ -88,6 +88,21 @@ public class CaptureService extends Service implements ScreenHost {
     private final ReaderStats stats = new ReaderStats();
     /** Whether a frame is read at all. Worker thread. */
     private final FrameGate gate = new FrameGate();
+    /** What the gate saw and decided (engine/GateRecorder); its chunks are written on GATE_IO. */
+    private com.factsofplay.dungeonrush.engine.GateRecorder gateRecorder;
+    private com.factsofplay.dungeonrush.engine.GateFiles gateFiles;
+    /** The service while it captures: a bug report asks it for the gate's open chunk (flushGate). */
+    private static volatile CaptureService live;
+    private static final java.util.concurrent.ExecutorService GATE_IO = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "gate-record");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
+    });
+    /** The size of the frame last looked at. Worker thread. */
+    private int lookW, lookH;
+    /** Auto-pick: a whole read that found an idle screen keeps its frame now and then (issue #32). */
+    private final com.factsofplay.dungeonrush.engine.IdleShot idleShot = new com.factsofplay.dungeonrush.engine.IdleShot();
     /** A frame to be read if no newer one comes (FrameGate.Act.WAIT); its buffer stays open until then. */
     private Image held;
     private int[] rowBuf;
@@ -151,6 +166,16 @@ public class CaptureService extends Service implements ScreenHost {
         thread = new HandlerThread("capture");
         thread.start();
         worker = new Handler(thread.getLooper());
+        // the frame gate's input, the newest GateFiles.KEEP minutes, for the bug report (issue #32)
+        gateFiles = new com.factsofplay.dungeonrush.engine.GateFiles(Store.gateDir(this), GATE_IO);
+        gateRecorder = new com.factsofplay.dungeonrush.engine.GateRecorder(gateFiles, System::currentTimeMillis, Share.appVersion(this));
+        gate.record(gateRecorder);
+        live = this;
+        // issue #32: a frame that shows a Pick One of a learned layout is read at once, even while it still moves
+        gate.pickOnes(() -> {
+            Ocr o = ocr;
+            return o != null && lookW > 0 && o.pick.match(thinView, lookW, lookH) != null;
+        });
         projection.registerCallback(new MediaProjection.Callback() {
             @Override
             public void onStop() {
@@ -326,9 +351,12 @@ public class CaptureService extends Service implements ScreenHost {
             gate.cover(lookCover);
             // issue #26: while auto-pick taps the Pick Ones, the battle screen is not read (the owner's choice, 20.12.2026)
             gate.autoPick(Store.autoPick(this) && TapService.instance != null);
+            // the recording keeps no picture of another app's screen
+            gateRecorder.foreign(hiddenStale);
             // behind another app a look comes only every HIDDEN_INTERVAL_MS: nothing to wait for
             FrameGate.Act act = gate.look(now, eager || hiddenStale, pvp.fightExpected());
             stats.looked(android.os.Debug.threadCpuTimeNanos() - cpu);
+            stats.heldBack(gate.heldBack());
             if (gate.picturesLeftUnread()) stats.cards.leftUnread(now);
             eager = false;
             switch (act) {
@@ -391,6 +419,8 @@ public class CaptureService extends Service implements ScreenHost {
         int w = img.getWidth(), h = img.getHeight(), stride = plane.getRowStride() / 4;
         java.nio.IntBuffer px = plane.getBuffer().order(java.nio.ByteOrder.nativeOrder()).asIntBuffer();
         if (rowBuf == null || rowBuf.length < w) rowBuf = new int[w];
+        lookW = w;
+        lookH = h;
         gate.size(w, h);
         for (int y = 0; y < h; y += FrameGate.rowStep()) {
             px.position(y * stride);
@@ -590,6 +620,10 @@ public class CaptureService extends Service implements ScreenHost {
             log(miss);
             if (shot != null) Store.saveKeptShot(this, shot, miss);
         }
+        // issue #32: what the whole reads that found an idle screen in auto-pick were, one frame in 5 minutes at most
+        String idle = shot == null || miss != null ? null : idleShot.why(android.os.SystemClock.uptimeMillis(),
+                Store.autoPick(this) && TapService.instance != null, need, gate.ignored() == null, readWhy);
+        if (idle != null) Store.saveKeptShot(this, shot, idle);
         boolean home = gate.done(need, focus, level, remember, pictures);
         if (forgetSeen) gate.forgetSeen();
         if (home) {
@@ -737,6 +771,7 @@ public class CaptureService extends Service implements ScreenHost {
         long cpuMs = android.os.Process.getElapsedCpuTime() - blockCpu;
         String t = temperatures;
         temperatures = null;
+        stats.signature(gate.signatureTiles(), gate.signatureRestarts(), gate.signatureRejects());
         Store.log(this, stats.line((now - blockWall) / 1000.0, cpuMs) + brake.part(now, now - blockWall) + battery(bm) + (t == null ? "" : "; temperatures: " + t) + threads());
         startBlock();
     }
@@ -1442,8 +1477,27 @@ public class CaptureService extends Service implements ScreenHost {
     }
 
     @Override
+    public void pickSecondReading(boolean differed) {
+        stats.picks.second(differed);
+    }
+
+    /**
+     * The gate's open chunk written now, for a bug report made while the service runs (any thread but the worker's);
+     * false when it is not running or the write took longer than timeoutMs.
+     */
+    static boolean flushGate(long timeoutMs) {
+        CaptureService s = live;
+        if (s == null || s.worker == null || s.gateFiles == null || s.gateRecorder == null) return false;
+        Handler w = s.worker;
+        return s.gateFiles.flush(s.gateRecorder, r -> { if (!w.post(r)) throw new java.util.concurrent.RejectedExecutionException(); }, timeoutMs);
+    }
+
+    @Override
     public void pickTapped() {
-        stats.cards.tapped(android.os.SystemClock.uptimeMillis());
+        long now = android.os.SystemClock.uptimeMillis();
+        stats.cards.tapped(now);
+        // issue #32: the Pick One's changes after the app's own tap are not read
+        gate.tapped(now);
     }
 
     @Override
@@ -1462,11 +1516,15 @@ public class CaptureService extends Service implements ScreenHost {
     public void onDestroy() {
         if (running) Store.log(this, "Service stopped");
         running = false;
+        if (live == this) live = null;
         if (thermalListener != null && Build.VERSION.SDK_INT >= 29) {
             android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
             if (pm != null) pm.removeThermalStatusListener((android.os.PowerManager.OnThermalStatusChangedListener) thermalListener);
         }
         if (worker != null) worker.removeCallbacksAndMessages(null);
+        // the last minute of the gate's recording: posted on the worker's own thread is gone with the callbacks
+        com.factsofplay.dungeonrush.engine.GateRecorder rec = gateRecorder;
+        if (rec != null && thread != null) new Handler(thread.getLooper()).post(rec::flush);
         if (display != null) display.release();
         release();
         if (reader != null) reader.close();

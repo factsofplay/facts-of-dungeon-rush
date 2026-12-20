@@ -1,0 +1,3 @@
+- Auto-pick daha az okuyor: savaş ekranı odadan odaya değişmeyen kısımlarından tanınıp okunmuyor; uygulama karta dokunduktan sonra savaş ekranını bekliyor; yalnız eşya animasyonu değişen Pick One yeniden okunmuyor (#32).
+- Takılı kart daha sık yeniden tanınıyor, böylece yalnız bulunan kart okunuyor.
+- Hata raporu ekran kapısının gördüklerini kaydediyor; değişiklikler yayından önce gerçek bir oturumda denenebilecek.

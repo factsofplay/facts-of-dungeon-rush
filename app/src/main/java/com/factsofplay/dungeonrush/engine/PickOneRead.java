@@ -109,18 +109,27 @@ public final class PickOneRead {
     /** Why the card read is off for the rest of the run (an audit differed); null: on. */
     private volatile String offWhy;
 
-    /** A left card's lines, their words and pixels. */
+    /**
+     * A left card's lines, their words and pixels. A line whose pixels are not compared (loose): the level badge, drawn
+     * over the item's picture, whose background animates on Immortal items (issue #32, 1.1.14 log: of 259 Pick Ones the
+     * left card was found again on 29 of the 30 with a Divine one and on 6 of the 229 with an Immortal one). Its words
+     * stay: the card's other lines (the main stat among them) pin the level, which the parser settles from it.
+     */
     static final class Left {
         final String text;
         final List<PickParser.Box> words;
         final int[][] rects;
         final int[][] px;
+        final boolean[] loose;
+        final String[] lines;
 
-        Left(String text, List<PickParser.Box> words, int[][] rects, int[][] px) {
+        Left(String text, List<PickParser.Box> words, int[][] rects, int[][] px, boolean[] loose, String[] lines) {
             this.text = text;
             this.words = words;
             this.rects = rects;
             this.px = px;
+            this.loose = loose;
+            this.lines = lines;
         }
     }
 
@@ -135,6 +144,11 @@ public final class PickOneRead {
         public final boolean leftKnown;
         /** The words of boxes not read now: the layout's fixed ones and a known left card's. */
         public final List<PickParser.Box> kept;
+        /**
+         * A left card read although one with the same text was kept: which of its kept lines was not found again
+         * ("main stat line"), for the log (missed()); null otherwise.
+         */
+        public String leftMiss;
 
         Outcome(PaddleOcr.Result result, List<PickParser.Box> kept, List<PickParser.Box> boxes, String fallback, boolean leftKnown) {
             this.result = result;
@@ -258,14 +272,18 @@ public final class PickOneRead {
         for (PaddleOcr.Line l : lines) if (inside(l, cards[0]) && !power(l.text) && l.score >= OcrWords.MIN_SCORE) mine.add(l);
         if (mine.isEmpty()) return;
         int[][] rects = new int[mine.size()][], kept = new int[mine.size()][];
+        boolean[] loose = new boolean[mine.size()];
+        String[] texts = new String[mine.size()];
         for (int i = 0; i < mine.size(); i++) {
             PaddleOcr.Line l = mine.get(i);
+            texts[i] = l.text;
+            loose[i] = PickParser.levelLabel(l.text);
             rects[i] = new int[]{Math.max(0, l.left()), Math.max(0, l.top()), Math.min(w, l.right() + 1), Math.min(h, l.bottom() + 1)};
-            if (covered(rects[i], cover, w)) return;
+            if (!loose[i] && covered(rects[i], cover, w)) return;
             kept[i] = patch(px, w, rects[i]);
         }
         for (Iterator<Left> it = lefts.iterator(); it.hasNext(); ) if (it.next().text.equals(text)) it.remove();
-        lefts.addFirst(new Left(text, OcrWords.boxes(mine), rects, kept));
+        lefts.addFirst(new Left(text, OcrWords.boxes(mine), rects, kept, loose, texts));
         while (lefts.size() > KEPT_LEFT) lefts.removeLast();
     }
 
@@ -357,7 +375,9 @@ public final class PickOneRead {
         boxes.addAll(OcrWords.boxes(r.lines));
         r.totalMs = Math.round((System.nanoTime() - t0) / 1e6);
         r.why = left != null ? "left card known" : "both cards";
-        return new Outcome(r, kept, boxes, unsure(boxes, r.lines), left != null);
+        Outcome o = new Outcome(r, kept, boxes, unsure(boxes, r.lines), left != null);
+        if (left == null && !lefts.isEmpty()) o.leftMiss = missed(boxes, argb, w, h, cover);
+        return o;
     }
 
     /** Why a card reading cannot stand, or null. */
@@ -406,18 +426,81 @@ public final class PickOneRead {
     static final double SHIFT = 0.1;
 
     private static boolean same(Left l, int[] argb, int w, int h, boolean[] cover, int dy) {
-        for (int i = 0; i < l.rects.length; i++) {
-            int[] r = l.rects[i], p = l.px[i];
-            int[] at = {r[0], r[1] + dy, r[2], r[3] + dy};
-            if (at[1] < 0 || at[3] > h || covered(at, cover, w)) return false;
-            int k = 0, soft = 0, most = (int) (SOFT_SHARE * p.length);
-            for (int y = at[1]; y < at[3]; y += KEEP_STEP)
-                for (int x = at[0]; x < at[2]; x += KEEP_STEP) {
-                    int diff = diff(argb[y * w + x], p[k++]);
-                    if (diff > HARD || (diff > SOFT && ++soft > most)) return false;
+        for (int i = 0; i < l.rects.length; i++) if (!l.loose[i] && lineOff(l, i, argb, w, h, cover, dy, true) != 0) return false;
+        return true;
+    }
+
+    /**
+     * Kept line i of l at dy: 0 where it matches, else -1 (off the frame or under the overlay) or the count of its
+     * pixels over HARD plus those over SOFT beyond SOFT_SHARE (at least 1).
+     *
+     * @param quick stop at the first pixel that decides
+     */
+    private static int lineOff(Left l, int i, int[] argb, int w, int h, boolean[] cover, int dy, boolean quick) {
+        int[] r = l.rects[i], p = l.px[i];
+        int[] at = {r[0], r[1] + dy, r[2], r[3] + dy};
+        if (at[1] < 0 || at[3] > h || covered(at, cover, w)) return -1;
+        int k = 0, soft = 0, hard = 0, most = (int) (SOFT_SHARE * p.length);
+        for (int y = at[1]; y < at[3]; y += KEEP_STEP)
+            for (int x = at[0]; x < at[2]; x += KEEP_STEP) {
+                int diff = diff(argb[y * w + x], p[k++]);
+                if (diff > HARD) hard++;
+                else if (diff > SOFT) soft++;
+                if (quick && (hard > 0 || soft > most)) return 1;
+            }
+        return hard + Math.max(0, soft - most);
+    }
+
+    /**
+     * Issue #32: a left card was read whose text a kept one has: which kept line kept it from being found again, at
+     * the shift where the read found its first line (and one pixel up and down). "level badge line", "rarity line",
+     * "name line", "main stat line", "sub stat line", "other line", "a line under the overlay or off the frame", or
+     * "not found again on the frame" when no read line gave the shift; null when no kept card has this text.
+     */
+    String missed(List<PickParser.Box> boxes, int[] argb, int w, int h, boolean[] cover) {
+        PickParser.Pick p = PickParser.parse(boxes);
+        if (p == null) return null;
+        String text = p.left.describe() + "|" + p.left.rarity + "|" + p.left.level + "|" + p.left.weaponType;
+        Left l = null;
+        for (Left x : lefts) if (x.text.equals(text)) l = x;
+        if (l == null) return null;
+        Integer dy = null;
+        // the read's first word that a kept word has, at its x: how far the card moved
+        for (PickParser.Box k : l.words) {
+            if (dy != null) break;
+            if (PickParser.levelLabel(k.text)) continue;
+            for (PickParser.Box b : boxes)
+                if (b.text.equals(k.text) && Math.abs(b.l - k.l) <= 4 && b != k) {
+                    dy = b.t - k.t;
+                    break;
                 }
         }
-        return true;
+        if (dy == null) return "not found again on the frame";
+        String worst = null;
+        int most = 0;
+        for (int i = 0; i < l.rects.length; i++) {
+            if (l.loose[i]) continue;
+            int best = Integer.MAX_VALUE;
+            for (int d = dy - 1; d <= dy + 1; d++) {
+                int off = lineOff(l, i, argb, w, h, cover, d, false);
+                best = Math.min(best, off < 0 ? Integer.MAX_VALUE - 1 : off);
+            }
+            if (best > most) {
+                most = best;
+                worst = best == Integer.MAX_VALUE - 1 ? "a line under the overlay or off the frame" : kind(l.lines[i]) + " line";
+            }
+        }
+        return worst == null ? "every line matches at the read's place" : worst;
+    }
+
+    /** What a card's line is, for the log. */
+    static String kind(String text) {
+        String n = PickParser.normalize(text);
+        if (PickParser.levelLabel(text)) return "level badge";
+        if (PickParser.isRarity(n)) return "rarity";
+        if (n.matches("^(damage|health).*\\d.*")) return "main stat";
+        if (PickParser.looksLikeStat(n)) return "sub stat";
+        return n.matches(".*\\d.*") ? "other" : "name";
     }
 
     /**
@@ -583,9 +666,13 @@ public final class PickOneRead {
      */
     public static final class Tally {
         private int picks, cards, leftKnown, audits, auditDiffs;
+        /** Second readings of a Pick One from a read frame, and those that differed from the first. */
+        private int seconds, secondsDiffered;
         /** Pick Ones of the run whose cards were read and stood (or were audited): the audit counter. */
         private int picksRun;
         private final Map<String, Integer> fallbacks = new TreeMap<>();
+        /** Left cards read although kept, by the kept line that was not found again (Outcome.leftMiss). */
+        private final Map<String, Integer> misses = new TreeMap<>();
 
         /** A Pick One came (first sighting). */
         public void pick() {
@@ -609,11 +696,18 @@ public final class PickOneRead {
         }
 
         public void read(Outcome o) {
+            if (o.leftMiss != null) misses.merge(o.leftMiss, 1, Integer::sum);
             if (o.fallback != null) fallbacks.merge(o.fallback, 1, Integer::sum);
             else {
                 cards++;
                 if (o.leftKnown) leftKnown++;
             }
+        }
+
+        /** A Pick One read for the first time was read again from a read frame (ScreenHost.pickSecondReading). */
+        public void second(boolean differed) {
+            seconds++;
+            if (differed) secondsDiffered++;
         }
 
         public void audit(String diff) {
@@ -622,8 +716,9 @@ public final class PickOneRead {
         }
 
         public void clear() {
-            picks = cards = leftKnown = audits = auditDiffs = 0;
+            picks = cards = leftKnown = audits = auditDiffs = seconds = secondsDiffered = 0;
             fallbacks.clear();
+            misses.clear();
         }
 
         /**
@@ -633,7 +728,7 @@ public final class PickOneRead {
         public String part(long cpuMs) {
             int fell = 0;
             for (int v : fallbacks.values()) fell += v;
-            if (picks == 0 && cards == 0 && fell == 0) return "";
+            if (picks == 0 && cards == 0 && fell == 0 && seconds == 0) return "";
             StringBuilder sb = new StringBuilder("; Pick Ones ").append(picks);
             if (picks > 0)
                 sb.append(String.format(Locale.US, ", the window's app CPU (all its work, not only these) per Pick One %.2f s", cpuMs / 1000.0 / picks));
@@ -648,7 +743,13 @@ public final class PickOneRead {
                 }
                 sb.append(')');
             }
+            if (!misses.isEmpty()) {
+                int n = 0;
+                for (int v : misses.values()) n += v;
+                sb.append("; left card kept but not found again ").append(n).append(" (").append(ReaderStats.tally(misses)).append(')');
+            }
             if (audits > 0) sb.append("; audits ").append(audits).append(" (differences ").append(auditDiffs).append(')');
+            if (seconds > 0) sb.append("; first and second reading of a Pick One differed ").append(secondsDiffered).append(" of ").append(seconds);
             return sb.toString();
         }
     }

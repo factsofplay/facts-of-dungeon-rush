@@ -194,6 +194,9 @@ final class PickScreen {
         missFrames = 0;
 
         String sig = pick.left.describe() + "||" + pick.right.describe();
+        // the second reading of a Pick One from a read frame: what it catches (the log)
+        if (candidate != null && !still && !sig.equals(lastSignature) && CaptureService.READ_FRAME.equals(host.handedFrom()))
+            host.pickSecondReading(!sig.equals(candidate));
         if (sig.equals(lastSignature)) {                 // already evaluated
             if (!overlayShown && shownPick != null) display(shownPick, shownResult, shownMsg); // one bad frame cleared it
             return;

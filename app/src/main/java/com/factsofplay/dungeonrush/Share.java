@@ -62,6 +62,17 @@ public final class Share {
         }
     }
 
+    /** This app's version ("1.1.15 (260)"), "" when it cannot be seen. */
+    static String appVersion(Context c) {
+        try {
+            android.content.pm.PackageInfo pi = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+            long code = android.os.Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+            return pi.versionName + " (" + code + ")";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     static JSONObject device(Context c) {
         JSONObject d = new JSONObject();
         try {

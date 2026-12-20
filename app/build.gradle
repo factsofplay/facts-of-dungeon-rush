@@ -17,8 +17,8 @@ android {
         applicationId = 'com.factsofplay.dungeonrush'
         minSdk = 26
         targetSdk = 34
-        versionCode = 259
-        versionName = '1.1.14'
+        versionCode = 260
+        versionName = '1.1.15'
         // onnxruntime's native library is about 36 MB per ABI: 64-bit ARM only for now (the maintainer's phone and nearly every
         // phone sold in recent years); other ABIs (armeabi-v7a, x86_64) go in when the F-Droid build is set up, as
         // separate APKs per ABI
@@ -73,6 +73,8 @@ android {
 dependencies {
     // On-device text recognition: PP-OCR's models (assets/ocr, Apache 2.0) run on onnxruntime (MIT), offline
     implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'
+    // The frame gate's recording in the bug report (engine/GateFiles): xz, pure Java, 0BSD
+    implementation 'org.tukaani:xz:1.13'
 
     // Engine tests (pure Java, no device needed): ./gradlew test
     testImplementation 'junit:junit:4.13.2'

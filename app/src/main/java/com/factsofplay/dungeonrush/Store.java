@@ -280,6 +280,11 @@ public final class Store {
         return d;
     }
 
+    /** The frame gate's recording, one xz chunk a minute (engine/GateFiles). */
+    static File gateDir(Context c) {
+        return new File(c.getFilesDir(), "gate");
+    }
+
     static File failShotDir(Context c) {
         File d = new File(c.getCacheDir(), "failshots");
         d.mkdirs();

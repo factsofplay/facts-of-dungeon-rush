@@ -24,6 +24,10 @@ import java.util.Arrays;
  * - nothing of that: the frame is skipped, except that the whole frame is read every DEEP_*_MS whatever the tiles say;
  * - auto-pick on (autoPick()): what would be read is not when the frame is close to the kept battle screen, a held
  *   frame (settled()) included.
+ *   Issue #32: the battle screen is also known by its signature (the tiles that stayed the same between its reads,
+ *   not the room), never while a Pick One of a learned layout is shown; a moving screen that is neither it nor a learned Pick One waits up to AUTO_WAIT_MS; after the
+ *   app's own tap (tapped()) the Pick One's changes are not read for TAP_QUIET_MS. Before the verdict too, a change in
+ *   the cards' icons alone asks for no read (with auto-pick off it is read: the handlers' second reading).
  *
  * What the app's own overlay covers (OverlayCover) never counts as a change: the advice drawn over a Pick One, or left
  * over the battle for a moment after it closed, asks for no read.
@@ -110,6 +114,86 @@ public final class FrameGate {
     /** The reason of that read (reason()). */
     public static final String AUTO_CHECK = "auto-pick check";
 
+    /**
+     * Issue #32 (1.1.14 log, 20.12.2026, 20:44-21:04): the dungeon room in the middle of the battle screen is another
+     * one after most Pick Ones, so the battle screen that comes back was 10.7-62.0% off the kept one and was read
+     * whole (180 whole reads that found it, for 259 Pick Ones; the reads 79-93% off found a screen the app reads).
+     * Its signature is what stays: every read that shows the battle screen (an idle screen with its forge level label)
+     * is compared with the signature's picture, and a tile that differed on SIGN_LEAVE such reads in a row is left
+     * out of it from then on (signLoose): one read of a popup that dims a part of the screen does not wear it down.
+     * With auto-pick on, a frame whose signature tiles are at most AUTO_SHARE off is the battle screen, unless it shows
+     * a Pick One of a learned layout (pickOnes). A popup dims the signature tiles (the lower part, slots, buttons and
+     * tab bar), so it is still read.
+     *
+     * SIGN_MIN: the signature counts only while at least this share of all tiles is in it (the battle screen in
+     * another room was at most 62% off: the room alone leaves more than 0.38 of the tiles; a smaller signature can
+     * match a popup that leaves the room's frame as it was). SIGN_LEARN_MAX: a battle read whose signature tiles are
+     * more than this share off teaches nothing (a dimmed popup that still shows the level label); SIGN_RESTART such
+     * reads in a row start the signature again from the last one.
+     */
+    static final double SIGN_MIN = 0.30, SIGN_LEARN_MAX = 0.5;
+    static final int SIGN_RESTART = 3, SIGN_LEAVE = 2;
+    /**
+     * The battle screen's signature picture (a tile is taken from a battle read where it did not differ), its overlay
+     * cover; null: none yet.
+     */
+    private int[] signRef;
+    private boolean[] signCover, signLoose;
+    /** Per tile: battle reads in a row where it differed from signRef. */
+    private int[] signMiss;
+    /** Tiles in the signature, battle reads it learned from (0: not usable yet), rejected reads in a row. */
+    private int signStable, signLearned, signRejects;
+    /** For the log: restarts after the first start, rejected battle reads, both since the gate was made. */
+    private int signRestarts, signRejected;
+    /** signMatch()'s count of signature tiles off. */
+    private int signOffCount;
+    /** The last signature comparison, for the log: "3.1% (12 of 386 signature tiles)". */
+    private String signText;
+    /** The last look or settled() took the frame for the battle screen by its signature. */
+    private boolean bySignature;
+
+    /**
+     * Issue #32: auto-pick on, a screen that changed and still moves, neither the battle screen nor a Pick One of a
+     * learned layout (pickOnes), waits up to this long for a standing frame (MAX_WAIT_MS otherwise): the Pick One's
+     * close, the chest, the room that slides in are not read on the way.
+     */
+    static final long AUTO_WAIT_MS = 1000;
+    /** Whether the frame looked at (thinned()) shows a Pick One of a learned layout (PickOneRead.match). */
+    public interface PickOnes {
+        boolean shown();
+    }
+
+    private PickOnes pickOnes;
+
+    public void pickOnes(PickOnes p) {
+        pickOnes = p;
+    }
+
+    /**
+     * Issue #32: after the app's own tap on a Choose button (tapped()), this long, the Pick One's changes (the pressed
+     * button, the closing cards: 1.1.14 read them 185 ms after the tap, 11 times in one 72 s window) are not read, nor
+     * its safety read. A screen that comes and stands (the rarity confirmation) is read as before.
+     */
+    static final long TAP_QUIET_MS = 1000;
+    private long tapAt = NO_TAP;
+    private static final long NO_TAP = Long.MIN_VALUE;
+    /** What the last look left unread for issue #32's rules, for the log; null: none. */
+    private String heldBack;
+
+    /** The app tapped a Choose button itself (auto-pick). */
+    public void tapped(long now) {
+        if (recorder != null) recorder.simple(now, GateRecorder.TAPPED);
+        tapAt = now;
+    }
+
+    /**
+     * The last look left the frame unread for one of issue #32's rules: "after the app's tap" or "a moving screen";
+     * null otherwise (see autoPickSkipped() for the battle screen taken by its signature). Valid until the next look.
+     */
+    public String heldBack() {
+        return heldBack;
+    }
+
     private int w, h, cols, rows, tx, ty;
     private int[] cur, prev, ref;
     private int[] heat, hist;
@@ -188,6 +272,7 @@ public final class FrameGate {
 
     /** Starts over: the next frame is read whole (the first frame, a failed read, the game in front again). */
     public void reset() {
+        if (recorder != null) recorder.simple(lastLook, GateRecorder.RESET);
         ref = null;
         homeRef = homeHeat = null;
         seenRef = seenHeat = null;
@@ -208,12 +293,102 @@ public final class FrameGate {
         taken.clear();
         away.clear();
         readAuto = screenNearHome = false;
+        tapAt = NO_TAP;
+        // the battle screen's signature stays: its layout does not change with a reset (size() forgets it)
+    }
+
+    private void forgetSignature() {
+        signRef = null;
+        signCover = null;
+        signLoose = null;
+        signMiss = null;
+        signStable = signLearned = signRejects = 0;
+    }
+
+    /** The read frame (prev) starts the battle screen's signature: every tile in it. */
+    private void startSignature() {
+        if (signRef != null) signRestarts++;
+        signRef = prev.clone();
+        signCover = prevCover;
+        signLoose = new boolean[tx * ty];
+        signMiss = new int[tx * ty];
+        signStable = signLoose.length;
+        signLearned = signRejects = 0;
+    }
+
+    /**
+     * A read showed the battle screen (its forge level label): a tile that differed from the signature's picture on
+     * SIGN_LEAVE such reads in a row leaves the signature; a tile that did not differ takes this read's picture.
+     */
+    private void learnSignature() {
+        int n = tx * ty;
+        if (signRef == null || signRef.length != prev.length || signLoose.length != n) {
+            startSignature();
+            return;
+        }
+        boolean[] off = new boolean[n];
+        int offCount = 0;
+        for (int i = 0; i < n; i++)
+            if (!signLoose[i] && differs(signRef, prev, signCover, prevCover, i % tx, i / tx)) {
+                off[i] = true;
+                offCount++;
+            }
+        if (offCount > SIGN_LEARN_MAX * signStable) {
+            signRejected++;
+            if (++signRejects >= SIGN_RESTART) startSignature();
+            return;
+        }
+        signRejects = 0;
+        for (int i = 0; i < n; i++) {
+            if (signLoose[i]) continue;
+            if (!off[i]) {
+                signMiss[i] = 0;
+                copyTile(prev, signRef, i % tx, i / tx);
+            } else if (++signMiss[i] >= SIGN_LEAVE) {
+                signLoose[i] = true;
+                signStable--;
+            }
+        }
+        // the tiles not copied keep their old picture: what was covered on either is unknown
+        signCover = OverlayCover.union(signCover, prevCover);
+        signLearned++;
+        if (signStable < SIGN_MIN * n) startSignature();
+    }
+
+    /** The frame's signature tiles are at most AUTO_SHARE off the battle screen's; how far is kept in signText. */
+    private boolean signMatch(int[] seen) {
+        int n = tx * ty;
+        if (signRef == null || signLearned == 0 || signRef.length != seen.length || signLoose.length != n || signStable < SIGN_MIN * n)
+            return false;
+        int off = 0, most = (int) (AUTO_SHARE * signStable);
+        for (int i = 0; i < n && off <= most; i++)
+            if (!signLoose[i] && differs(signRef, seen, signCover, cover, i % tx, i / tx)) off++;
+        signOffCount = off;
+        signOff = 100.0 * off / signStable;
+        signText = String.format(java.util.Locale.US, "%s%.1f%% (%d of %d signature tiles)", off > most ? "over " : "", signOff, off, signStable);
+        return off <= most;
+    }
+
+    /** For the log and tests: tiles in the battle screen's signature (0: none usable yet). */
+    public int signatureTiles() {
+        return signLearned == 0 ? 0 : signStable;
+    }
+
+    /** For the log: times the signature started again after its first start (too small, or SIGN_RESTART rejected reads). */
+    public int signatureRestarts() {
+        return signRestarts;
+    }
+
+    /** For the log: battle reads that taught the signature nothing (more than SIGN_LEARN_MAX of it off). */
+    public int signatureRejects() {
+        return signRejected;
     }
 
     /**
      * The verdict for the Pick One on screen was made (true), or a Pick One not judged yet came (false): see pictures.
      */
     public void verdict(boolean made) {
+        if (recorder != null) recorder.verdict(lastLook, made);
         verdict = made;
     }
 
@@ -222,6 +397,7 @@ public final class FrameGate {
      * held back: a changed screen, the first frame, an eager look, and a Pick One's cards before its verdict.
      */
     public void brake(long gapMs) {
+        if (recorder != null) recorder.brake(lastLook, gapMs);
         brakeGapMs = gapMs;
     }
 
@@ -262,21 +438,26 @@ public final class FrameGate {
         int n;
         long at;
         double max;
+        /** One of them was taken by the signature (its share off is that of the signature tiles). */
+        boolean bySignature;
 
-        void add(long since, double off) {
+        void add(long since, double off, boolean signature) {
             if (n++ == 0) at = since;
             max = Math.max(max, off);
+            bySignature |= signature;
         }
 
         void clear() {
             n = 0;
             max = 0;
+            bySignature = false;
         }
 
         void copy(Taken o) {
             n = o.n;
             at = o.at;
             max = o.max;
+            bySignature = o.bySignature;
         }
     }
 
@@ -339,7 +520,8 @@ public final class FrameGate {
                 .append(seconds(readAt - takenRead.at)).append(" before on");
         if (awayRead.n == 0) return sb.append(", none of them more than 2% off it").toString();
         return sb.append(", the last ").append(awayRead.n).append(awayRead.n == 1 ? " of them" : " in a row").append(" more than 2% off it")
-                .append(" (up to ").append(String.format(java.util.Locale.US, "%.1f%%", awayRead.max)).append("), from a change that began ")
+                .append(awayRead.bySignature ? " (by signature" : " (").append(awayRead.bySignature ? ", up to " : "up to ")
+                .append(String.format(java.util.Locale.US, "%.1f%%", awayRead.max)).append("), from a change that began ")
                 .append(seconds(readAt - awayRead.at)).append(" before").toString();
     }
 
@@ -359,16 +541,18 @@ public final class FrameGate {
      * screen the battle screen is back (HOME).
      */
     private Act readOr(long now, int[] seen, boolean[] ignored, boolean mass, String why, boolean every) {
-        if (!autoPick || every || homeWatch == null || need != Need.IDLE && screenNearHome || !nearHome(seen))
+        if (!autoPick || every || homeWatch == null || need != Need.IDLE && screenNearHome || !nearBattle(seen))
             return read(now, autoOnBattle() ? null : ignored, mass, why);
-        autoWhy = why;
-        autoOff = 100.0 * offCount / offCalm;
-        autoOffText = autoMeasured;
+        autoWhy = bySignature ? why + " (signature)" : why;
+        autoOff = bySignature ? signOff : 100.0 * offCount / offCalm;
+        autoOffText = bySignature ? signText : autoMeasured;
         autoMeasured = null;
         long since = diffSince == 0 ? now : diffSince;
-        taken.add(since, autoOff);
-        if (offCount <= HOME_SHARE * offCalm) away.clear();
-        else away.add(since, autoOff);
+        taken.add(since, autoOff, bySignature);
+        // how far off, by the test that took it
+        boolean far = bySignature ? signOffCount > HOME_SHARE * signStable : offCount > HOME_SHARE * offCalm;
+        if (!far) away.clear();
+        else away.add(since, autoOff, bySignature);
         diffSince = 0;
         if (need == Need.IDLE && atHome) {
             readAt = now;
@@ -381,7 +565,48 @@ public final class FrameGate {
             return Act.SKIP;
         }
         goHome(now);
+        if (bySignature) {
+            // the room is another one: the next looks compare with this frame, not with the battle screen read before
+            ref = seen.clone();
+            refCover = cover;
+        }
         return Act.HOME;
+    }
+
+    /**
+     * Issue #32: with auto-pick on, a screen that changed and still moves waits for a standing frame up to AUTO_WAIT_MS,
+     * unless it is the battle screen (readOr takes it unread) or a Pick One of a learned layout (read now).
+     */
+    private boolean holdMoving(long now, int[] seen, boolean eager, boolean every) {
+        if (!autoPick || homeWatch == null || every || eager || !moving || now - changeSince >= AUTO_WAIT_MS) return false;
+        if (pickShown()) return false;
+        boolean battle = nearBattle(seen);
+        autoMeasured = null;
+        return !battle;
+    }
+
+    /** signMatch()'s share off, in %. */
+    private double signOff;
+
+    /**
+     * The frame is the battle screen for auto-pick: close to its last read picture (nearHome), or else by its
+     * signature (signMatch, issue #32; bySignature says which). Never while it shows a Pick One of a learned layout:
+     * the cards can leave the signature tiles as they were (a shrunk signature, a popup over the room alone).
+     */
+    private boolean nearBattle(int[] seen) {
+        bySignature = false;
+        boolean home = nearHome(seen);
+        if (!home && !signMatch(seen)) return false;
+        if (pickShown()) return false;
+        bySignature = !home;
+        return true;
+    }
+
+    /** The frame looked at shows a Pick One of a learned layout (pickOnes); recorded for the replay. */
+    private boolean pickShown() {
+        boolean shown = pickOnes != null && pickOnes.shown();
+        if (recorder != null) recorder.pickShown(shown);
+        return shown;
     }
 
     /** The frame is at most AUTO_SHARE of the kept battle screen's calm tiles off; how far is kept in autoMeasured. */
@@ -426,6 +651,13 @@ public final class FrameGate {
         changed = new boolean[tx * ty];
         restless = new boolean[tx * ty];
         homeLoose = new boolean[tx * ty];
+        stampAt = new int[tx * ty];
+        for (int j = 0; j < ty; j++)
+            for (int i = 0; i < tx; i++) {
+                int x0 = i * TILE / STEP_X, y0 = j * TILE / STEP_Y;
+                stampAt[j * tx + i] = Math.min(cols, x0 + TILE / STEP_X) - x0 >= STAMP && y0 < rows ? y0 * cols + x0 : -1;
+            }
+        forgetSignature();
         reset();
     }
 
@@ -450,7 +682,9 @@ public final class FrameGate {
      */
     public int thinned(int x, int y) {
         if (prev == null || x < 0 || y < 0 || x >= w || y >= h) return 0;
-        return prev[y / STEP_Y * cols + x / STEP_X];
+        int v = prev[y / STEP_Y * cols + x / STEP_X];
+        // a look's number in the alpha byte (stamp()): the screen's own alpha is opaque
+        return tileLog != null && y / STEP_Y % (TILE / STEP_Y) == 0 && x / STEP_X % (TILE / STEP_X) < STAMP ? v | 0xFF000000 : v;
     }
 
     /**
@@ -459,6 +693,87 @@ public final class FrameGate {
      */
     public Act look(long now, boolean eager, boolean every) {
         boolean first = prev == null;
+        lookId++;
+        if (tileLog != null) stamp(cur, lookId);
+        Act a = lookAt(now, eager, every);
+        if (recorder != null) {
+            if (first) Arrays.fill(moved, false);
+            recorder.look(now, lookId, w, h, tx, ty, cols, rows, eager, every, autoPick, first, moved, prev, prevCover, a.ordinal(), why(a));
+        }
+        return a;
+    }
+
+    /** The time of the last look: the time of the calls that do not carry one, in the recording. */
+    private long lastLook;
+
+    /** What records the gate's input (step 6 of issue #32); null: nothing. */
+    private GateRecorder recorder;
+
+    public void record(GateRecorder r) {
+        recorder = r;
+        tileLog = r;
+    }
+
+    /**
+     * The outcome of the gate's tile tests, kept (GateRecorder) or handed back (GateReplay). Each look's picture
+     * carries the look's number in the alpha bytes of every tile's first STAMP pixels (the tests compare the colour
+     * channels alone), so the number travels with each tile into ref, the battle screen's picture and the signature.
+     */
+    interface TileLog {
+        /** Tile t of the pictures of looks a and b: 1 differs, 0 the same, -1 not known (the pixels decide). */
+        int known(int a, int b, int t);
+
+        /** Tile t of the pictures of looks a and b was tested (t == tiles: the watched rectangle). */
+        void compared(int a, int b, int t, boolean differs);
+    }
+
+    private TileLog tileLog;
+    /** Looks so far: the number a look's picture carries. */
+    private int lookId;
+    static final int STAMP = 4;
+    /** Per tile, row by row: where its first pixel is on the thinned picture; -1: fewer than STAMP pixels in its first row. */
+    private int[] stampAt;
+
+    /** Replay: the tile tests' recorded outcomes. */
+    void replayWith(TileLog log) {
+        tileLog = log;
+    }
+
+    /** Replay: a look the recording has no picture of (another app in front) still takes a number. */
+    void skipLook() {
+        lookId++;
+    }
+
+    /** The number of the last look. */
+    int lookId() {
+        return lookId;
+    }
+
+    private void stamp(int[] pic, int id) {
+        for (int o : stampAt)
+            if (o >= 0) for (int k = 0; k < STAMP; k++) pic[o + k] = pic[o + k] & 0xFFFFFF | (id >>> 8 * k & 255) << 24;
+    }
+
+    /** The look whose picture tile t of pic comes from; 0 or less: not known. */
+    private int stampOf(int[] pic, int t) {
+        int o = stampAt[t];
+        if (o < 0) return -1;
+        int id = 0;
+        for (int k = 0; k < STAMP; k++) id |= (pic[o + k] >>> 24) << 8 * k;
+        return id;
+    }
+
+    /** The reason of an act, for the recording. */
+    private String why(Act a) {
+        if (a == Act.READ) return readWhy;
+        if (a == Act.WAIT) return heldBack != null ? waitWhy + "; held: " + heldBack : waitWhy;
+        if (autoWhy != null) return autoPickSkipped();
+        return heldBack == null ? "" : heldBack;
+    }
+
+    private Act lookAt(long now, boolean eager, boolean every) {
+        boolean first = prev == null;
+        lastLook = now;
         if (!first) {
             compare(prev, cur, prevCover, cover, moved);
             for (int i = 0; i < moved.length; i++) hist[i] = hist[i] << 1 | (moved[i] ? 1 : 0);
@@ -468,8 +783,11 @@ public final class FrameGate {
         prev = seen;
         prevCover = cover;
         standing = moving = picturesLeft = false;
-        autoWhy = autoMeasured = null;
+        autoWhy = autoMeasured = heldBack = null;
         lastEvery = every;
+        if (tapAt != NO_TAP && now - tapAt >= TAP_QUIET_MS) tapAt = NO_TAP;
+        // after the app's own tap, on the Pick One it tapped (issue #32)
+        boolean quiet = autoPick && tapAt != NO_TAP && need != Need.IDLE && !every;
         homeOff = seenOff = NOT_TRIED;
         if (ref == null) return read(now, null, true, "first");
 
@@ -509,7 +827,12 @@ public final class FrameGate {
             // what moved on the way here was the popup, not the idle screen
             if (atHome && heatBefore != null) homeHeat = heatBefore;
             if (onSeen && heatBefore != null) seenHeat = heatBefore;
-            return wait ? waitFor("another screen") : readOr(now, seen, null, true, "another screen", every);
+            if (wait) return waitFor("another screen");
+            if (holdMoving(now, seen, eager, every)) {
+                heldBack = "a moving screen";
+                return waitFor("another screen");
+            }
+            return readOr(now, seen, null, true, "another screen", every);
         }
         boolean some = false;
         for (int i = 0; i < changed.length; i++) {
@@ -519,6 +842,10 @@ public final class FrameGate {
         }
         if (wait) return waitFor("small popup");
         boolean due = eager || now - readAt >= Math.max(GAP_MS, brakeGapMs);
+        if (quiet && (need == Need.EVERY || calm < 0.1 * changed.length || (focus != null ? changedIn(focus, null) : some))) {
+            heldBack = "after the app's tap";
+            return Act.SKIP;
+        }
         if (every || need == Need.EVERY || (idle && idleReads < IDLE_READS) || calm < 0.1 * changed.length) {
             String why = every ? "fight expected" : need == Need.EVERY ? "unfinished" : idle && idleReads < IDLE_READS
                     ? "new idle screen" : "few calm tiles";
@@ -534,7 +861,11 @@ public final class FrameGate {
                 for (int i = watch[0] / TILE; i <= Math.min(tx - 1, (watch[2] - 1) / TILE); i++) left[j * tx + i] = false;
             return readOr(now, seen, left, false, "level", every);
         }
-        boolean[] still = verdict && focus != null ? pictures : null;
+        // the item icons' animation alone asks for no read, before the verdict too: the frame confirms the Pick One's
+        // first reading by its pixels (issue #32: 1.1.14 read the cards again 91 ms after the first sighting, for the
+        // icons alone, on 12 to 16 Pick Ones of every 72 s)
+        // with auto-pick off a Pick One not judged yet is read again: its second reading is the handlers' check
+        boolean[] still = focus != null && (verdict || autoPick) ? pictures : null;
         if (focus != null ? changedIn(focus, still) : some) {
             if (idle && !quick) due = now - readAt >= IDLE_SMALL_MS;
             // a Pick One not judged yet: its cards are read at the usual pace, braking or not
@@ -550,7 +881,7 @@ public final class FrameGate {
             return a;
         }
         boolean check = autoOnBattle();
-        if (now - deepAt >= (check ? AUTO_CHECK_MS : idle ? DEEP_IDLE_MS : DEEP_SCREEN_MS) && now - readAt >= brakeGapMs)
+        if (!quiet && now - deepAt >= (check ? AUTO_CHECK_MS : idle ? DEEP_IDLE_MS : DEEP_SCREEN_MS) && now - readAt >= brakeGapMs)
             return read(now, null, false, check ? AUTO_CHECK : "safety");
         if (still != null && changedIn(focus, null) && (eager || now - Math.max(readAt, picturesLeftAt) >= GAP_MS)) {
             picturesLeft = true;
@@ -565,8 +896,10 @@ public final class FrameGate {
      * taken for the battle screen as a look would take it (SKIP, HOME: see readOr).
      */
     public Act settled(long now) {
-        autoWhy = autoMeasured = null;
-        return readOr(now, prev, null, mass, waitWhy + ", held", lastEvery);
+        autoWhy = autoMeasured = heldBack = null;
+        Act a = readOr(now, prev, null, mass, waitWhy + ", held", lastEvery);
+        if (recorder != null) recorder.settled(now, lookId, a.ordinal(), why(a));
+        return a;
     }
 
     /** The last look's every (look()). */
@@ -683,11 +1016,22 @@ public final class FrameGate {
 
     /** @param pictures the icon tiles of the cards in focus (CardChange.pictures), row by row; null: none known */
     public boolean done(Need shown, int[][] focus, int[] level, boolean remember, boolean[] pictures) {
+        boolean recorded = recorder != null && reading;
+        long at = readAt;
+        boolean home = handled(shown, focus, level, remember, pictures);
+        // after the call: its tile tests (the signature's) go with it
+        if (recorded) recorder.done(at, lookId, shown.ordinal(), focus, level, remember, pictures);
+        return home;
+    }
+
+    private boolean handled(Need shown, int[][] focus, int[] level, boolean remember, boolean[] pictures) {
         seenKept = false;
         if (!reading || prev == null) return false;
         reading = false;
         boolean wasHome = atHome;
         long deepBefore = deepAt;
+        if (shown == Need.IDLE && level != null) learnSignature();
+        if (shown == Need.IDLE) tapAt = NO_TAP;
         if (shown == Need.IDLE) {
             if (readLearn != null) for (int i : readLearn) homeLoose[i] = true;
             else if (readMass && readOff == null) Arrays.fill(homeLoose, false);
@@ -733,7 +1077,8 @@ public final class FrameGate {
             // read in parts into the idle screen's own picture: that one is gone
             if (readIgnored != null) homeRef = homeHeat = null;
         }
-        screenNearHome = need != Need.IDLE && autoPick && homeWatch != null && nearHome(prev);
+        // by either test that takes a frame for the battle screen (nearBattle)
+        screenNearHome = need != Need.IDLE && autoPick && homeWatch != null && (nearHome(prev) || signMatch(prev));
         autoMeasured = null;
         seenKept = remember && shown == Need.SCREEN;
         if (seenKept) {
@@ -767,6 +1112,7 @@ public final class FrameGate {
      * popup over it (the opponent list), after a screen they do not know or one still unread (done()), and on HOME.
      */
     public void forgetSeen() {
+        if (recorder != null) recorder.simple(lastLook, GateRecorder.FORGET);
         if (onSeen && heat == seenHeat) heat = heat.clone();
         seenRef = seenHeat = null;
         seenCover = null;
@@ -845,6 +1191,7 @@ public final class FrameGate {
 
     private void goHome(long now) {
         forgetSeen();
+        tapAt = NO_TAP;
         ref = homeRef;
         refCover = homeCover;
         watch = homeWatch;
@@ -912,6 +1259,17 @@ public final class FrameGate {
 
     /** Tile (i, j) differs where neither picture is covered by the overlay. */
     private boolean differs(int[] a, int[] b, boolean[] coverA, boolean[] coverB, int i, int j) {
+        if (tileLog == null) return pixelsDiffer(a, b, coverA, coverB, i, j);
+        int t = j * tx + i, sa = stampOf(a, t), sb = stampOf(b, t);
+        if (sa <= 0 || sb <= 0) return pixelsDiffer(a, b, coverA, coverB, i, j);
+        int k = tileLog.known(sa, sb, t);
+        if (k >= 0) return k == 1;
+        boolean d = pixelsDiffer(a, b, coverA, coverB, i, j);
+        tileLog.compared(sa, sb, t, d);
+        return d;
+    }
+
+    private boolean pixelsDiffer(int[] a, int[] b, boolean[] coverA, boolean[] coverB, int i, int j) {
         int x0 = i * TILE / STEP_X, x1 = Math.min(cols, x0 + TILE / STEP_X);
         for (int y = j * TILE / STEP_Y, y1 = Math.min(rows, y + TILE / STEP_Y); y < y1; y++) {
             for (int o = y * cols + x0, e = y * cols + x1; o < e; o++) {
@@ -926,6 +1284,19 @@ public final class FrameGate {
 
     /** A pixel of the rectangle differs where the overlay covers neither picture. */
     private boolean differsIn(int[] rect, int[] a, int[] b, boolean[] coverA) {
+        if (tileLog == null) return pixelsDifferIn(rect, a, b, coverA);
+        // known by the pictures of the rectangle's first tile
+        int t = Math.min(ty - 1, Math.max(0, rect[1] / TILE)) * tx + Math.min(tx - 1, Math.max(0, rect[0] / TILE));
+        int sa = stampOf(a, t), sb = stampOf(b, t), n = tx * ty;
+        if (sa <= 0 || sb <= 0) return pixelsDifferIn(rect, a, b, coverA);
+        int k = tileLog.known(sa, sb, n);
+        if (k >= 0) return k == 1;
+        boolean d = pixelsDifferIn(rect, a, b, coverA);
+        tileLog.compared(sa, sb, n, d);
+        return d;
+    }
+
+    private boolean pixelsDifferIn(int[] rect, int[] a, int[] b, boolean[] coverA) {
         for (int y = (rect[1] + STEP_Y - 1) / STEP_Y; y < Math.min(rows, (rect[3] + STEP_Y - 1) / STEP_Y); y++)
             for (int x = (rect[0] + STEP_X - 1) / STEP_X; x < Math.min(cols, (rect[2] + STEP_X - 1) / STEP_X); x++)
                 if (differs(a[y * cols + x], b[y * cols + x])) {

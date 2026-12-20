@@ -85,6 +85,16 @@ public final class BugReport {
             }
         File[] shots = Store.failShotDir(c).listFiles((d, name) -> name.endsWith(".jpg"));
         if (shots != null) for (File f : shots) fixed.add(BugBundle.Part.of("failshots/" + f.getName(), f));
+        // the frame gate's input (engine/GateRecorder; replay: engine/GateReplay), with the minute still open while the
+        // service runs
+        CaptureService.flushGate(5000);
+        // the newest within a budget, so that the chunks never make the report too large (the oldest go first)
+        long otherBytes = 0;
+        for (BugBundle.Part p : fixed) otherBytes += p.bytes();
+        com.factsofplay.dungeonrush.engine.GateFiles.Selection gate = com.factsofplay.dungeonrush.engine.GateFiles.newestWithin(
+                com.factsofplay.dungeonrush.engine.GateFiles.files(Store.gateDir(c)),
+                com.factsofplay.dungeonrush.engine.GateFiles.reportBudget(otherBytes, BugBundle.MAX_BYTES));
+        for (File f : gate.kept) fixed.add(BugBundle.Part.of("gate/" + f.getName(), f));
 
         Map<String, List<File>> hours = journal.hours();
         final int photoCount = n;
@@ -96,7 +106,13 @@ public final class BugReport {
         final android.content.pm.PackageInfo pkg = pkgInfo;
         BugBundle.fit(BugBundle.dropSteps(hours.keySet()), BugBundle.MAX_BYTES, (kept, dropped) -> {
             JSONObject meta = new JSONObject();
-            meta.put("format", 1);
+            // 2: gate/<start epoch ms>.xz, the frame gate's recording (1.1.15)
+            meta.put("format", 2);
+            meta.put("gateChunks", gate.kept.size());
+            meta.put("gateMinutes", gate.minutes());
+            meta.put("gateBytes", gate.bytes);
+            // older chunks left out to stay within the budget (GateFiles.REPORT_BUDGET)
+            meta.put("gateChunksDropped", gate.dropped);
             // days ("2026-12-14") and hours of the newest day ("2026-12-15.08"); the oldest ones were left out so
             // the file fits a GitHub attachment
             meta.put("journalKept", new JSONArray(kept));

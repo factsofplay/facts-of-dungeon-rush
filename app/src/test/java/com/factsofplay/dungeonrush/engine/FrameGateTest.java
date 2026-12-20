@@ -67,6 +67,12 @@ public class FrameGateTest {
 
     final FrameGate g = new FrameGate();
     long t = 1000;
+    /** The frames looked at show a Pick One of a learned layout (FrameGate.pickOnes): read at once with auto-pick on. */
+    boolean pickShown;
+
+    {
+        g.pickOnes(() -> pickShown);
+    }
 
     Act look(int[] px, boolean eager, boolean every) {
         g.size(W, H);
@@ -88,9 +94,11 @@ public class FrameGateTest {
 
     /** A popup opens over the battle and is read: it has to stand for one look first. */
     void open(int[][] focus) {
+        pickShown = focus != null;
         assertEquals(Act.WAIT, look(popup(t, 1, 0)));
         t += 80;
         assertEquals(Act.READ, look(popup(t, 1, 0)));
+        pickShown = false;
         assertNull(g.ignored());
         assertFalse(g.done(Need.SCREEN, focus, null));
     }
@@ -267,9 +275,11 @@ public class FrameGateTest {
 
     /** A Pick One opens over the battle and is read whole, its icon tiles known. */
     void openPick() {
+        pickShown = true;
         assertEquals(Act.WAIT, look(animated(t, 0, 0)));
         t += 80;
         assertEquals(Act.READ, look(animated(t, 0, 0)));
+        pickShown = false;
         assertNull(g.ignored());
         assertFalse(g.done(Need.SCREEN, CARDS, null, false, pictures()));
     }
@@ -320,28 +330,54 @@ public class FrameGateTest {
         assertEquals("card changed", g.reason());
     }
 
-    /** Before the verdict (the confirming read) a change in the icons is read. */
+    /**
+     * Issue #32: before the verdict too, a frame whose cards changed in their icons alone is no read: the first
+     * reading is handed on again (AGAIN), and the handlers take it as the confirming second frame. 1.1.14 read the
+     * cards again for it, 91 ms after the first sighting, on nearly every Pick One.
+     */
     @Test
-    public void beforeTheVerdictTheIconsAreRead() {
+    public void beforeTheVerdictTheIconsAloneConfirmTheFirstReading() {
+        settleOnBattle(6000);
+        g.autoPick(true);
+        openPick();
+        t += 90;
+        assertEquals(Act.SKIP, look(animated(t, 0, 1), true, false));
+        assertEquals(Repeat.AGAIN, g.repeat(t));
+        assertTrue(g.picturesLeftUnread());
+        // a text row that changed is still read at once
+        t += 90;
+        assertEquals(Act.READ, look(animated(t, 5, 2), true, false));
+        assertEquals("card changed", g.reason());
+    }
+
+    /**
+     * With auto-pick off, a Pick One not judged yet is read again for its icons alone: that second reading is what the
+     * handlers confirm the first with (PickScreen), as in 1.1.14.
+     */
+    @Test
+    public void autoPickOffReadsAPickOneAgainBeforeItsVerdict() {
         settleOnBattle(6000);
         openPick();
-        t += 700;
-        assertEquals(Act.READ, look(animated(t, 0, 1)));
+        t += 90;
+        assertEquals(Act.READ, look(animated(t, 0, 1), true, false));
         assertEquals("card changed", g.reason());
         assertFalse(g.picturesLeftUnread());
     }
 
-    /** Another Pick One not judged yet (verdict(false)), or one read without its icons known: the icons are read again. */
+    /** A Pick One read without its icons known: the icons are read again. */
     @Test
     public void aNewPickOneOrUnknownIconsReadTheIconsAgain() {
         settleOnBattle(6000);
+        g.autoPick(true);
         openPick();
         g.verdict(true);
         t += 700;
         assertEquals(Act.SKIP, look(animated(t, 0, 1)));
         g.verdict(false);
         t += 200;
-        assertEquals(Act.READ, look(animated(t, 0, 2)));
+        assertEquals(Act.SKIP, look(animated(t, 0, 2)));   // not judged yet: the icons alone ask for no read either
+        t += 700;
+        assertEquals(Act.READ, look(animated(t, 3, 2)));
         g.done(Need.SCREEN, CARDS, null);            // icons not known
         g.verdict(true);
         t += 700;
@@ -353,8 +389,8 @@ public class FrameGateTest {
         assertEquals("small change", g.reason());
         g.done(Need.SCREEN, CARDS, null, false, pictures());
         t += 700;
-        assertEquals(Act.READ, look(animated(t, 7, 5)));
-        assertEquals("card changed", g.reason());
+        assertEquals(Act.SKIP, look(animated(t, 7, 5)));   // its icons known: their change alone is no read (issue #32)
+        assertTrue(g.picturesLeftUnread());
     }
 
     /** Issues #4 and #6: what was drawn for a screen goes after two frames without it, also when those are not read. */
@@ -1151,6 +1187,206 @@ public class FrameGateTest {
             t += 200;
         }
         assertTrue(g.reason(), g.reason().equals("level") || g.reason().equals("small change"));
+    }
+
+    // ---- issue #32: the battle screen by its signature, waiting for a moving screen, the app's tap ----
+
+    /** The battle with its label, rows 2-9 the room (80 of the 200 tiles) in its own colour, the fight over it. */
+    static int[] roomed(long t, int room) {
+        int[] p = levelledAt(t, 1, 1);
+        fill(p, 0, 2 * T, W, 10 * T, 0x182838 + room * 0x283818);
+        fight(p, t, 1);
+        return p;
+    }
+
+    /** A Pick One over the battle, chosen, then this frame: the first look at it that is not WAIT. */
+    Act pickAndBack(int[] back) {
+        open(CARDS);
+        t += 1000;
+        Act a;
+        while ((a = look(back)) == Act.WAIT) t += 80;
+        return a;
+    }
+
+    /**
+     * Auto-pick on, the battle screen read in two more rooms: the room tiles, off on both reads (SIGN_LEAVE), are out
+     * of its signature. The battle is in room 2 then.
+     */
+    void learnTwoRooms() {
+        settleOnLevelAt(1);
+        for (int room = 1; room <= 2; room++) {
+            assertEquals(Act.READ, pickAndBack(roomed(t, room)));
+            assertTrue(g.reason(), g.reason().startsWith("another screen"));
+            assertTrue(g.done(Need.IDLE, null, LEVEL));
+            assertTrue(g.signatureTiles() > 0);
+            inRoom(room, 6000);
+        }
+    }
+
+    /** The battle in a room for a while: its fight is learned as restless again. */
+    void inRoom(int room, long ms) {
+        for (long end = t + ms; t < end; t += 200)
+            if (look(roomed(t, room)) == Act.READ) g.done(Need.IDLE, null, LEVEL);
+    }
+
+    /**
+     * Issue #32 (1.1.14 log): after a Pick One the battle screen came back in another room, 10.7-62.0% off the kept one,
+     * and was read whole 180 times in 20 minutes. With the room tiles out of the signature it is taken unread.
+     */
+    @Test
+    public void autoPickKnowsTheBattleScreenInAnotherRoom() {
+        learnTwoRooms();
+        int sign = g.signatureTiles();
+        assertTrue("signature tiles " + sign, sign >= FrameGate.SIGN_MIN * 200 && sign <= 160);
+        assertEquals(Act.HOME, pickAndBack(roomed(t, 3)));
+        String skipped = g.autoPickSkipped();
+        assertNotNull(skipped);
+        assertTrue(skipped, skipped.startsWith("another screen (signature); off ") && skipped.endsWith(" signature tiles)"));
+        assertTrue(g.autoPickOff() <= 100 * FrameGate.AUTO_SHARE);
+        // the fight goes on in that room: nothing is read until the auto-pick check
+        for (int i = 0; i < 50; i++) {
+            t += 200;
+            Act a = look(roomed(t, 3));
+            assertTrue("look " + i + ": " + a + " " + g.reason(), a == Act.SKIP || a == Act.WAIT);
+        }
+        // a popup dims the signature tiles: read (once it stands, or AUTO_WAIT_MS later: the fight moves behind it)
+        t += 200;
+        Act a;
+        long from = t;
+        while ((a = look(popup(t, 1, 0))) == Act.WAIT) {
+            assertNull(g.autoPickSkipped());
+            t += 80;
+        }
+        assertEquals(Act.READ, a);
+        assertTrue(t - from <= FrameGate.AUTO_WAIT_MS + 80);
+        assertNull(g.autoPickSkipped());
+    }
+
+    /** Auto-pick off: the battle screen in another room is read as before. */
+    @Test
+    public void autoPickOffReadsTheBattleScreenInAnotherRoom() {
+        learnTwoRooms();
+        g.autoPick(false);
+        assertEquals(Act.READ, pickAndBack(roomed(t, 3)));
+        assertFalse(g.reason(), g.reason().contains("signature"));
+    }
+
+    /**
+     * A dimmed popup that still shows the level label is read as the battle screen: it teaches the signature nothing
+     * (most of it is off); three such reads in a row start the signature again.
+     */
+    @Test
+    public void aDimmedFrameWithTheLevelTeachesTheSignatureNothing() {
+        learnTwoRooms();
+        int sign = g.signatureTiles();
+        for (int i = 1; i <= FrameGate.SIGN_RESTART; i++) {
+            inRoom(1, 2000);
+            Act a;
+            // dimmed each time in another way: the one before (kept as the battle screen) is not taken for this one
+            while ((a = look(dimmed(roomed(t, 1), 0.1 + 0.25 * i))) == Act.WAIT) t += 80;   // up to AUTO_WAIT_MS
+            assertEquals(Act.READ, a);
+            g.done(Need.IDLE, null, LEVEL);
+            if (i < FrameGate.SIGN_RESTART) assertEquals(sign, g.signatureTiles());
+        }
+        assertEquals("started again from the last one", 0, g.signatureTiles());
+        // so the battle screen in another room is read again
+        inRoom(1, 6000);
+        assertEquals(Act.READ, pickAndBack(roomed(t, 4)));
+    }
+
+    /** The frame with every channel times f. */
+    static int[] dimmed(int[] p, double f) {
+        int[] o = new int[p.length];
+        for (int i = 0; i < p.length; i++) {
+            int c = p[i];
+            o[i] = (int) ((c >> 16 & 255) * f) << 16 | (int) ((c >> 8 & 255) * f) << 8 | (int) ((c & 255) * f);
+        }
+        return o;
+    }
+
+    /** Idle reads without the level label teach no signature; another screen size forgets it. */
+    @Test
+    public void onlyTheBattleScreenWithItsLevelMakesASignature() {
+        settleOnBattle(6000);
+        assertEquals(0, g.signatureTiles());
+        FrameGateTest u = new FrameGateTest();
+        u.learnTwoRooms();
+        u.g.size(W, H + 64);
+        assertEquals(0, u.g.signatureTiles());
+    }
+
+    /** A popup whose frames keep changing, auto-pick on: it waits up to AUTO_WAIT_MS for a standing frame. */
+    @Test
+    public void autoPickWaitsLongerForAMovingScreen() {
+        for (boolean pickOne : new boolean[]{false, true}) {
+            FrameGateTest u = new FrameGateTest();
+            u.settleOnLevelAt(1);
+            u.g.pickOnes(() -> pickOne);
+            long from = u.t;
+            Act a;
+            int i = 0, held = 0;
+            while ((a = u.look(popup(u.t, i++ % 2 == 0 ? 0.6 : 1, 0))) == Act.WAIT) {
+                if ("a moving screen".equals(u.g.heldBack())) held++;
+                u.t += 80;
+            }
+            assertEquals(Act.READ, a);
+            long waited = u.t - from;
+            if (pickOne) {
+                assertTrue("waited " + waited, waited <= FrameGate.MAX_WAIT_MS + 80);
+                assertEquals(0, held);
+            } else {
+                assertTrue("waited " + waited, waited > FrameGate.MAX_WAIT_MS + 80 && waited <= FrameGate.AUTO_WAIT_MS + 80);
+                assertTrue(held > 0);
+            }
+        }
+    }
+
+    /**
+     * Issue #32: after the app's own tap the pressed button and the closing cards changed the Pick One, and 1.1.14 read
+     * them 185 ms later. Not now, for TAP_QUIET_MS; a screen that comes and stands (the rarity confirmation) is read.
+     */
+    @Test
+    public void afterTheAppsTapThePickOneIsNotRead() {
+        settleOnLevelAt(1);
+        openPick();
+        g.verdict(true);
+        g.tapped(t);
+        long tap = t;
+        t += 200;
+        assertEquals(Act.SKIP, look(animated(t, 5, 0)));
+        assertEquals("after the app's tap", g.heldBack());
+        assertEquals(Repeat.NONE, g.repeat(t));
+        // a dialog over it: read once it stands
+        int[] dialog = animated(t, 5, 0);
+        fill(dialog, 0, 0, W, 12 * T, 0x303050);
+        t += 80;
+        Act a;
+        while ((a = look(dialog)) != Act.READ) {
+            assertTrue(a.toString(), a == Act.WAIT);
+            t += 80;
+        }
+        assertTrue(t - tap < FrameGate.TAP_QUIET_MS);
+        g.done(Need.SCREEN, null, null);
+        // the dialog's own change while the quiet time lasts: not read; after it, read
+        t += 80;
+        int[] pressed = dialog.clone();
+        fill(pressed, 2 * T, 14 * T, 4 * T, 15 * T, 0xFFFFFF);
+        assertEquals(Act.SKIP, look(pressed));
+        t = tap + FrameGate.TAP_QUIET_MS;
+        while ((a = look(pressed)) != Act.READ) {
+            assertEquals(Act.WAIT, a);              // the usual pace after the dialog's read
+            assertTrue(t - tap < FrameGate.TAP_QUIET_MS + FrameGate.GAP_MS);
+            t += 80;
+        }
+        // auto-pick off: no quiet time
+        FrameGateTest u = new FrameGateTest();
+        u.settleOnLevelAt(1);
+        u.g.autoPick(false);
+        u.openPick();
+        u.g.verdict(true);
+        u.g.tapped(u.t);
+        u.t += 700;
+        assertEquals(Act.READ, u.look(animated(u.t, 5, 0)));
     }
 
     @Test

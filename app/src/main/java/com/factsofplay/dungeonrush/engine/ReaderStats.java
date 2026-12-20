@@ -27,6 +27,10 @@ public final class ReaderStats {
     private final java.util.Map<String, Integer> autoSkipped = new java.util.HashMap<>();
     private final java.util.Map<String, double[]> autoOff = new java.util.HashMap<>();
     private int autoChecks, autoFound;
+    /** The battle screen's signature (FrameGate.signatureTiles, signatureRestarts, signatureRejects): tiles, totals since the start. */
+    private int signTiles, signRestarts, signRejects;
+    /** Looks the frame gate held back for issue #32's rules (FrameGate.heldBack), by rule. */
+    private final java.util.Map<String, Integer> held = new java.util.HashMap<>();
     private long fightNanos;
     private long gateNanos, bitmapNanos, handlerNanos;
     /** How often each tile (row by row, tilesAcross in a row) kept the battle screen from being known (issue #15). */
@@ -48,6 +52,7 @@ public final class ReaderStats {
         autoSkipped.clear();
         autoOff.clear();
         autoChecks = autoFound = 0;
+        held.clear();
         fightNanos = 0;
         gateNanos = bitmapNanos = handlerNanos = 0;
         homeOffTiles.clear();
@@ -111,6 +116,18 @@ public final class ReaderStats {
         if (auto != null) autoPickSkipped(auto, off);
         else if (home) known();
         else skipped();
+    }
+
+    /** A look the gate held back (FrameGate.heldBack: "after the app's tap", "a moving screen"); null: none. */
+    public void heldBack(String why) {
+        if (why != null) held.merge(why, 1, Integer::sum);
+    }
+
+    /** The battle screen's signature as the gate has it now: tiles in it, restarts and rejected battle reads since the start. */
+    public void signature(int tiles, int restarts, int rejects) {
+        signTiles = tiles;
+        signRestarts = restarts;
+        signRejects = rejects;
     }
 
     /** The battle screen read while auto-pick is on, to find a popup taken for it (FrameGate.AUTO_CHECK): found one. */
@@ -193,6 +210,9 @@ public final class ReaderStats {
                 + (whyWhole.isEmpty() ? "" : "; whole reads for: " + tally(whyWhole))
                 + (whyParts.isEmpty() ? "" : "; parts for: " + tally(whyParts))
                 + autoPart()
+                + (held.isEmpty() ? "" : "; looks held back, not read: " + tally(held))
+                + (signTiles == 0 && signRestarts == 0 && signRejects == 0 ? "" : "; battle screen signature " + signTiles
+                + " tiles, since the start restarts " + signRestarts + ", rejected learns " + signRejects)
                 + offTiles()
                 + cards.part()
                 + picks.part(cpuMs)

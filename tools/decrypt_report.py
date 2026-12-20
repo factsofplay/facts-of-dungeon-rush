@@ -4,7 +4,9 @@
     python3 tools/decrypt_report.py REPORT.zip --key ~/.config/factsofplay/bugreport/private.pem [--out DIR]
 
 Writes DIR/inner.zip (the decrypted report as it was zipped on the phone) and DIR/report/ (its files: report.json,
-message.txt, photos/, failshots/, journal/). DIR defaults to the report's name without .zip.
+message.txt, photos/, failshots/, journal/, and from report.json's bugReport.format 2 on gate/: the frame gate's
+recording, one xz chunk a minute; replay it with the app's engine.GateReplay). DIR defaults to the report's name
+without .zip.
 
 Needs the `cryptography` package (Debian/Ubuntu: apt install python3-cryptography; otherwise pip install cryptography).
 
