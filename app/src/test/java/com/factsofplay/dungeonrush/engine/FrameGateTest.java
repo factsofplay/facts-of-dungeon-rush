@@ -810,6 +810,349 @@ public class FrameGateTest {
         assertEquals("another screen; home off 2-10%", g.reason());
     }
 
+    // ---- auto-pick (issue #26): the battle screen is not read ----
+
+    /** The battle with its level label and its title at a stage (titled). */
+    static int[] levelledAt(long t, int level, int stage) {
+        int[] p = levelled(t, level);
+        fill(p, 2 * T, T, 8 * T, 2 * T, 0x101010 + stage * 0x303030);
+        return p;
+    }
+
+    void settleOnLevelAt(int stage) {
+        for (long end = t + 8000; t < end; t += 200)
+            if (look(levelledAt(t, 1, stage)) == Act.READ) g.done(Need.IDLE, null, LEVEL);
+        g.autoPick(true);
+    }
+
+    /** A new forge level, a counter, the safety read: none is read; the battle screen is read once a minute. */
+    @Test
+    public void autoPickLeavesTheBattleScreenUnread() {
+        settleOnLevelAt(1);
+        long from = t;
+        Act a;
+        while ((a = look(levelledAt(t, 3, 1))) != Act.READ && g.autoPickSkipped() == null && t - from < 5000) t += 200;
+        assertEquals(Act.SKIP, a);
+        assertOff("level", 0, 0, g.autoPickSkipped());
+        assertEquals("level", g.autoPickWhy());
+        assertEquals(0.0, g.autoPickOff(), 0);
+        int reads = 0;
+        for (long end = t + 70_000; t < end; t += 500) {
+            a = look(levelledAt(t, 3 + (int) (t / 7000 % 2), 1));
+            if (a == Act.READ) {
+                reads++;
+                assertEquals(FrameGate.AUTO_CHECK, g.reason());
+                assertNull(g.ignored());
+                g.done(Need.IDLE, null, LEVEL);
+            }
+        }
+        assertEquals(1, reads);
+        g.autoPick(false);
+        t += 200;
+        from = t;
+        // off: as before, the new level is read (by a safety read, when one is due first)
+        while ((a = look(levelledAt(t, 5, 1))) != Act.READ) {
+            assertNull(g.autoPickSkipped());
+            assertTrue(t - from < 6000);
+            t += 200;
+        }
+        assertTrue(g.reason(), g.reason().equals("level") || g.reason().equals("safety"));
+    }
+
+    /** After a Pick One the battle screen at another stage (2-10% off) is back without a read; a popup is still read. */
+    @Test
+    public void autoPickTakesTheBattleScreenBackUnread() {
+        settleOnLevelAt(1);
+        open(CARDS);
+        assertReadOff("another screen", 90, 100, g.reason());
+        t += 1000;
+        Act a;
+        while ((a = look(levelledAt(t, 1, 2))) == Act.WAIT) t += 80;
+        assertEquals(Act.HOME, a);
+        assertOff("another screen", 2.1, 10, g.autoPickSkipped());
+        for (int i = 0; i < 30; i++) {
+            t += 200;
+            a = look(levelledAt(t, 1, 2));
+            assertTrue("look " + i + ": " + a, a == Act.SKIP || a == Act.WAIT);
+        }
+        t += 200;
+        assertEquals(Act.WAIT, look(popup(t, 1, 0)));
+        t += 80;
+        assertEquals(Act.READ, look(popup(t, 1, 0)));
+        assertNull(g.autoPickSkipped());
+    }
+
+    /** Small changes that add up to more than AUTO_SHARE of the battle screen are read, whole. */
+    @Test
+    public void autoPickReadsChangesThatAddUp() {
+        settleOnLevelAt(1);
+        int[] one = levelledAt(t, 1, 1);
+        fill(one, 0, 12 * T, W, 13 * T, 0xFFFFFF);  // 10 of about 157 calm tiles
+        long from = t;
+        Act a;
+        while ((a = look(one)) != Act.READ && g.autoPickSkipped() == null && t - from < 10_000) t += 200;
+        assertEquals(Act.SKIP, a);
+        assertOff("small change", 2.1, 10, g.autoPickSkipped());
+        int[] two = one.clone();
+        fill(two, 0, 13 * T, W, 14 * T, 0xFFFFFF);  // 10 more
+        t += 200;
+        from = t;
+        while ((a = look(two)) != Act.READ && t - from < 10_000) {
+            assertNull(g.autoPickSkipped());
+            t += 200;
+        }
+        assertReadOff("small change", 10.1, 35, g.reason());
+        assertNull(g.ignored());
+        assertEquals(1, g.autoPickTaken());
+        assertTrue(g.autoPickTakenAt() > 0);
+        g.done(Need.IDLE, null, LEVEL);
+    }
+
+    /** A screen without a forge level is no battle screen: auto-pick changes nothing there. */
+    @Test
+    public void autoPickLeavesOtherIdleScreensAsTheyWere() {
+        settleOnBattle(6000);
+        g.autoPick(true);
+        open(null);
+        t += 2000;
+        assertEquals(Act.HOME, look(battle(t, 1)));
+        assertNull(g.autoPickSkipped());
+        t += 700;
+        Act a;
+        while ((a = look(battle(t, 1))) != Act.READ) t += 200;
+        assertNotNull(g.ignored());
+        assertEquals(-1, g.autoPickTakenAt());
+    }
+
+    /** An expected fight is not taken for the battle screen either. */
+    @Test
+    public void autoPickReadsAnExpectedFight() {
+        settleOnLevelAt(1);
+        open(CARDS);
+        t += 1000;
+        Act a;
+        while ((a = look(levelledAt(t, 1, 2), false, true)) == Act.WAIT) t += 80;
+        assertEquals(Act.READ, a);
+        assertEquals("another screen", g.reason().substring(0, 14));
+    }
+
+    /** "why; off 3.8% (6 of 157 calm tiles)" with the % between lo and hi and the same as the tiles give. */
+    static void assertOff(String why, double lo, double hi, String text) {
+        assertNotNull(why + ": not taken for the battle screen", text);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(why)
+                + "; off (\\d+\\.\\d)% \\((\\d+) of (\\d+) calm tiles\\)").matcher(text);
+        assertTrue(text, m.matches());
+        checkOff(text, m, lo, hi);
+    }
+
+    /** A read's reason "why[; ...]; auto-pick: battle screen off 25.5% (40 of 157 calm tiles)", the % between lo and hi. */
+    static double assertReadOff(String why, double lo, double hi, String reason) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(why)
+                + "(; [^;]*)?; auto-pick: battle screen off (\\d+\\.\\d)% \\((\\d+) of (\\d+) calm tiles\\)").matcher(reason);
+        assertTrue(reason, m.matches());
+        return checkOff(reason, m, lo, hi);
+    }
+
+    private static double checkOff(String text, java.util.regex.Matcher m, double lo, double hi) {
+        int g = m.groupCount();
+        double pct = Double.parseDouble(m.group(g - 2));
+        int off = Integer.parseInt(m.group(g - 1)), calm = Integer.parseInt(m.group(g));
+        assertEquals(text, 100.0 * off / calm, pct, 0.05);
+        assertTrue(text, pct >= lo && pct <= hi);
+        return pct;
+    }
+
+    /** The battle with a box of opaque tiles over it (cols x0..x1-1, rows y0..y1-1). */
+    static int[] boxed(long t, int x0, int y0, int x1, int y1) {
+        int[] p = levelledAt(t, 1, 1);
+        fill(p, x0 * T, y0 * T, x1 * T, y1 * T, 0x202060);
+        return p;
+    }
+
+    /**
+     * A popup that comes in one step and stands, over 13 to 32% of the battle screen's calm tiles (the item popups of
+     * the issue's journals: 10-35% off): read at once, auto-pick on or off, with how far it was in the reason.
+     */
+    @Test
+    public void autoPickReadsAStandingSmallPopup() {
+        int[][] boxes = {{0, 11, 10, 13}, {0, 11, 10, 14}, {0, 11, 10, 15}, {0, 11, 10, 16}, {1, 10, 9, 15}, {3, 11, 7, 15}};
+        for (boolean auto : new boolean[]{true, false})
+            for (int[] b : boxes) {
+                FrameGateTest u = new FrameGateTest();
+                u.settleOnLevelAt(1);
+                u.g.autoPick(auto);
+                String box = "auto-pick " + auto + ", box " + java.util.Arrays.toString(b);
+                long from = u.t;
+                Act a;
+                while ((a = u.look(boxed(u.t, b[0], b[1], b[2], b[3]))) != Act.READ) {
+                    assertNull(box, u.g.autoPickSkipped());
+                    assertTrue(box + " unread", u.t - from < 1000);
+                    u.t += 200;
+                }
+                String why = u.g.reason();
+                assertTrue(box + ": " + why, why.startsWith("small popup") || why.startsWith("another screen"));
+                if (auto) assertReadOff(why.startsWith("small popup") ? "small popup" : "another screen", 10.1, 100, why);
+                else assertFalse(why, why.contains("auto-pick"));
+            }
+    }
+
+    /** A held frame (no frame after a WAIT) close to the battle screen is not read with auto-pick on; off: as before. */
+    @Test
+    public void autoPickTakesAHeldFrameForTheBattleScreen() {
+        for (boolean auto : new boolean[]{true, false}) {
+            FrameGateTest u = new FrameGateTest();
+            u.settleOnLevelAt(1);
+            u.g.autoPick(auto);
+            int[] one = boxed(u.t, 0, 12, 10, 13);
+            fill(one, 0, 13 * T, 4 * T, 14 * T, 0x202060);   // 14 of about 157 calm tiles: a small popup's first step
+            assertEquals(Act.WAIT, u.look(one));
+            u.t += 300;
+            u.g.settled(u.t);
+            if (auto) {
+                assertOff("small popup, held", 2.1, 10, u.g.autoPickSkipped());
+                for (int i = 0; i < 10; i++) {
+                    u.t += 200;
+                    assertEquals(Act.SKIP, u.look(one));
+                }
+            } else {
+                assertNull(u.g.autoPickSkipped());
+                assertEquals("small popup, held", u.g.reason());
+            }
+        }
+    }
+
+    /** Auto-pick: after a popup the battle screen read once with its forge level is the battle screen; off: twice. */
+    @Test
+    public void autoPickTakesTheBattleScreenAfterOneRead() {
+        for (boolean auto : new boolean[]{true, false}) {
+            FrameGateTest u = new FrameGateTest();
+            u.settleOnLevelAt(1);
+            u.g.autoPick(auto);
+            u.open(CARDS);
+            u.t += 1000;
+            int[] back = boxed(u.t, 0, 12, 10, 14);   // more than AUTO_SHARE off the battle screen read before
+            Act a;
+            while ((a = u.look(back)) == Act.WAIT) u.t += 80;
+            assertEquals(Act.READ, a);
+            assertTrue(u.g.reason(), u.g.reason().startsWith("another screen"));
+            assertEquals(auto, u.g.done(Need.IDLE, null, LEVEL));
+            int reads = 0;
+            for (int i = 0; i < 20; i++) {
+                u.t += 200;
+                if (u.look(back) == Act.READ) {
+                    reads++;
+                    assertEquals("new idle screen", u.g.reason());
+                    assertTrue(u.g.done(Need.IDLE, null, LEVEL));
+                }
+            }
+            assertEquals(auto ? 0 : 1, reads);
+        }
+    }
+
+    /** A screen with no forge level found, close to the battle screen read before: back to it through "new idle screen". */
+    @Test
+    public void autoPickTakesANewIdleScreenForTheBattleScreen() {
+        settleOnLevelAt(1);
+        open(CARDS);
+        t += 1000;
+        int[] back = boxed(t, 0, 12, 10, 14);
+        Act a;
+        while ((a = look(back)) == Act.WAIT) t += 80;
+        assertEquals(Act.READ, a);
+        assertFalse(g.done(Need.IDLE, null, null));   // the label hidden
+        long from = t;
+        while ((a = look(levelledAt(t, 1, 2))) != Act.HOME) {
+            assertTrue(a.toString(), a == Act.SKIP || a == Act.WAIT);
+            assertTrue(t - from < 3000);
+            t += 200;
+        }
+        assertOff("new idle screen", 2.1, 10, g.autoPickSkipped());
+    }
+
+    /**
+     * Tiles that moved a while ago and stand now (the fight's edge after a wave) change most of the calm ones at once:
+     * still close to the battle screen, whose calm tiles leave them out, and not read with auto-pick on.
+     */
+    @Test
+    public void autoPickTakesAMassChangeOfWarmTilesForTheBattleScreen() {
+        java.util.function.LongFunction<int[]> moving = at -> {
+            int[] p = levelledAt(at, 1, 1);
+            Random r = new Random(at);
+            int row = 11 + (int) (at / 200 % 6);   // one row of six at each look
+            for (int x = 0; x < W; x += 16) fill(p, x, row * T, x + 16, row * T + T, r.nextInt(0xFFFFFF));
+            return p;
+        };
+        for (long end = t + 8000; t < end; t += 200)
+            if (look(moving.apply(t)) == Act.READ) g.done(Need.IDLE, null, LEVEL);
+        g.autoPick(true);
+        int[] stands = levelledAt(t, 1, 1);
+        fill(stands, 0, 11 * T, W, 17 * T, 0x123456);   // 60 tiles, about 38% of the tiles calm for a change
+        long from = t;
+        Act a;
+        while ((a = look(stands)) != Act.READ && g.autoPickSkipped() == null) {
+            assertTrue(t - from < 40_000);
+            t += 200;
+        }
+        assertEquals(Act.SKIP, a);
+        assertOff("another screen", 0, 2, g.autoPickSkipped());
+    }
+
+    /**
+     * A popup close to the battle screen (2-10% off) is taken for it until the auto-pick check finds it: from then on the
+     * gate is on that screen, and a change on it is read, not taken for the battle screen again.
+     */
+    @Test
+    public void autoPickCheckThatFindsAScreenLeavesTheBattleScreen() {
+        settleOnLevelAt(1);
+        while (look(levelledAt(t, 1, 1)) != Act.READ) t += 500;
+        assertEquals(FrameGate.AUTO_CHECK, g.reason());
+        g.done(Need.IDLE, null, LEVEL);
+        t += 500;
+        int[] box = boxed(t, 0, 12, 8, 13);   // 8 tiles, about 5% off
+        int taken = 0;
+        while (look(box) != Act.READ) {
+            if (g.autoPickSkipped() != null) taken++;
+            t += 500;
+        }
+        assertEquals(FrameGate.AUTO_CHECK, g.reason());
+        assertEquals(1, taken);
+        assertFalse(g.done(Need.SCREEN, null, null));
+        int[] changed = box.clone();
+        fill(changed, 2 * T, 12 * T, 3 * T, 13 * T, 0xE0E0E0);   // a value on it changes
+        long from = t;
+        Act a;
+        while ((a = look(changed)) != Act.READ) {
+            assertNull(g.autoPickSkipped());
+            assertTrue(a.toString(), a == Act.SKIP || a == Act.WAIT);
+            assertTrue(t - from < 2000);
+            t += 200;
+        }
+        assertEquals("small change", g.reason());
+    }
+
+    /** Auto-pick switched off after a change was taken for the battle screen: the change is read as before. */
+    @Test
+    public void autoPickOffReadsWhatItLeftUnread() {
+        settleOnLevelAt(1);
+        while (look(levelledAt(t, 1, 1)) != Act.READ) t += 500;
+        assertEquals(FrameGate.AUTO_CHECK, g.reason());
+        g.done(Need.IDLE, null, LEVEL);
+        t += 200;
+        long from = t;
+        while (look(levelledAt(t, 3, 1)) != Act.SKIP || g.autoPickSkipped() == null) {
+            assertTrue(t - from < 6000);
+            t += 200;
+        }
+        g.autoPick(false);
+        from = t;
+        Act a;
+        while ((a = look(levelledAt(t, 3, 1))) != Act.READ) {
+            assertTrue(t - from < 6000);
+            t += 200;
+        }
+        assertTrue(g.reason(), g.reason().equals("level") || g.reason().equals("small change"));
+    }
+
     @Test
     public void afterAResetTheNextFrameIsReadWhole() {
         settleOnBattle(6000);

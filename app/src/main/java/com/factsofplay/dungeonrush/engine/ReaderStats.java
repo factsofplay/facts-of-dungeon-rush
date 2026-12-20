@@ -20,6 +20,13 @@ public final class ReaderStats {
     /** Why each whole and part read was asked for (FrameGate.reason), counted. */
     private final java.util.Map<String, Integer> whyWhole = new java.util.HashMap<>(), whyParts = new java.util.HashMap<>();
     private int skipped, known, seenAgain, estimates;
+    /**
+     * Auto-pick (FrameGate.autoPick): the reads the battle screen did not get, by the read each stands for, with the
+     * nearest and farthest the frames were off the battle screen (%); its checks.
+     */
+    private final java.util.Map<String, Integer> autoSkipped = new java.util.HashMap<>();
+    private final java.util.Map<String, double[]> autoOff = new java.util.HashMap<>();
+    private int autoChecks, autoFound;
     private long fightNanos;
     private long gateNanos, bitmapNanos, handlerNanos;
     /** How often each tile (row by row, tilesAcross in a row) kept the battle screen from being known (issue #15). */
@@ -38,6 +45,9 @@ public final class ReaderStats {
         whyWhole.clear();
         whyParts.clear();
         skipped = known = seenAgain = estimates = 0;
+        autoSkipped.clear();
+        autoOff.clear();
+        autoChecks = autoFound = 0;
         fightNanos = 0;
         gateNanos = bitmapNanos = handlerNanos = 0;
         homeOffTiles.clear();
@@ -72,6 +82,41 @@ public final class ReaderStats {
     public void known() {
         skipped++;
         known++;
+    }
+
+    /**
+     * ... because auto-pick is on and the frame was taken for the battle screen (FrameGate.autoPickWhy).
+     *
+     * @param off how far it was off the battle screen, in % of its calm tiles (FrameGate.autoPickOff)
+     */
+    public void autoPickSkipped(String why, double off) {
+        skipped++;
+        autoSkipped.merge(why, 1, Integer::sum);
+        double[] r = autoOff.get(why);
+        if (r == null) autoOff.put(why, new double[]{off, off});
+        else {
+            r[0] = Math.min(r[0], off);
+            r[1] = Math.max(r[1], off);
+        }
+    }
+
+    /**
+     * A frame the gate did not read (FrameGate SKIP, WAIT or HOME), as the gate said.
+     *
+     * @param home  the battle screen was back (HOME)
+     * @param auto  FrameGate.autoPickWhy: the read auto-pick left out; null: none
+     * @param off   FrameGate.autoPickOff
+     */
+    public void unread(boolean home, String auto, double off) {
+        if (auto != null) autoPickSkipped(auto, off);
+        else if (home) known();
+        else skipped();
+    }
+
+    /** The battle screen read while auto-pick is on, to find a popup taken for it (FrameGate.AUTO_CHECK): found one. */
+    public void autoPickCheck(boolean found) {
+        autoChecks++;
+        if (found) autoFound++;
     }
 
     /** ... because the screen seen before was back (FrameGate BACK: an opponent's profile after an item popup), its lines kept. */
@@ -147,6 +192,7 @@ public final class ReaderStats {
                 gateNanos / 1e6 / all, cpuMs / 1000.0 / Math.max(wallS, 0.001), cpuMs / all, wallS)
                 + (whyWhole.isEmpty() ? "" : "; whole reads for: " + tally(whyWhole))
                 + (whyParts.isEmpty() ? "" : "; parts for: " + tally(whyParts))
+                + autoPart()
                 + offTiles()
                 + cards.part()
                 + picks.part(cpuMs)
@@ -154,6 +200,22 @@ public final class ReaderStats {
                 + String.format(Locale.US, "; looking thread: looks %.1f s, bitmaps %.1f s, screen handlers %.1f s",
                 gateNanos / 1e9, bitmapNanos / 1e9, handlerNanos / 1e9)
                 + (estimates == 0 ? "" : String.format(Locale.US, "; PvP estimates %d, their fights %.1f s on the looking thread", estimates, fightNanos / 1e9));
+    }
+
+    /**
+     * "; auto-pick, battle screen not read 40 (small change (off 0.0-3.8%) 30, ...), checks 1, a screen found by them 0".
+     */
+    private String autoPart() {
+        if (autoSkipped.isEmpty() && autoChecks == 0) return "";
+        int n = 0;
+        java.util.Map<String, Integer> shown = new java.util.HashMap<>();
+        for (java.util.Map.Entry<String, Integer> e : autoSkipped.entrySet()) {
+            n += e.getValue();
+            double[] r = autoOff.get(e.getKey());
+            shown.put(e.getKey() + String.format(Locale.US, "; off %.1f-%.1f%%", r[0], r[1]), e.getValue());
+        }
+        return "; auto-pick, battle screen not read " + n + (shown.isEmpty() ? "" : " (" + tally(shown) + ")")
+                + ", checks " + autoChecks + ", a screen found by them " + autoFound;
     }
 
     /** The tiles most often off: "; battle screen off at (64 px tiles, x,y): 640,192 12, 0,2560 9" (8 at most). */

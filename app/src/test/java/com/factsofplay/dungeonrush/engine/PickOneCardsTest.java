@@ -21,22 +21,27 @@ public class PickOneCardsTest {
         return new PaddleOcr.Line(text, score, text.length(), new float[]{l, t, r, t, r, b, l, b});
     }
 
-    /** Headers, two cards, two Choose buttons. */
+    /**
+     * Headers, two cards, two Choose buttons; the level badges last (13 left, 14 right), each level the one the card's
+     * main stat gives (ItemMath.levelFits).
+     */
     static List<PaddleOcr.Line> lines(String rightStat, float rightScore) {
         List<PaddleOcr.Line> o = new ArrayList<>();
         o.add(line("Equipped", 0.99f, 60, 100, 140, 120));
         o.add(line("Found", 0.99f, 260, 100, 330, 120));
         o.add(line("Rare", 0.99f, 70, 140, 120, 160));
         o.add(line("Epic", 0.99f, 270, 140, 320, 160));
-        o.add(line("Iron Ring", 0.99f, 50, 180, 150, 200));
-        o.add(line("Gold Ring", 0.99f, 250, 180, 350, 200));
-        o.add(line("Damage 1.00K", 0.99f, 40, 220, 160, 240));
-        o.add(line("Damage 2.00K", 0.99f, 240, 220, 360, 240));
+        o.add(line("Iron Helm", 0.99f, 50, 180, 150, 200));
+        o.add(line("Gold Helm", 0.99f, 250, 180, 350, 200));
+        o.add(line("Health 1.00K", 0.99f, 40, 220, 160, 240));
+        o.add(line("Health 2.00K", 0.99f, 240, 220, 360, 240));
         o.add(line("+5.00% Attack Speed", 0.99f, 30, 260, 170, 280));
         o.add(line(rightStat, rightScore, 230, 260, 370, 280));
         o.add(line("X 1.00T", 0.99f, 60, 300, 140, 320));
         o.add(line("Choose", 0.99f, 60, 350, 140, 380));
         o.add(line("Choose", 0.99f, 260, 350, 340, 380));
+        o.add(line("Lvl 81", 0.95f, 70, 162, 130, 176));
+        o.add(line("Lvl 27", 0.95f, 270, 162, 330, 176));
         return o;
     }
 
@@ -195,7 +200,7 @@ public class PickOneCardsTest {
         assertEquals("the right card alone", 1, det.runs);
         assertEquals("cards", o.result.mode);
         String kept = o.text();
-        assertTrue(kept, kept.contains("Iron Ring") && kept.contains("+5.00% Attack Speed") && kept.contains("Choose"));
+        assertTrue(kept, kept.contains("Iron Helm") && kept.contains("Lvl 81") && kept.contains("+5.00% Attack Speed") && kept.contains("Choose"));
         assertFalse("the power row follows the player, not the item", kept.contains("1.00T"));
         assertEquals(o.boxes.size(), o.kept.size());
     }
@@ -211,8 +216,8 @@ public class PickOneCardsTest {
         PickOneRead.Outcome o = read(pr, lower, new NoText(), null);
         assertTrue(o.leftKnown);
         int before = -1, after = -1;
-        for (PickParser.Box b : read(pr, px, new NoText(), null).kept) if (b.text.equals("Iron Ring")) before = b.t;
-        for (PickParser.Box b : o.kept) if (b.text.equals("Iron Ring")) after = b.t;
+        for (PickParser.Box b : read(pr, px, new NoText(), null).kept) if (b.text.equals("Iron Helm")) before = b.t;
+        for (PickParser.Box b : o.kept) if (b.text.equals("Iron Helm")) after = b.t;
         assertEquals(before + 12, after);
         // one stroke of a value differs: read again
         int[] changed = px.clone();
@@ -240,8 +245,8 @@ public class PickOneCardsTest {
         // no Choose buttons: nothing learned at all
         PickOneRead fresh = new PickOneRead();
         List<PaddleOcr.Line> noButtons = lines();
-        noButtons.remove(noButtons.size() - 1);
-        noButtons.remove(noButtons.size() - 1);
+        noButtons.remove(12);
+        noButtons.remove(11);
         fresh.learn(noButtons, px, W, H, true, null);
         assertFalse(fresh.known());
         assertEquals("no layout", fresh.read(null, px, W, H, PaddleOcr.LIVE, new NoText(), null, new String[0], null, new String[0], null).fallback);
@@ -254,7 +259,7 @@ public class PickOneCardsTest {
         assertEquals("low score", PickOneRead.unsure(OcrWords.boxes(low), low));
         // a level badge read as unsure as a whole read reads it: no reason to read the whole frame
         List<PaddleOcr.Line> badge = lines();
-        badge.add(line("Lvl 12", 0.8f, 280, 160, 320, 175));
+        badge.set(14, line("Lvl 27", 0.8f, 270, 162, 330, 176));
         assertNull(PickOneRead.unsure(OcrWords.boxes(badge), badge));
         List<PaddleOcr.Line> lost = lines("+6.00%", 0.99f);
         assertEquals("unreadable line", PickOneRead.unsure(OcrWords.boxes(lost), lost));
@@ -262,8 +267,21 @@ public class PickOneCardsTest {
         none.remove(1);
         assertEquals("not parsed", PickOneRead.unsure(OcrWords.boxes(none), none));
         List<PaddleOcr.Line> level = lines();
-        level.add(line("Lvl 1108", 0.95f, 70, 162, 130, 176));
+        level.set(13, line("Lvl 1108", 0.95f, 70, 162, 130, 176));
         assertEquals("level out of range", PickOneRead.unsure(OcrWords.boxes(level), level));
+        // a level its main stat does not give, and no level of its digits does (issue #30): a whole read may read it
+        List<PaddleOcr.Line> misfit = lines();
+        misfit.set(14, line("Lvl 35", 0.95f, 270, 162, 330, 176));
+        assertEquals("right card level does not fit the main stat", PickOneRead.unsure(OcrWords.boxes(misfit), misfit));
+        // a badge not read where the main stat allows two levels (Health 1.00K is level 81 or 82 of the left card)
+        List<PaddleOcr.Line> unread = lines();
+        unread.remove(13);
+        assertEquals("left card level does not fit the main stat", PickOneRead.unsure(OcrWords.boxes(unread), unread));
+        // where it allows one (Health 2.00K is level 27 of the right card), that level
+        List<PaddleOcr.Line> settled = lines();
+        settled.remove(14);
+        assertNull(PickOneRead.unsure(OcrWords.boxes(settled), settled));
+        assertEquals(27, PickParser.parse(OcrWords.boxes(settled)).right.level);
     }
 
     @Test
@@ -275,13 +293,13 @@ public class PickOneCardsTest {
         List<PaddleOcr.Line> other = lines();
         other.set(4, line("Qwfp Zxcv", 0.99f, 50, 180, 150, 200));
         other.set(2, line("Epic", 0.99f, 70, 140, 120, 160));
-        other.set(6, line("Health 1.00K", 0.99f, 40, 220, 160, 240));
+        other.set(6, line("Damage 1.00K", 0.99f, 40, 220, 160, 240));
         other.set(11, line("Choose", 0.99f, 60, 450, 140, 480));
-        other.add(line("Lvl 12", 0.95f, 70, 162, 130, 176));
+        other.set(13, line("Lvl 12", 0.95f, 70, 162, 130, 176));
         d = PickOneRead.compare(a, OcrWords.boxes(other));
-        assertTrue(d, d.contains("left card name 'Iron Ring' / 'Qwfp Zxcv'") && d.contains("left card rarity Rare / Epic")
-                && d.contains("left card damage 1000 / 0") && d.contains("left card health 0 / 1000")
-                && d.contains("left card level 0 / 12") && d.contains("left Choose button at 100,365 / 100,465"));
+        assertTrue(d, d.contains("left card name 'Iron Helm' / 'Qwfp Zxcv'") && d.contains("left card rarity Rare / Epic")
+                && d.contains("left card damage 0 / 1000") && d.contains("left card health 1000 / 0")
+                && d.contains("left card level 81 / 12") && d.contains("left Choose button at 100,365 / 100,465"));
         List<PaddleOcr.Line> lost = lines("+6.00%", 0.99f);
         assertTrue(PickOneRead.compare(a, OcrWords.boxes(lost)).contains("right card unreadable lines 0 / 1"));
         List<PaddleOcr.Line> none = lines();
@@ -351,6 +369,23 @@ public class PickOneCardsTest {
      * Any difference an audit finds turns the card read off for the rest of the run (layouts and left cards forgotten);
      * while every Pick One is audited, it forgets only the left cards.
      */
+    @Test
+    public void aLevelDifferenceAloneKeepsTheCardReadOn() {
+        // the whole read misreads the right card's badge (issue #30: "Lvl 3" read as 0 or 35): the card read's levels
+        // fit their main stats, so it is not the one that erred and it stays on
+        PickOneRead pr = new PickOneRead();
+        List<PaddleOcr.Line> whole = lines();
+        whole.set(14, line("Lvl 35", 0.95f, 270, 162, 330, 176));
+        String d = pr.audit(OcrWords.boxes(lines()), OcrWords.boxes(whole));
+        assertTrue(d, d.startsWith("right card level"));
+        assertEquals("", PickOneRead.counted(OcrWords.boxes(lines()), OcrWords.boxes(whole)));
+        assertNull(pr.off());
+        // a whole read that does not parse is not the card read's error either
+        assertEquals("", PickOneRead.counted(OcrWords.boxes(lines()), OcrWords.boxes(new ArrayList<>())));
+        // any other field still counts
+        assertTrue(PickOneRead.counted(OcrWords.boxes(lines()), OcrWords.boxes(lines("+6.50% Block Chance", 0.99f))).startsWith("right card"));
+    }
+
     @Test
     public void anAuditDifferenceTurnsTheCardReadOff() throws Exception {
         PickOneRead pr = new PickOneRead();

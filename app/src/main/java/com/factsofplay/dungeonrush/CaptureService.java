@@ -303,10 +303,11 @@ public class CaptureService extends Service implements ScreenHost {
                 long quiet = System.currentTimeMillis() - lastFrameAt;
                 // the change that was still going on (or waiting for its turn) ended with the frame held
                 if (held != null && quiet >= LOOK_SOON_MS) {
-                    gate.settled(now);
+                    FrameGate.Act act = gate.settled(now);
                     img = held;
                     held = null;
-                    read(img);
+                    if (act == FrameGate.Act.READ) read(img);
+                    else unread(act, now, img);   // auto-pick: taken for the battle screen (issue #26)
                     return;
                 }
                 // Screen is still: the last frame we saw is final.
@@ -323,6 +324,8 @@ public class CaptureService extends Service implements ScreenHost {
             // another size: the screen turned, the overlay is not drawn anew yet
             lookCover = covered != null && covered.length == OverlayCover.cells(img.getWidth()) * OverlayCover.cells(img.getHeight()) ? covered : null;
             gate.cover(lookCover);
+            // issue #26: while auto-pick taps the Pick Ones, the battle screen is not read (the owner's choice, 20.12.2026)
+            gate.autoPick(Store.autoPick(this) && TapService.instance != null);
             // behind another app a look comes only every HIDDEN_INTERVAL_MS: nothing to wait for
             FrameGate.Act act = gate.look(now, eager || hiddenStale, pvp.fightExpected());
             stats.looked(android.os.Debug.threadCpuTimeNanos() - cpu);
@@ -331,15 +334,6 @@ public class CaptureService extends Service implements ScreenHost {
             switch (act) {
                 case READ:
                     read(img);
-                    break;
-                case HOME:
-                    stats.known();
-                    forgePopupSeen = maxItemSeen = pickUp = false;
-                    lastFrame = homeFrame;
-                    ocrHandler.post(() -> { Ocr o = ocr; if (o != null) o.back(com.factsofplay.dungeonrush.engine.Tracker.HOME); });
-                    handedKept = KEPT_HOME;
-                    journalLog(shownLog.frame("kept idle screen", "frame gate HOME"));
-                    again(now, img);
                     break;
                 case BACK:
                     stats.back();
@@ -360,8 +354,7 @@ public class CaptureService extends Service implements ScreenHost {
                     }
                     // fall through: an idle screen's lines still count
                 default:
-                    stats.skipped();
-                    again(now, img != null ? img : held);
+                    unread(act, now, img != null ? img : held);
             }
             noteBlock();
         } catch (Exception e) {
@@ -371,6 +364,20 @@ public class CaptureService extends Service implements ScreenHost {
         } finally {
             if (img != null) img.close();
         }
+    }
+
+    /** A frame looked at and not read (SKIP, WAIT, HOME): the kept lines stand for it. */
+    private void unread(FrameGate.Act act, long now, Image live) {
+        stats.unread(act == FrameGate.Act.HOME, gate.autoPickWhy(), gate.autoPickOff());
+        if (act == FrameGate.Act.HOME) {
+            String auto = gate.autoPickSkipped();
+            forgePopupSeen = maxItemSeen = pickUp = false;
+            lastFrame = homeFrame;
+            ocrHandler.post(() -> { Ocr o = ocr; if (o != null) o.back(com.factsofplay.dungeonrush.engine.Tracker.HOME); });
+            handedKept = KEPT_HOME;
+            journalLog(shownLog.frame("kept idle screen", auto == null ? "frame gate HOME" : "frame gate HOME, auto-pick: " + auto));
+        }
+        again(now, live);
     }
 
     private void release() {
@@ -522,6 +529,7 @@ public class CaptureService extends Service implements ScreenHost {
                 pickReadClass = PickOneRead.readClass(po, audited, r);
                 final PickOneRead.Outcome read = po;
                 final String auditDiff = diff;
+                final String cardReadOff = audited ? o.pick.off() : null;
                 final boolean auditShot = shotKept;
                 // the reading handed on, and the card read before it, each with its own time
                 final long readMs = cardsOnly ? end - ocrStart : end - cardsDone, cardMs = cardsDone - ocrStart;
@@ -539,9 +547,12 @@ public class CaptureService extends Service implements ScreenHost {
                                 : "the cards read alone differ from the whole read (card read / whole read): " + auditDiff)
                                 + (read.leftKnown ? " (left card known, not read)" : " (both cards read)")
                                 + (auditDiff.isEmpty() ? "" : auditShot ? "; the frame is kept in the journal" : "; the frame is not kept (kept frames are rate-limited)"));
-                        if (!auditDiff.isEmpty() && PickOneRead.AUDIT_EVERY > 1)
-                            Store.log(this, "Pick One card read off for the rest of this run: the learned layouts and left cards are"
-                                    + " forgotten, every Pick One is read whole until the service starts again");
+                        if (!auditDiff.isEmpty() && PickOneRead.AUDIT_EVERY > 1) {
+                            String off = cardReadOff;
+                            Store.log(this, off != null ? "Pick One card read off for the rest of this run (" + off + "): the learned layouts and"
+                                    + " left cards are forgotten, every Pick One is read whole until the service starts again"
+                                    : "Pick One card read stays on: the levels differ, but the card read's levels fit their main stats");
+                        }
                     }
                 });
                 learnGlyphs(r, bmp);
@@ -565,12 +576,20 @@ public class CaptureService extends Service implements ScreenHost {
     /**
      * @param remember the handlers make the same of these lines again (FrameGate.done)
      * @param forgetSeen the frame was no opponent's profile nor a popup over one (FrameGate.forgetSeen)
+     * @param shot the frame at half size, kept in the journal with a popup auto-pick missed; null: none
      */
     private void readDone(FrameGate.Need need, int[][] focus, int[] level, boolean remember, boolean forgetSeen, boolean[] pictures,
-                          Runnable frame) {
+                          Bitmap shot, Runnable frame) {
         lastFrame = frame;
         handedKept = null;
         journalLog(shownLog.frame("read, " + need.name().toLowerCase(java.util.Locale.US), readWhy));
+        if (FrameGate.AUTO_CHECK.equals(readWhy)) stats.autoPickCheck(need != FrameGate.Need.IDLE);
+        // a screen the app reads where the battle screen was expected: a popup taken for it (issue #26), with its frame
+        String miss = gate.autoPickMiss(need, pickUp);
+        if (miss != null) {
+            log(miss);
+            if (shot != null) Store.saveKeptShot(this, shot, miss);
+        }
         boolean home = gate.done(need, focus, level, remember, pictures);
         if (forgetSeen) gate.forgetSeen();
         if (home) {
@@ -936,7 +955,7 @@ public class CaptureService extends Service implements ScreenHost {
                 }
                 else if (need == FrameGate.Need.IDLE) level = ForgeLevelParser.levelBox(boxes, screenW);
             } finally {
-                readDone(need, focus, level, remember, forgetSeen, pictures, () -> toHandlers(boxes, ev, cards, popup, profFail, autoLoot, autoLootFail, badges, profile,
+                readDone(need, focus, level, remember, forgetSeen, pictures, frameShot, () -> toHandlers(boxes, ev, cards, popup, profFail, autoLoot, autoLootFail, badges, profile,
                         screenW, pic, frameShot, true));
                 stats.handled(android.os.Debug.threadCpuTimeNanos() - cpu);
             }

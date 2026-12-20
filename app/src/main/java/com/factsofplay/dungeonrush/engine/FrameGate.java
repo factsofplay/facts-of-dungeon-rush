@@ -21,7 +21,9 @@ import java.util.Arrays;
  *   the cards' item icons alone does not count (an animated icon, issue #26);
  * - the idle screen's watched rectangle (the forge level) reads something else and stands: its tiles are read at once,
  *   whatever moves next to it;
- * - nothing of that: the frame is skipped, except that the whole frame is read every DEEP_*_MS whatever the tiles say.
+ * - nothing of that: the frame is skipped, except that the whole frame is read every DEEP_*_MS whatever the tiles say;
+ * - auto-pick on (autoPick()): what would be read is not when the frame is close to the kept battle screen, a held
+ *   frame (settled()) included.
  *
  * What the app's own overlay covers (OverlayCover) never counts as a change: the advice drawn over a Pick One, or left
  * over the battle for a moment after it closed, asks for no read.
@@ -96,6 +98,17 @@ public final class FrameGate {
     static final int HEAT_UP = 40, HEAT_ON = 16, HEAT_HOT = 100, HEAT_MAX = 240;
     /** Other screens, where a value may change by hand: restless only while 4 of the last 8 looks changed. */
     static final int BUSY_WINDOW = 0xFF, BUSY_MIN = 4;
+    /**
+     * Auto-pick (issue #26): a frame at most this share of the kept battle screen's calm tiles off is taken for it
+     * without a read. In the issue's 1.1.10 journals no screen a handler knows, measured against the battle screen,
+     * came closer than 10-35% (5 item popups over the equipment slots; 169 others more than 35%), while 52 of the 137
+     * battle screens read whole after a popup were at most 10% off (journal "Frame gate" lines).
+     */
+    static final double AUTO_SHARE = 0.10;
+    /** Auto-pick: the battle screen is still read whole this often, to find a popup that was taken for it. */
+    static final long AUTO_CHECK_MS = 60_000;
+    /** The reason of that read (reason()). */
+    public static final String AUTO_CHECK = "auto-pick check";
 
     private int w, h, cols, rows, tx, ty;
     private int[] cur, prev, ref;
@@ -191,7 +204,10 @@ public final class FrameGate {
         pictures = null;
         verdict = false;
         idleReads = everyReads = againLeft = 0;
-        changeSince = 0;
+        changeSince = diffSince = 0;
+        taken.clear();
+        away.clear();
+        readAuto = screenNearHome = false;
     }
 
     /**
@@ -210,6 +226,179 @@ public final class FrameGate {
     }
 
     private long brakeGapMs;
+
+    /**
+     * Auto-pick is on (issue #26: the game runs unattended for hours, battle screen, Pick One, battle screen): the
+     * battle screen is not read. A frame close to the kept battle screen (AUTO_SHARE) is taken for it: no read for its
+     * small changes, its forge level or its safety read, and none when it is back after a popup. A popup over it
+     * (further off) is read as before, with how far off it was in reason(); the battle screen itself only every
+     * AUTO_CHECK_MS, and whole. An idle screen read with its forge level is the battle screen after one read, not
+     * IDLE_READS. Screens other than the battle screen (one whose forge level was seen) are not concerned. Switched
+     * off on the battle screen: the next looks compare with its last read picture again; then as before.
+     */
+    public void autoPick(boolean on) {
+        // switched off on the battle screen: what the frames taken for it left unread is compared again, as before
+        if (autoPick && !on && atHome && homeRef != null && ref != homeRef) {
+            ref = homeRef;
+            refCover = homeCover;
+        }
+        autoPick = on;
+    }
+
+    private boolean autoPick;
+    /** This look took the frame for the battle screen for auto-pick: the read it stands for; null: it did not. */
+    private String autoWhy;
+    /** How far that frame was off the battle screen, in % of its calm tiles, and the same as text (offText). */
+    private double autoOff;
+    private String autoOffText;
+    /** This look (or settled()) compared the frame with the battle screen for auto-pick: how far off (offText); null: not. */
+    private String autoMeasured;
+
+    /**
+     * Frames taken for the battle screen without a read: how many, when the change that led to the first of them
+     * began, the farthest off (%).
+     */
+    static final class Taken {
+        int n;
+        long at;
+        double max;
+
+        void add(long since, double off) {
+            if (n++ == 0) at = since;
+            max = Math.max(max, off);
+        }
+
+        void clear() {
+            n = 0;
+            max = 0;
+        }
+
+        void copy(Taken o) {
+            n = o.n;
+            at = o.at;
+            max = o.max;
+        }
+    }
+
+    /**
+     * Since the last read: every frame taken, and the run of them, up to now, that were more than HOME_SHARE off (the
+     * battle screen at another stage, or a popup in the AUTO_SHARE band); both as they were at the last read.
+     */
+    private final Taken taken = new Taken(), away = new Taken(), takenRead = new Taken(), awayRead = new Taken();
+    /** The read handed out was made on the battle screen in auto-pick mode for a reason that expects the battle screen. */
+    private boolean readAuto;
+    /**
+     * The screen on, one the handlers read, is itself within AUTO_SHARE of the battle screen (an auto-pick check found
+     * it where the battle screen was taken): its changes are read, not taken for the battle screen again.
+     */
+    private boolean screenNearHome;
+
+    /**
+     * The last look took the frame for the battle screen without a read because auto-pick is on: the read it stands
+     * for, with how far the frame was off the battle screen ("small change; off 3.8% (6 of 157 calm tiles)"); null
+     * otherwise. Valid until the next look.
+     */
+    public String autoPickSkipped() {
+        return autoWhy == null ? null : autoWhy + "; off " + autoOffText;
+    }
+
+    /** The read autoPickSkipped() stands for, without the distance; null: none. */
+    public String autoPickWhy() {
+        return autoWhy;
+    }
+
+    /** How far that frame was off the battle screen, in % of its calm tiles. */
+    public double autoPickOff() {
+        return autoOff;
+    }
+
+    /** Frames taken for the battle screen unread (autoPickSkipped) between the last two reads. */
+    public int autoPickTaken() {
+        return takenRead.n;
+    }
+
+    /** When the first of them came; -1: none. */
+    public long autoPickTakenAt() {
+        return takenRead.n == 0 ? -1 : takenRead.at;
+    }
+
+    /**
+     * For the read handed out, before done(): when it was made on the battle screen in auto-pick mode for a reason that
+     * expects the battle screen (not "another screen" or "small popup": the auto-pick check, a late small change, a
+     * held frame) and found a screen the app reads, the log line about the popup that was taken for the battle screen;
+     * null otherwise.
+     *
+     * @param pickOne the frame showed a Pick One
+     */
+    public String autoPickMiss(Need shown, boolean pickOne) {
+        if (!readAuto || shown == Need.IDLE) return null;
+        StringBuilder sb = new StringBuilder("Auto-pick: a read for \"").append(readWhy).append("\" expected the battle screen and found ")
+                .append(pickOne ? "a Pick One" : "a screen the app reads (" + shown.name().toLowerCase(java.util.Locale.US) + ")").append("; ");
+        if (takenRead.n == 0) return sb.append("no frame was taken for the battle screen since the read before").toString();
+        sb.append(takenRead.n).append(takenRead.n == 1 ? " frame was" : " frames were").append(" taken for it without a read, from a change ")
+                .append(seconds(readAt - takenRead.at)).append(" before on");
+        if (awayRead.n == 0) return sb.append(", none of them more than 2% off it").toString();
+        return sb.append(", the last ").append(awayRead.n).append(awayRead.n == 1 ? " of them" : " in a row").append(" more than 2% off it")
+                .append(" (up to ").append(String.format(java.util.Locale.US, "%.1f%%", awayRead.max)).append("), from a change that began ")
+                .append(seconds(readAt - awayRead.at)).append(" before").toString();
+    }
+
+    private static String seconds(long ms) {
+        return String.format(java.util.Locale.US, "%.1f s", ms / 1000.0);
+    }
+
+    /** The battle screen is on, auto-pick is on: what is read there is read whole (its kept lines are of one frame). */
+    private boolean autoOnBattle() {
+        return autoPick && need == Need.IDLE && atHome && homeWatch != null;
+    }
+
+    /**
+     * Read, unless auto-pick is on and the frame is close enough to the kept battle screen: then nothing is read. On
+     * the battle screen the frame becomes the picture the next looks compare with (the change is not asked for again),
+     * the battle screen's own picture stays that of its last read, so that changes that add up are read; from another
+     * screen the battle screen is back (HOME).
+     */
+    private Act readOr(long now, int[] seen, boolean[] ignored, boolean mass, String why, boolean every) {
+        if (!autoPick || every || homeWatch == null || need != Need.IDLE && screenNearHome || !nearHome(seen))
+            return read(now, autoOnBattle() ? null : ignored, mass, why);
+        autoWhy = why;
+        autoOff = 100.0 * offCount / offCalm;
+        autoOffText = autoMeasured;
+        autoMeasured = null;
+        long since = diffSince == 0 ? now : diffSince;
+        taken.add(since, autoOff);
+        if (offCount <= HOME_SHARE * offCalm) away.clear();
+        else away.add(since, autoOff);
+        diffSince = 0;
+        if (need == Need.IDLE && atHome) {
+            readAt = now;
+            changeSince = 0;
+            // the battle screen's own picture (homeRef) stays that of its last read
+            if (ref == homeRef || ref == seenRef || ref.length != seen.length) ref = seen.clone();
+            else System.arraycopy(seen, 0, ref, 0, seen.length);
+            refCover = cover;
+            standing = true;
+            return Act.SKIP;
+        }
+        goHome(now);
+        return Act.HOME;
+    }
+
+    /** The frame is at most AUTO_SHARE of the kept battle screen's calm tiles off; how far is kept in autoMeasured. */
+    private boolean nearHome(int[] seen) {
+        if (homeRef == null) return false;
+        // a tile that changed and stood is counted once it is no longer restless: what is left unread adds up. While a
+        // change is going on, its calm tiles are those from before it: what moved on the way here was the popup
+        int[] calmHeat = atHome && changeSince != 0 && heatBefore != null ? heatBefore : homeHeat;
+        int off = off(calmHeat, HEAT_ON, homeRef, homeLoose, homeCover, seen, null, 1);
+        autoMeasured = off == HOME_TOO_RESTLESS ? "unknown (too few calm tiles)" : offText(offCount, offCalm);
+        return off >= 0 && offCount <= AUTO_SHARE * offCalm;
+    }
+
+    /** "3.8% (6 of 157 calm tiles)". */
+    static String offText(int off, int calm) {
+        return String.format(java.util.Locale.US, "%.1f%% (%d of %d calm tiles)", 100.0 * off / calm, off, calm);
+    }
 
     /**
      * The last look left a change in the cards' icons alone unread after the verdict: one at most in GAP_MS, the pace of
@@ -279,6 +468,8 @@ public final class FrameGate {
         prev = seen;
         prevCover = cover;
         standing = moving = picturesLeft = false;
+        autoWhy = autoMeasured = null;
+        lastEvery = every;
         homeOff = seenOff = NOT_TRIED;
         if (ref == null) return read(now, null, true, "first");
 
@@ -291,6 +482,9 @@ public final class FrameGate {
             if (changed[i]) calmChanged++;
             if (moved[i]) calmMoved++;
         }
+        // since when the frames differ from the picture compared with (the change a frame taken for the battle screen came from)
+        if (calmChanged == 0) diffSince = 0;
+        else if (diffSince == 0) diffSince = now;
         if (calmChanged > 0 && !atHome && !every && isHome(seen, true)) {
             goHome(now);
             return Act.HOME;
@@ -315,7 +509,7 @@ public final class FrameGate {
             // what moved on the way here was the popup, not the idle screen
             if (atHome && heatBefore != null) homeHeat = heatBefore;
             if (onSeen && heatBefore != null) seenHeat = heatBefore;
-            return wait ? waitFor("another screen") : read(now, null, true, "another screen");
+            return wait ? waitFor("another screen") : readOr(now, seen, null, true, "another screen", every);
         }
         boolean some = false;
         for (int i = 0; i < changed.length; i++) {
@@ -328,9 +522,9 @@ public final class FrameGate {
         if (every || need == Need.EVERY || (idle && idleReads < IDLE_READS) || calm < 0.1 * changed.length) {
             String why = every ? "fight expected" : need == Need.EVERY ? "unfinished" : idle && idleReads < IDLE_READS
                     ? "new idle screen" : "few calm tiles";
-            return due ? read(now, null, false, why) : waitFor(why);
+            return due ? readOr(now, seen, null, false, why, every) : waitFor(why);
         }
-        if (few) return due ? read(now, null, false, "small popup") : waitFor("small popup");
+        if (few) return due ? readOr(now, seen, null, false, "small popup", every) : waitFor("small popup");
         // once in IDLE_SMALL_MS: something flying over it must not be read again and again
         if (idle && watch != null && due && now - watchReadAt >= IDLE_SMALL_MS && differsIn(watch, ref, seen, refCover)
                 && !first && !differsIn(watch, cur, seen, null)) {
@@ -338,7 +532,7 @@ public final class FrameGate {
             boolean[] left = restless.clone();
             for (int j = watch[1] / TILE; j <= Math.min(ty - 1, (watch[3] - 1) / TILE); j++)
                 for (int i = watch[0] / TILE; i <= Math.min(tx - 1, (watch[2] - 1) / TILE); i++) left[j * tx + i] = false;
-            return read(now, left, false, "level");
+            return readOr(now, seen, left, false, "level", every);
         }
         boolean[] still = verdict && focus != null ? pictures : null;
         if (focus != null ? changedIn(focus, still) : some) {
@@ -349,13 +543,15 @@ public final class FrameGate {
             standing = idle;
             String why = focus != null ? "card changed" : "small change";
             if (!due) return waitFor(why);
-            read(now, restless.clone(), false, why);
+            Act a = readOr(now, seen, restless.clone(), false, why, every);
             // only the cards matter here. The fight around them is not restless yet after the popup's own read, and
             // with it the Tracker read the whole frame (issue #15: 463 of 1120 whole reads in 24 min of Auto loot)
-            if (focus != null) readIgnored = beyond(focus, readIgnored);
-            return Act.READ;
+            if (a == Act.READ && focus != null) readIgnored = beyond(focus, readIgnored);
+            return a;
         }
-        if (now - deepAt >= (idle ? DEEP_IDLE_MS : DEEP_SCREEN_MS) && now - readAt >= brakeGapMs) return read(now, null, false, "safety");
+        boolean check = autoOnBattle();
+        if (now - deepAt >= (check ? AUTO_CHECK_MS : idle ? DEEP_IDLE_MS : DEEP_SCREEN_MS) && now - readAt >= brakeGapMs)
+            return read(now, null, false, check ? AUTO_CHECK : "safety");
         if (still != null && changedIn(focus, null) && (eager || now - Math.max(readAt, picturesLeftAt) >= GAP_MS)) {
             picturesLeft = true;
             picturesLeftAt = now;
@@ -364,10 +560,19 @@ public final class FrameGate {
         return Act.SKIP;
     }
 
-    /** No frame came after one kept with WAIT: the screen stands, that frame is read now. */
-    public void settled(long now) {
-        read(now, null, mass, waitWhy + ", held");
+    /**
+     * No frame came after one kept with WAIT: the screen stands, that frame is read now (READ), or with auto-pick on
+     * taken for the battle screen as a look would take it (SKIP, HOME: see readOr).
+     */
+    public Act settled(long now) {
+        autoWhy = autoMeasured = null;
+        return readOr(now, prev, null, mass, waitWhy + ", held", lastEvery);
     }
+
+    /** The last look's every (look()). */
+    private boolean lastEvery;
+    /** Since when the looks found calm tiles that differ from ref; 0: the last one found none. */
+    private long diffSince;
 
     private Act waitFor(String why) {
         waitWhy = why + homeTag(why);
@@ -375,15 +580,21 @@ public final class FrameGate {
     }
 
     private Act read(long now, boolean[] ignored, boolean mass, String why) {
-        readWhy = why + homeTag(why);
+        readAuto = autoOnBattle() && !why.startsWith("another screen") && !why.startsWith("small popup");
+        readWhy = why + homeTag(why) + (autoMeasured == null ? "" : "; auto-pick: battle screen off " + autoMeasured);
+        autoMeasured = null;
         readOff = readWhy.contains("; home off") && homeOff <= 35 ? offTiles.stream().mapToInt(Integer::intValue).toArray() : null;
         readLearn = homeOff <= HOME_SHARE_LEARN ? readOff : null;
         reading = true;
         readMass = mass;
         readIgnored = readKeeps = ignored;
         readAt = now;
-        changeSince = 0;
+        changeSince = diffSince = 0;
         standing = false;
+        takenRead.copy(taken);
+        awayRead.copy(away);
+        taken.clear();
+        away.clear();
         return Act.READ;
     }
 
@@ -506,6 +717,8 @@ public final class FrameGate {
         if (this.focus == null) verdict = false;
         quick = false;
         againLeft = AGAIN;
+        // auto-pick: an idle screen with the forge level label is the battle screen after one read (issue #26)
+        if (need == Need.IDLE && autoPick && level != null) idleReads = Math.max(idleReads, IDLE_READS);
         atHome = need == Need.IDLE && idleReads >= IDLE_READS;
         // a number flying over the label can hide it from one read
         if (level != null || !(wasHome && atHome)) watch = level;
@@ -520,6 +733,8 @@ public final class FrameGate {
             // read in parts into the idle screen's own picture: that one is gone
             if (readIgnored != null) homeRef = homeHeat = null;
         }
+        screenNearHome = need != Need.IDLE && autoPick && homeWatch != null && nearHome(prev);
+        autoMeasured = null;
         seenKept = remember && shown == Need.SCREEN;
         if (seenKept) {
             seenRef = ref;
@@ -584,7 +799,7 @@ public final class FrameGate {
             return false;
         }
         if (note) offTiles.clear();
-        int off = off(homeRef, homeHeat, homeLoose, homeCover, seen, note ? offTiles : null);
+        int off = off(homeHeat, 1, homeRef, homeLoose, homeCover, seen, note ? offTiles : null, note ? LOG_SHARE : HOME_SHARE);
         if (note) homeOff = off;
         return off >= 0 && offCount <= HOME_SHARE * offCalm;
     }
@@ -592,9 +807,12 @@ public final class FrameGate {
     /** The same test against the screen seen before; how far off it was is kept for reason(). */
     private boolean isSeen(int[] seen) {
         if (seenRef == null) return false;
-        seenOff = off(seenRef, seenHeat, null, seenCover, seen, new java.util.ArrayList<>());
+        seenOff = off(seenHeat, 1, seenRef, null, seenCover, seen, null, LOG_SHARE);
         return seenOff >= 0 && offCount <= HOME_SHARE * offCalm;
     }
+
+    /** How far off() counts for the log ("home off 10-35%"). */
+    private static final double LOG_SHARE = 0.35;
 
     /** The last off(): the calm tiles that differed (up to where it stopped counting) and the calm tiles. */
     private int offCount, offCalm;
@@ -603,18 +821,22 @@ public final class FrameGate {
      * How far the frame is from a kept screen: the % (rounded up) of its calm tiles (not moved for a while when it was
      * left, not loose) that differ, or HOME_TOO_RESTLESS when it has too few calm tiles.
      *
-     * @param out the tiles off are added here, counted up to 35% for the log; null: counted only up to a match
+     * @param keptHeat  the heat that tells the calm tiles
+     * @param calmBelow the heat a calm tile stays under (1: it did not move for a while)
+     * @param out       the tiles off are added here; null: not kept
+     * @param countTo   counting stops above this share of the calm tiles (at least HOME_SHARE; 1: all are counted)
      */
-    private int off(int[] keptRef, int[] keptHeat, boolean[] loose, boolean[] keptCover, int[] seen, java.util.List<Integer> out) {
+    private int off(int[] keptHeat, int calmBelow, int[] keptRef, boolean[] loose, boolean[] keptCover, int[] seen, java.util.List<Integer> out,
+                    double countTo) {
         int calm = 0, off = 0, n = keptHeat.length;
-        for (int i = 0; i < n; i++) if (keptHeat[i] == 0 && (loose == null || !loose[i])) calm++;
+        for (int i = 0; i < n; i++) if (keptHeat[i] < calmBelow && (loose == null || !loose[i])) calm++;
         if (calm < CALM_MIN * n) return HOME_TOO_RESTLESS;
         for (int i = 0; i < n; i++)
-            if (keptHeat[i] == 0 && (loose == null || !loose[i]) && differs(keptRef, seen, keptCover, cover, i % tx, i / tx)) {
+            if (keptHeat[i] < calmBelow && (loose == null || !loose[i]) && differs(keptRef, seen, keptCover, cover, i % tx, i / tx)) {
                 off++;
                 if (out != null) out.add(i);
                 // the rest is counted only for the log; a popup ends it early
-                if (off > HOME_SHARE * calm && (out == null || off > 0.35 * calm)) break;
+                if (off > Math.max(HOME_SHARE, countTo) * calm) break;
             }
         offCount = off;
         offCalm = calm;
@@ -635,7 +857,7 @@ public final class FrameGate {
         verdict = false;
         idleReads = IDLE_READS;
         everyReads = 0;
-        changeSince = 0;
+        changeSince = diffSince = 0;
         readAt = now;
         againLeft = AGAIN;
         // what little differs (a title, the level) is read soon, not after IDLE_SMALL_MS
@@ -657,7 +879,7 @@ public final class FrameGate {
         pictures = null;
         verdict = false;
         idleReads = everyReads = 0;
-        changeSince = 0;
+        changeSince = diffSince = 0;
         readAt = now;
         againLeft = AGAIN;
         quick = atHome = false;

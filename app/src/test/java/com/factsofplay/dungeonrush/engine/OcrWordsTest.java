@@ -61,6 +61,23 @@ public class OcrWordsTest {
                 "300,1484,409,1484,409,1531,300,1531", "0.17857,0.39286,0.60714,0.82143")));
     }
 
+    /**
+     * A part of the item's picture next to the badge, read as a sign before it (issue #30, the kept frames of the
+     * audits of 1797764289023 and 1797764224358, read again on the desktop): no level was found at all.
+     */
+    @Test
+    public void aSignBeforeALevelBadgeIsNotPartOfIt() {
+        assertEquals(Arrays.asList("Lvl", "5"), words(line("-Lv15", 0.886f,
+                "859,1153,1005,1153,1005,1212,859,1212", "0.16667,0.30000,0.50000,0.56667,0.83333")));
+        assertEquals(Arrays.asList("Lvl", "6"), words(line("\"Lv1 6", 0.769f,
+                "859,1155,1005,1155,1005,1211,859,1211", "0.15625,0.28125,0.46875,0.59375,0.71875,0.84375")));
+        // a sign before anything else stays
+        assertEquals(Arrays.asList("-2.59%"), words(line("-2.59%", 0.99f,
+                "738,1554,890,1554,890,1590,738,1590", "0.1,0.3,0.5,0.6,0.8,0.9")));
+        assertEquals(Arrays.asList("-Lvx"), words(line("-Lvx", 0.9f,
+                "859,1153,1005,1153,1005,1212,859,1212", "0.2,0.4,0.6,0.8")));
+    }
+
     @Test
     public void lvOneBeforeANumberOrAloneIsTheLabel() {
         // Lvl 24: "Lv1" "24" would join to 124

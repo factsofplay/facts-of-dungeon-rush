@@ -81,6 +81,7 @@ public final class OcrWords {
             // a word ends at a space, after a "]" and before a "[": PP-OCR leaves out the space ML Kit split at
             // ("[Immortal]Celestial", 2026-12-11: the popup's rarity word, and so the popup, was not found)
             while (j + 1 < n && t.charAt(j + 1) != ' ' && t.charAt(j) != ']' && t.charAt(j + 1) != '[') j++;
+            if (markBeforeBadge(t, i, j)) i++;
             if (!badge(t, l.at, i, j, gap, q, out)) out.add(word(t.substring(i, j + 1), l.at, i, j, gap, q));
             i = j + 1;
         }
@@ -104,6 +105,17 @@ public final class OcrWords {
             if (LV.matcher(b.text).matches() && (nx == null || nx.text.isEmpty() || Character.isDigit(nx.text.charAt(0))))
                 out.set(k, new PickParser.Box("Lvl", b.l, b.t, b.r, b.b));
         }
+    }
+
+    /**
+     * The word t[i..j] is a level badge with one sign before it ("-Lv15", "\"Lv1" before its "6"): a part of the item's
+     * picture next to the badge, taken into the detected box (the reports up to issue #30: a dash before 32 of the
+     * level badges in 1626 Pick One readings, 24 of them on one javelin's). As it was, the parsers found no level at all.
+     */
+    static boolean markBeforeBadge(String t, int i, int j) {
+        if (j - i < 2 || Character.isLetterOrDigit(t.charAt(i))) return false;
+        String rest = t.substring(i + 1, j + 1);
+        return BADGE.matcher(rest).matches() || LV.matcher(rest).matches();
     }
 
     private static PickParser.Box word(String text, float[] at, int i, int j, double gap, float[] q) {

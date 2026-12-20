@@ -1,0 +1,3 @@
+- Pick One: the advice now comes from reading the two cards alone, which is faster than reading the whole screen; one Pick One in ten is still read both ways and compared (#26, #30).
+- The item level is read more reliably: a mark next to the "Lvl" badge no longer spoils it, and a level that does not fit the main stat is corrected or read again in full.
+- While auto-pick is on, the battle screen is no longer read between Pick Ones; Pick One, the forge window and other popups are read as before.

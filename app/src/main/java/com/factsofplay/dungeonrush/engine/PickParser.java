@@ -188,6 +188,9 @@ public final class PickParser {
             lastFailure = (p.left == null ? "LEFT [" + leftWhy + "] " : "") + (p.right == null ? "RIGHT [" + rightWhy + "]" : "");
             return null;
         }
+        // a level badge the item's picture reaches into, read wrong or not at all: the main stat tells (issue #30)
+        ItemMath.settleLevel(p.left);
+        ItemMath.settleLevel(p.right);
         // Pick One items always have ONE main stat (Damage or Health) and as many sub stats as their rarity rolls
         // (2 up to Ancient, 3 for Immortal / Divine; wings and cloaks never drop here).
         // Anything else is two cards blended during a transition. 2026-11-24: an Immortal Dread Gloves

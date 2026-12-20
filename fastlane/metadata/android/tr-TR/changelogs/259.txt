@@ -1,0 +1,3 @@
+- Pick One: tavsiye artık iki kartın tek başına okunmasından geliyor; bu, bütün ekranı okumaktan daha hızlı. Her 10 Pick One'dan biri yine iki yolla okunup karşılaştırılıyor (#26, #30).
+- Eşya seviyesi daha güvenilir okunuyor: "Lvl" yazısının yanındaki bir iz seviyeyi bozmuyor, ana statla uyuşmayan seviye düzeltiliyor ya da kart baştan okunuyor.
+- Auto-pick açıkken Pick One'lar arasında savaş ekranı artık okunmuyor; Pick One, forge penceresi ve diğer pencereler eskisi gibi okunuyor.

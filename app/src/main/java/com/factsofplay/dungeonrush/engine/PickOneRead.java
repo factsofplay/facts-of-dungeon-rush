@@ -26,25 +26,27 @@ import java.util.TreeMap;
  *   error would agree with itself. When every kept line's pixels are found again at its place, its words are taken as
  *   they were and the left card is not read.
  * - Safety net (unsure()): a card reading that does not parse as a Pick One, has a line the parser could not read, a
- *   level out of range, or a stat line (a number with % or K / M / B) read with a score from OcrWords.MIN_SCORE up to
- *   under MIN_SCORE: the caller reads the frame as a whole, as before (Outcome.fallback). Lines under
- *   OcrWords.MIN_SCORE are dropped from both readings alike (OcrWords.boxes), so a whole read does no better there.
- * - Audit: every AUDIT_EVERY-th Pick One whose cards were read (and the first of a run) is read both ways; the whole
- *   read goes to the handlers and the parsed fields of the two are compared for the log. Any difference turns the
- *   card read off for the rest of the run (audit()). With AUDIT_EVERY 1 (every Pick One read both ways, the owner's
- *   choice for the first release, 2026-12-20: "Bu sürümde hepsi") the handlers always get the whole read, so a
- *   difference only forgets the kept left cards and the comparisons go on: the log then measures the card read's
- *   accuracy over a whole session.
+ *   level out of range or not agreeing with its card's main stat (ItemMath.levelFits), or a stat line (a number with %
+ *   or K / M / B) read with a score from OcrWords.MIN_SCORE up to under MIN_SCORE: the caller reads the frame as a
+ *   whole, as before (Outcome.fallback). Lines under OcrWords.MIN_SCORE are dropped from both readings alike
+ *   (OcrWords.boxes), so a whole read does no better there.
+ * - Audit: the first frame of every AUDIT_EVERY-th Pick One whose cards were read (and of the first of a run) is
+ *   read both ways; that frame's whole read goes to the handlers and the parsed fields of the two are compared for
+ *   the log. Later frames of a Pick One are always read by their cards. Any difference turns the card read off for
+ *   the rest of the run (audit()). With AUDIT_EVERY 1 a difference only forgets the kept left cards and the
+ *   comparisons go on, so the log measures the card read's accuracy over a whole session.
  *
  * One thread reads (the OCR thread); matches() runs on the looking thread and only reads the layout, which is
  * replaced whole.
  */
 public final class PickOneRead {
     /**
-     * Every this many Pick Ones read by their cards one is read both ways (see Tally.auditDue). 1 for now: every Pick
-     * One, to measure the card read before it is trusted (the owner, 2026-12-20); then 10.
+     * Every this many Pick Ones read by their cards one is read both ways (see Tally.auditDue). 1.1.13 read every
+     * Pick One both ways (the owner, 2026-12-20); its first report (issue #30, 161 Pick Ones) differed only on the
+     * found card's level. With the level settling 4 of those 5 readings agree and the fifth (a value two levels
+     * share) falls back to the whole read, so from 1.1.14 one Pick One in ten is audited.
      */
-    public static final int AUDIT_EVERY = 1;
+    public static final int AUDIT_EVERY = 10;
     /** A mark pixel the app's overlay covered when the layout was learned: not compared. ARGB with alpha 0. */
     static final int UNKNOWN = 0;
     /**
@@ -182,14 +184,30 @@ public final class PickOneRead {
      */
     public String audit(List<PickParser.Box> cards, List<PickParser.Box> whole) {
         String diff = compare(cards, whole);
-        if (!diff.isEmpty()) {
+        String counted = counted(cards, whole);
+        if (!counted.isEmpty()) {
             if (AUDIT_EVERY == 1) forgetLefts();   // the whole read went on to the handlers: keep measuring
             else {
                 forget();
-                offWhy = diff;
+                offWhy = counted;
             }
         }
         return diff;
+    }
+
+    /**
+     * The differences that turn the card read off: compare() without those that are not a card read's error. A level
+     * difference is left out, since a card reading stands only with levels that fit their main stats (unsure()) and the
+     * handlers work the level out again from the main stat (ItemMath.refine); so is a whole read that does not parse.
+     */
+    static String counted(List<PickParser.Box> a, List<PickParser.Box> b) {
+        PickParser.Pick p = PickParser.parse(a), q = PickParser.parse(b);
+        if (p != null && q == null) return "";
+        if (p == null || q == null) return compare(a, b);
+        List<String> d = new ArrayList<>();
+        for (String x : compare(a, b).split("; "))
+            if (!x.isEmpty() && !x.matches("(left|right) card level \\d+ / \\d+")) d.add(x);
+        return String.join("; ", d);
     }
 
     /**
@@ -350,6 +368,9 @@ public final class PickOneRead {
         if (p == null) return "not parsed";
         if (p.suspect) return "unreadable line";
         if (p.left.level > ItemMath.MAX_LEVEL || p.right.level > ItemMath.MAX_LEVEL) return "level out of range";
+        // a level the parser could not settle from the main stat (PickParser.parse): a whole read may read the badge
+        if (!ItemMath.levelFits(p.left)) return "left card level does not fit the main stat";
+        if (!ItemMath.levelFits(p.right)) return "right card level does not fit the main stat";
         return null;
     }
 
