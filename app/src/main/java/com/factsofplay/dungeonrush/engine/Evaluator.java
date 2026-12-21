@@ -60,6 +60,11 @@ public final class Evaluator {
         public int draws = 1;
         /** Where the verdict's time went (2026-12-07, the user: "log it"): the fights against the sets, the look-ahead. */
         public long fightsMs, aheadMs;
+        /**
+         * Of fightsMs, the time spent getting the reference sets (RefSet.of: made, or found ready from the prewarm),
+         * summed over the draws, which run side by side.
+         */
+        public long setsMs;
         /** A close call's direction when its 95% range is clear of zero (+1 right, -1 left), else 0. */
         public int clearSign;
         /** The simulated look-ahead's value of keeping / taking (Strategy), NaN when it did not run. */
@@ -130,7 +135,9 @@ public final class Evaluator {
         // the verdict: simulated fights (RefSet), when they tell the two apart
         PvpSim.Fighter fa = PvpSim.of(a), fb = PvpSim.of(b);
         if (fa.hit * fa.maxHp > 0) {
+            long s0 = System.nanoTime();
             RefSet set = RefSet.of(a);
+            long setsNs = System.nanoTime() - s0;
             double wl = set.win(fa), wr = set.win(fb);
             r.refInfo = set.describe();
             if (Math.abs(wr - wl) < CLOSE) {
@@ -150,6 +157,7 @@ public final class Evaluator {
                     for (double[] x : w) {
                         sl += x[0];
                         sr += x[1];
+                        setsNs += (long) x[2];
                         d[n++] = x[1] - x[0];
                     }
                     if (n >= DRAWS && settled(d, n)) break;
@@ -160,6 +168,7 @@ public final class Evaluator {
                 r.clearSign = clearSign(d, n);
                 r.refInfo += " · close call: average of " + n + " draws";
             }
+            r.setsMs = setsNs / 1_000_000;
             if (Math.max(wl, wr) > 0.02 && Math.min(wl, wr) < 0.98) {
                 r.winLeft = wl;
                 r.winRight = wr;
@@ -234,31 +243,36 @@ public final class Evaluator {
         return pool;
     }
 
-    /** Draws from..from+count-1 of the set for a: {left, right} chance each, at the same time. */
+    /**
+     * Draws from..from+count-1 of the set for a: {left chance, right chance, nanoseconds spent in RefSet.of} each, at
+     * the same time.
+     */
     static double[][] draws(Build a, PvpSim.Fighter fa, PvpSim.Fighter fb, int from, int count) {
         double[][] out = new double[count][];
         if (count == 1) {
-            RefSet s = RefSet.of(a, from);
-            out[0] = new double[]{s.win(fa), s.win(fb)};
+            out[0] = draw(a, fa, fb, from);
             return out;
         }
         java.util.List<java.util.concurrent.Future<double[]>> fs = new java.util.ArrayList<>();
         for (int i = 0; i < count; i++) {
             final int v = from + i;
-            fs.add(pool().submit(() -> {
-                RefSet s = RefSet.of(a, v);
-                return new double[]{s.win(fa), s.win(fb)};
-            }));
+            fs.add(pool().submit(() -> draw(a, fa, fb, v)));
         }
         for (int i = 0; i < count; i++) {
             try {
                 out[i] = fs.get(i).get();
             } catch (Exception e) {
-                RefSet s = RefSet.of(a, from + i);
-                out[i] = new double[]{s.win(fa), s.win(fb)};
+                out[i] = draw(a, fa, fb, from + i);
             }
         }
         return out;
+    }
+
+    private static double[] draw(Build a, PvpSim.Fighter fa, PvpSim.Fighter fb, int variant) {
+        long t0 = System.nanoTime();
+        RefSet s = RefSet.of(a, variant);
+        long ns = System.nanoTime() - t0;
+        return new double[]{s.win(fa), s.win(fb), ns};
     }
 
     /**

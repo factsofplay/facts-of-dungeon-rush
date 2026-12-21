@@ -692,6 +692,7 @@ public final class FrameGate {
      * @param every a screen is expected that must not be taken for the idle one (a fight just started from the list)
      */
     public Act look(long now, boolean eager, boolean every) {
+        if (recorder != null) recorder.before(now, w, h, tx, ty, this);
         boolean first = prev == null;
         lookId++;
         if (tileLog != null) stamp(cur, lookId);
@@ -720,11 +721,14 @@ public final class FrameGate {
      * channels alone), so the number travels with each tile into ref, the battle screen's picture and the signature.
      */
     interface TileLog {
-        /** Tile t of the pictures of looks a and b: 1 differs, 0 the same, -1 not known (the pixels decide). */
-        int known(int a, int b, int t);
+        /**
+         * Tile t of the pictures of looks a and b, with the overlay covering the cells of this key (coverKey(): 0
+         * none): 1 differs, 0 the same, -1 not known (the pixels decide).
+         */
+        int known(int a, int b, int t, long cover);
 
         /** Tile t of the pictures of looks a and b was tested (t == tiles: the watched rectangle). */
-        void compared(int a, int b, int t, boolean differs);
+        void compared(int a, int b, int t, long cover, boolean differs);
     }
 
     private TileLog tileLog;
@@ -744,6 +748,11 @@ public final class FrameGate {
         lookId++;
     }
 
+    /** Replay: a new gate in place of one that had made this many looks (the numbers go on). */
+    void startAt(int looks) {
+        lookId = looks;
+    }
+
     /** The number of the last look. */
     int lookId() {
         return lookId;
@@ -761,6 +770,194 @@ public final class FrameGate {
         int id = 0;
         for (int k = 0; k < STAMP; k++) id |= (pic[o + k] >>> 24) << 8 * k;
         return id;
+    }
+
+    /**
+     * The layout of saveState(): a replay loads only a state of its own layout (another one starts the replay cold).
+     * Raise it with any change of the fields written.
+     */
+    static final int STATE_LAYOUT = 1;
+
+    /**
+     * Everything the next looks depend on, for the recording (GateRecorder: before the first look of a chunk, and
+     * after looks behind another app): a replay that starts here decides as this gate does. Changes nothing.
+     */
+    void saveState(GateState.Out o) {
+        o.v(STATE_LAYOUT);
+        o.v(lookId);
+        o.z(lastLook);
+        picture(o, prev);
+        picture(o, ref);
+        picture(o, homeRef);
+        picture(o, seenRef);
+        picture(o, signRef);
+        o.ints(heat);
+        o.ints(homeHeat);
+        o.ints(seenHeat);
+        o.ints(heatBefore);
+        o.ints(hist);
+        o.bools(prevCover);
+        o.bools(refCover);
+        o.bools(homeCover);
+        o.bools(seenCover);
+        o.bools(signCover);
+        o.bools(homeLoose);
+        o.bools(signLoose);
+        o.ints(signMiss);
+        o.v(signStable);
+        o.v(signLearned);
+        o.v(signRejects);
+        o.v(signRestarts);
+        o.v(signRejected);
+        o.v(need.ordinal());
+        o.rects(focus);
+        o.rects(seenFocus);
+        o.bools(pictures);
+        o.flag(verdict);
+        o.z(picturesLeftAt);
+        o.v(idleReads);
+        o.v(everyReads);
+        o.z(changeSince);
+        o.flag(mass);
+        o.z(readAt);
+        o.z(deepAt);
+        o.flag(moving);
+        o.flag(quick);
+        o.flag(standing);
+        o.values(watch);
+        o.values(homeWatch);
+        o.z(watchReadAt);
+        o.v(againLeft);
+        o.flag(reading);
+        o.flag(readMass);
+        o.bools(readIgnored);
+        o.bools(readKeeps);
+        o.z(homeDeepAt);
+        o.flag(atHome);
+        o.flag(onSeen);
+        o.flag(seenKept);
+        o.z(seenFor);
+        o.values(readLearn);
+        o.values(readOff);
+        o.z(tapAt);
+        o.z(brakeGapMs);
+        o.flag(autoPick);
+        for (Taken k : new Taken[]{taken, away, takenRead, awayRead}) {
+            o.v(k.n);
+            o.z(k.at);
+            o.d(k.max);
+            o.flag(k.bySignature);
+        }
+        o.flag(readAuto);
+        o.flag(screenNearHome);
+        o.flag(lastEvery);
+        o.z(diffSince);
+        o.s(readWhy);
+        o.s(waitWhy);
+        o.z(homeOff);
+        o.v(offTiles.size());
+        for (int x : offTiles) o.v(x);
+    }
+
+    /**
+     * Replay: the state saveState() wrote, into a gate just sized for that frame (size()).
+     *
+     * @return false: not this layout's, or not read to its end (the gate is then of no use)
+     */
+    boolean loadState(GateState.In in) throws java.io.IOException {
+        if (in.v() != STATE_LAYOUT) return false;
+        lookId = (int) in.v();
+        lastLook = in.z();
+        prev = picture(in);
+        ref = picture(in);
+        homeRef = picture(in);
+        seenRef = picture(in);
+        signRef = picture(in);
+        heat = in.ints();
+        homeHeat = in.ints();
+        seenHeat = in.ints();
+        heatBefore = in.ints();
+        hist = in.ints();
+        prevCover = in.bools();
+        refCover = in.bools();
+        homeCover = in.bools();
+        seenCover = in.bools();
+        signCover = in.bools();
+        homeLoose = in.bools();
+        signLoose = in.bools();
+        signMiss = in.ints();
+        signStable = (int) in.v();
+        signLearned = (int) in.v();
+        signRejects = (int) in.v();
+        signRestarts = (int) in.v();
+        signRejected = (int) in.v();
+        need = Need.values()[(int) in.v()];
+        focus = in.rects();
+        seenFocus = in.rects();
+        pictures = in.bools();
+        verdict = in.flag();
+        picturesLeftAt = in.z();
+        idleReads = (int) in.v();
+        everyReads = (int) in.v();
+        changeSince = in.z();
+        mass = in.flag();
+        readAt = in.z();
+        deepAt = in.z();
+        moving = in.flag();
+        quick = in.flag();
+        standing = in.flag();
+        watch = in.values();
+        homeWatch = in.values();
+        watchReadAt = in.z();
+        againLeft = (int) in.v();
+        reading = in.flag();
+        readMass = in.flag();
+        readIgnored = in.bools();
+        readKeeps = in.bools();
+        homeDeepAt = in.z();
+        atHome = in.flag();
+        onSeen = in.flag();
+        seenKept = in.flag();
+        seenFor = in.z();
+        readLearn = in.values();
+        readOff = in.values();
+        tapAt = in.z();
+        brakeGapMs = in.z();
+        autoPick = in.flag();
+        for (Taken k : new Taken[]{taken, away, takenRead, awayRead}) {
+            k.n = (int) in.v();
+            k.at = in.z();
+            k.max = in.d();
+            k.bySignature = in.flag();
+        }
+        readAuto = in.flag();
+        screenNearHome = in.flag();
+        lastEvery = in.flag();
+        diffSince = in.z();
+        readWhy = in.s();
+        waitWhy = in.s();
+        homeOff = in.i();
+        offTiles.clear();
+        for (long k = in.v(); k > 0; k--) offTiles.add((int) in.v());
+        return heat != null && hist != null && heat.length == tx * ty && in.atEnd();
+    }
+
+    /** A picture into the state: the look each tile comes from, its colours (GateState). */
+    private void picture(GateState.Out o, int[] pic) {
+        if (!o.picture(pic)) return;
+        for (int t = 0; t < tx * ty; t++) o.tile(pic, cols, rows, t % tx, t / tx, t, stampAt[t] < 0 ? -1 : stampOf(pic, t));
+    }
+
+    private int[] picture(GateState.In in) throws java.io.IOException {
+        boolean[] done = new boolean[1];
+        int[] pic = in.picture(cols * rows, done);
+        if (pic == null || done[0]) return pic;
+        for (int t = 0; t < tx * ty; t++) {
+            int id = in.tile(pic, cols, rows, t % tx, t / tx, t);
+            int o = stampAt[t];
+            if (id > 0 && o >= 0) for (int k = 0; k < STAMP; k++) pic[o + k] = pic[o + k] & 0xFFFFFF | (id >>> 8 * k & 255) << 24;
+        }
+        return pic;
     }
 
     /** The reason of an act, for the recording. */
@@ -1262,10 +1459,11 @@ public final class FrameGate {
         if (tileLog == null) return pixelsDiffer(a, b, coverA, coverB, i, j);
         int t = j * tx + i, sa = stampOf(a, t), sb = stampOf(b, t);
         if (sa <= 0 || sb <= 0) return pixelsDiffer(a, b, coverA, coverB, i, j);
-        int k = tileLog.known(sa, sb, t);
+        long ck = coverKey(coverA, coverB, t);
+        int k = tileLog.known(sa, sb, t, ck);
         if (k >= 0) return k == 1;
         boolean d = pixelsDiffer(a, b, coverA, coverB, i, j);
-        tileLog.compared(sa, sb, t, d);
+        tileLog.compared(sa, sb, t, ck, d);
         return d;
     }
 
@@ -1289,11 +1487,67 @@ public final class FrameGate {
         int t = Math.min(ty - 1, Math.max(0, rect[1] / TILE)) * tx + Math.min(tx - 1, Math.max(0, rect[0] / TILE));
         int sa = stampOf(a, t), sb = stampOf(b, t), n = tx * ty;
         if (sa <= 0 || sb <= 0) return pixelsDifferIn(rect, a, b, coverA);
-        int k = tileLog.known(sa, sb, n);
+        long ck = cellsKey(coverA, cover, rect[0], rect[1], rect[2], rect[3]);
+        int k = tileLog.known(sa, sb, n, ck);
         if (k >= 0) return k == 1;
         boolean d = pixelsDifferIn(rect, a, b, coverA);
-        tileLog.compared(sa, sb, n, d);
+        tileLog.compared(sa, sb, n, ck, d);
         return d;
+    }
+
+    /**
+     * The cells the overlay covers in tile t on either picture, as a key for TileLog (0: none): the same two tiles
+     * can be tested with other covers in one look (the idle screen's and the signature's), to another outcome.
+     */
+    private long coverKey(boolean[] a, boolean[] b, int t) {
+        long ka = tileKeys(a)[t], kb = tileKeys(b)[t];
+        if (ka == 0 || ka == kb) return kb;
+        if (kb == 0) return ka;
+        int i = t % tx, j = t / tx;
+        return cellsKey(a, b, i * TILE, j * TILE, (i + 1) * TILE, (j + 1) * TILE);
+    }
+
+    /** The covered cells of the rectangle {x0, y0, x1, y1} (pixels) on either cover, hashed (FNV-1a); 0: none. */
+    private long cellsKey(boolean[] a, boolean[] b, int x0, int y0, int x1, int y1) {
+        if (a == null && b == null) return 0;
+        int across = OverlayCover.cells(w);
+        long key = 0xcbf29ce484222325L;
+        boolean any = false;
+        for (int cy = Math.max(0, y0) / OverlayCover.CELL; cy <= (Math.min(h, y1) - 1) / OverlayCover.CELL; cy++)
+            for (int cx = Math.max(0, x0) / OverlayCover.CELL; cx <= (Math.min(w, x1) - 1) / OverlayCover.CELL; cx++) {
+                int cell = cy * across + cx;
+                if (!coveredAt(a, cell) && !coveredAt(b, cell)) continue;
+                any = true;
+                key = (key ^ cell) * 0x100000001b3L;
+            }
+        return any ? key : 0;
+    }
+
+    private static boolean coveredAt(boolean[] cells, int cell) {
+        return cells != null && cell < cells.length && cells[cell];
+    }
+
+    /** Per cover (covers are not written to), each tile's cellsKey; the last few kept. */
+    private final boolean[][] keyed = new boolean[4][];
+    private final long[][] keys = new long[4][];
+    private int keyNext;
+    private long[] noKeys = new long[0];
+
+    private long[] tileKeys(boolean[] c) {
+        if (c == null) {
+            if (noKeys.length != tx * ty) noKeys = new long[tx * ty];
+            return noKeys;
+        }
+        for (int k = 0; k < keyed.length; k++) if (keyed[k] == c && keys[k].length == tx * ty) return keys[k];
+        long[] out = new long[tx * ty];
+        for (int t = 0; t < out.length; t++) {
+            int i = t % tx, j = t / tx;
+            out[t] = cellsKey(c, null, i * TILE, j * TILE, (i + 1) * TILE, (j + 1) * TILE);
+        }
+        keyed[keyNext] = c;
+        keys[keyNext] = out;
+        keyNext = (keyNext + 1) % keyed.length;
+        return out;
     }
 
     private boolean pixelsDifferIn(int[] rect, int[] a, int[] b, boolean[] coverA) {

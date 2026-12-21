@@ -1,0 +1,3 @@
+- The advice takes less work: a win chance already simulated is remembered, and the fight simulation no longer creates garbage on every hit. The advice itself is the same (#34).
+- The pick history, the log and opponent profiles have their own files, so saving the build no longer rewrites about 900 KB. History and log are saved every 45 seconds.
+- The bug report's screen recording replays exactly, so changes can be measured on a real session before a release.

@@ -278,13 +278,15 @@ final class PickScreen {
         }
         // The equipped card is the truth for this slot: keep our state in sync with the game.
         build.items.put(slot, pick.left);
+        long kept = android.os.Debug.threadCpuTimeNanos();
         Store.save(host.context(), build);
         Store.saveLastPick(host.context(), slot, pick.left, pick.right, "OK", r);
         Store.addHistory(host.context(), slot, pick.left, pick.right, "OK", r, null, readHow());
+        host.pickKept(android.os.Debug.threadCpuTimeNanos() - kept);
         host.log(Labels.slotName(slot) + ": " + r.headline() + (r.shotNote == null ? "" : " · " + r.shotNote)
                 + (r.refInfo == null ? "" : " · " + r.refInfo)
-                + String.format(java.util.Locale.US, " · seen %d ms ago, verdict %d ms%s (drop pools %d ms; fights %d ms, %d draws; look-ahead %d ms; font reading %d ms; OCR %d ms a frame)",
-                android.os.SystemClock.uptimeMillis() - firstSeen, evalMs, v.early ? " made on the first sighting" : "", poolMs, r.fightsMs, r.draws, r.aheadMs, fontMs, host.ocrMs())
+                + String.format(java.util.Locale.US, " · seen %d ms ago, verdict %d ms%s (drop pools %d ms; fights %d ms (sets %d ms), %d draws; look-ahead %d ms; font reading %d ms; OCR %d ms a frame)",
+                android.os.SystemClock.uptimeMillis() - firstSeen, evalMs, v.early ? " made on the first sighting" : "", poolMs, r.fightsMs, r.setsMs, r.draws, r.aheadMs, fontMs, host.ocrMs())
                 + (host.hidden() ? " (hidden: in front " + host.foregroundForLog() + ")" : ""));
         lastSignature = sig;
         lastSlot = slot;
@@ -372,8 +374,10 @@ final class PickScreen {
 
     /** A Pick One we will not act on: recorded for the report, nothing changes. */
     private void reject(PickParser.Pick pick, Slot slot, String sig, String status, Evaluator.Result r, String msg) {
+        long kept = android.os.Debug.threadCpuTimeNanos();
         Store.saveLastPick(host.context(), slot, pick.left, pick.right, status, r);
         Store.addHistory(host.context(), slot, pick.left, pick.right, status, r, null, readHow());
+        host.pickKept(android.os.Debug.threadCpuTimeNanos() - kept);
         lastSignature = sig;
         lastSlot = null;
         lastRight = null;
@@ -398,8 +402,10 @@ final class PickScreen {
             if (TapService.tap((b.l + b.r) / 2f, (b.t + b.b) / 2f)) {
                 autoTapAt = System.currentTimeMillis();
                 host.pickTapped();
+                long kept = android.os.Debug.threadCpuTimeNanos();
                 Store.markAutoChosen(host.context(), r.pick == Evaluator.Pick.RIGHT);
                 Store.markHistoryChosen(host.context(), r.pick == Evaluator.Pick.RIGHT);
+                host.pickKept(android.os.Debug.threadCpuTimeNanos() - kept);
                 clearOverlay();
                 host.log("Auto-pick: " + (r.pick == Evaluator.Pick.RIGHT ? "right" : r.pick == Evaluator.Pick.TIE ? "tie, left (current)" : "left") + " Choose");
             } else {

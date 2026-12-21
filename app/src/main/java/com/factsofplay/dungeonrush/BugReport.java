@@ -57,6 +57,7 @@ public final class BugReport {
      * attachment allows.
      */
     public static File build(Context c, String message, List<Uri> photos) throws Exception {
+        Store.flush(c);   // the report reads the newest state either way; this keeps it if the app is gone before the next write
         Journal journal = Store.journal(c);
         journal.flush(5000);
         PublicKey key = ReportCipher.publicKey(asset(c, PUBLIC_KEY_ASSET));

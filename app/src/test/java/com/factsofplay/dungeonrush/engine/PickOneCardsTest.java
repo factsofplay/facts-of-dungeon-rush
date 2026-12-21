@@ -400,6 +400,8 @@ public class PickOneCardsTest {
         t.spent(true, fell);
         assertTrue(t.auditDue(true));
         t.spent(true, stood);
+        // one Pick One in ten is audited: one in fifty found a sporadic misread five times later (1.1.16)
+        assertEquals(10, PickOneRead.AUDIT_EVERY);
         for (int i = 2; i <= PickOneRead.AUDIT_EVERY; i++) {
             assertFalse("Pick One " + i, t.auditDue(true));
             t.spent(true, stood);

@@ -33,6 +33,9 @@ public final class ReaderStats {
     private final java.util.Map<String, Integer> held = new java.util.HashMap<>();
     private long fightNanos;
     private long gateNanos, bitmapNanos, handlerNanos;
+    /** The Pick Ones' bookkeeping (kept), and the writes of the large texts that waited (Store.flush): times, CPU time, files. */
+    private int keptN, savedN, savedValues;
+    private long keptNanos, savedNanos, savedWallNanos;
     /** How often each tile (row by row, tilesAcross in a row) kept the battle screen from being known (issue #15). */
     private final java.util.Map<Integer, Integer> homeOffTiles = new java.util.HashMap<>();
     private int tilesAcross;
@@ -55,6 +58,8 @@ public final class ReaderStats {
         held.clear();
         fightNanos = 0;
         gateNanos = bitmapNanos = handlerNanos = 0;
+        keptN = savedN = savedValues = 0;
+        keptNanos = savedNanos = savedWallNanos = 0;
         homeOffTiles.clear();
         cards.clear();
         picks.clear();
@@ -151,6 +156,23 @@ public final class ReaderStats {
         fightNanos += nanos;
     }
 
+    /** A Pick One's bookkeeping (the build, the last Pick One, its history, the auto-pick's tap), with its CPU time. */
+    public void kept(long nanos) {
+        keptN++;
+        keptNanos += nanos;
+    }
+
+    /**
+     * The large texts that waited were written (Store.flush): how many files, the CPU time it took and the wall time
+     * (with the waits for the disk, which the CPU time leaves out).
+     */
+    public void saved(int values, long nanos, long wallNanos) {
+        savedN++;
+        savedValues += values;
+        savedNanos += nanos;
+        savedWallNanos += wallNanos;
+    }
+
     /** The looking thread's CPU time for one look (the frame's thinned copy and FrameGate). */
     public void looked(long nanos) {
         gateNanos += nanos;
@@ -217,6 +239,8 @@ public final class ReaderStats {
                 + cards.part()
                 + picks.part(cpuMs)
                 + mirror.part()
+                + (keptN == 0 && savedN == 0 ? "" : String.format(Locale.US, "; Pick One bookkeeping %d ms (%d times), large texts written %d times (%d files, %d ms CPU, %d ms wall)",
+                keptNanos / 1_000_000, keptN, savedN, savedValues, savedNanos / 1_000_000, savedWallNanos / 1_000_000))
                 + String.format(Locale.US, "; looking thread: looks %.1f s, bitmaps %.1f s, screen handlers %.1f s",
                 gateNanos / 1e9, bitmapNanos / 1e9, handlerNanos / 1e9)
                 + (estimates == 0 ? "" : String.format(Locale.US, "; PvP estimates %d, their fights %.1f s on the looking thread", estimates, fightNanos / 1e9));

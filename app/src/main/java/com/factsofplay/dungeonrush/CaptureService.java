@@ -208,6 +208,7 @@ public class CaptureService extends Service implements ScreenHost {
         addOverlay();
         running = true;
         worker.postDelayed(tick, 800);
+        worker.postDelayed(flushTick, com.factsofplay.dungeonrush.engine.PendingWrites.FLUSH_MS);
         return START_NOT_STICKY;
     }
 
@@ -858,7 +859,11 @@ public class CaptureService extends Service implements ScreenHost {
                 }
             }
             long hz = android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK);
-            String s = threadCpu.since(stats, hz > 0 ? hz : 100, 8);
+            // the top 8, and the gate recorder, the preferences writer, the drawing thread and main however little they took
+            String mainStat = stats.get(android.os.Process.myPid());
+            String[] always = java.util.Arrays.copyOf(com.factsofplay.dungeonrush.engine.ThreadCpu.ALWAYS, com.factsofplay.dungeonrush.engine.ThreadCpu.ALWAYS.length + 1);
+            always[always.length - 1] = mainStat == null ? null : com.factsofplay.dungeonrush.engine.ThreadCpu.groupOf(mainStat);
+            String s = threadCpu.since(stats, hz > 0 ? hz : 100, 8, always);
             return s.isEmpty() ? "" : "; CPU by thread: " + s;
         } catch (Exception e) {
             return "";
@@ -1275,6 +1280,9 @@ public class CaptureService extends Service implements ScreenHost {
         if (!visible && !hiddenStale) {
             hiddenStale = true;
             log("Hidden: app in front " + fgTracker.foregroundForLog());
+            // written now, not up to PendingWrites.FLUSH_MS later: an update or the system may stop the app while
+            // the game is not in front, without onDestroy
+            if (running) flushCounted();
             pick.hide();
             pvp.hide("the game left the front: " + fgTracker.foregroundForLog());
             detail.hide();
@@ -1443,6 +1451,36 @@ public class CaptureService extends Service implements ScreenHost {
         stats.fights(cpuNanos);
     }
 
+    @Override
+    public void pickKept(long cpuNanos) {
+        stats.kept(cpuNanos);
+    }
+
+    /** The large texts that wait (Store.flush) are written every PendingWrites.FLUSH_MS. Worker thread. */
+    private final Runnable flushTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!running) return;
+            flushCounted();
+            worker.postDelayed(this, com.factsofplay.dungeonrush.engine.PendingWrites.FLUSH_MS);
+        }
+    };
+
+    /**
+     * Store.flush on Store's flush thread, with its CPU and wall time there in the stats (a slow sync to disk shows in
+     * the wall time); the stats are updated on the worker thread, which keeps them.
+     */
+    private void flushCounted() {
+        Handler w = worker;
+        android.content.Context app = getApplicationContext();
+        Store.onFlushThread(this, () -> {
+            long cpu = android.os.Debug.threadCpuTimeNanos(), wall = System.nanoTime();
+            int n = Store.flush(app);
+            long cpuNanos = android.os.Debug.threadCpuTimeNanos() - cpu, wallNanos = System.nanoTime() - wall;
+            if (n > 0 && w != null) w.post(() -> stats.saved(n, cpuNanos, wallNanos));
+        });
+    }
+
     /** The frame looked at, half size, for keepFrame. */
     private void keepLive(Image live) {
         String why = keepWhy;
@@ -1515,6 +1553,10 @@ public class CaptureService extends Service implements ScreenHost {
     @Override
     public void onDestroy() {
         if (running) Store.log(this, "Service stopped");
+        // what waited to be written (the last Pick Ones, the log): on the flush thread when the worker or the OCR thread
+        // writes again below after its last work; at once when capture never started and nothing else would
+        if (thread != null || ocrHandler != null) Store.flushLater(this);
+        else Store.flush(this);
         running = false;
         if (live == this) live = null;
         if (thermalListener != null && Build.VERSION.SDK_INT >= 29) {
@@ -1522,16 +1564,21 @@ public class CaptureService extends Service implements ScreenHost {
             if (pm != null) pm.removeThermalStatusListener((android.os.PowerManager.OnThermalStatusChangedListener) thermalListener);
         }
         if (worker != null) worker.removeCallbacksAndMessages(null);
-        // the last minute of the gate's recording: posted on the worker's own thread is gone with the callbacks
+        // the last minute of the gate's recording and what the worker's last task kept: posted on the worker's own
+        // thread is gone with the callbacks
         com.factsofplay.dungeonrush.engine.GateRecorder rec = gateRecorder;
-        if (rec != null && thread != null) new Handler(thread.getLooper()).post(rec::flush);
+        if (thread != null) {
+            Handler last = new Handler(thread.getLooper());
+            com.factsofplay.dungeonrush.engine.FinalWrites.queue(last::post, () -> { if (rec != null) rec.flush(); }, () -> Store.flush(this));
+        }
         if (display != null) display.release();
         release();
         if (reader != null) reader.close();
         if (projection != null) projection.stop();
         if (ocrHandler != null) {
             ocrHandler.removeCallbacksAndMessages(null);
-            ocrHandler.post(() -> {
+            // after the frame being read: a Pick One it hands on is kept, then written
+            com.factsofplay.dungeonrush.engine.FinalWrites.queue(ocrHandler::post, () -> {
                 Ocr o = ocr;
                 ocr = null;
                 if (o != null) o.close();
@@ -1539,7 +1586,7 @@ public class CaptureService extends Service implements ScreenHost {
                 if (bank.takeChanged()) Store.saveGlyphBank(this, bank.save());
                 IconBank icons = IconBank.current();
                 if (icons.takeChanged()) Store.saveIconBank(this, icons.save());
-            });
+            }, () -> Store.flush(this));
         }
         if (ocrThread != null) ocrThread.quitSafely();
         if (overlay != null) {

@@ -98,6 +98,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         if (resumed == this) resumed = null;
+        Store.flushLater(this);   // the large texts that wait in memory (the history, the log), off the main thread
     }
 
     @Override

@@ -1,10 +1,13 @@
 package com.factsofplay.dungeonrush.engine;
 
+import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,13 +19,20 @@ import java.util.TreeMap;
  *
  *   java -cp <app classes>:<xz jar> com.factsofplay.dungeonrush.engine.GateReplay [-v] [-b version] <folder of .xz chunks or files>
  *
- * A tile test this build makes that the recorded gate made too (the same tile of the same two looks' pictures) gets
- * the recorded outcome; any other is made on frames drawn from the recording, each tile in its block means (an
- * approximation: a pixel can differ inside a block whose mean does not). So the build that made the recording
- * decides as it did, but where the recording starts (its gate had pictures from before) and after a look behind
- * another app (not recorded): "acts that differ" in the summary is the replay's own error when the recording is
- * replayed by the build that made it (-b names this build's version; the summary says "self-replay" when it is the
- * recording's).
+ * A tile test this build makes that the recorded gate made too (the same tile of the same two looks' pictures, with
+ * the same overlay cover when the recorded gate tested it with several) gets the recorded outcome; any other is made
+ * on frames drawn from the recording, each tile in its block means (an approximation: a pixel can differ inside a
+ * block whose mean does not).
+ *
+ * The replay starts from the recorded gate's state (version 3: before the first look of each chunk and after looks
+ * behind another app, GateState). It takes that state at the first chunk, where the recorded gate is another one (the
+ * service started again), where events were left out or chunks are missing, and after looks behind another app (not
+ * recorded); elsewhere it goes on with its own, so that another build's rules keep their own course. A self-replay
+ * (-b names this build's version; the summary says "self-replay" when it is the recording's) compares its own state
+ * with each recorded one and takes the recorded one where they differ. A recording without states (version 2, 1.1.15)
+ * starts cold, without the pictures and counts of the gate from before it: its acts that differ before the recorded
+ * gate first starts afresh (a read "first") are counted apart, and a "first" read with no reset before it is taken
+ * for a new gate (the service started again).
  *
  * A read the recorded gate also made gets its recorded outcome (done()); a read only this build makes gets the
  * outcome of the screen the recorded gate was on: its last read's, or the idle screen's (or the screen seen before's)
@@ -37,8 +47,14 @@ public final class GateReplay {
         public int looks, foreign, recordedReads, replayReads;
         /** Looks and held frames (settled) whose act this build made otherwise than the recorded gate. */
         public int actsDiffer;
+        /** Of them, while the replay had not the recorded gate's state yet (a recording without states starts cold). */
+        public int coldActsDiffer;
         /** Recorded reads that found a screen the app reads (need != IDLE) where this build read nothing. */
         public int screensMissed;
+        /** Recorded gate states taken; in a self-replay, recorded states other than the replay's own at that point. */
+        public int statesTaken, statesDiffer;
+        /** Tile tests the recording does not have the outcome of: made on the frames drawn from the block means. */
+        public long drawnTests;
         /** The recording's build(s), and this build's version when given. */
         public String recordedBuild = "", build = "";
         /** Reads by their reason's first part ("another screen", "card changed"...). */
@@ -47,13 +63,21 @@ public final class GateReplay {
         public final List<String> lines = new ArrayList<>();
 
         public String summary() {
-            boolean self = !build.isEmpty() && build.equals(recordedBuild);
+            boolean self = self(build, recordedBuild);
             return "recorded by " + (recordedBuild.isEmpty() ? "?" : recordedBuild) + (build.isEmpty() ? "" : ", replayed by " + build)
                     + "; looks " + looks + (foreign > 0 ? " (behind another app, not replayed: " + foreign + ")" : "")
                     + "; acts that differ from the recording " + actsDiffer + (self ? " (self-replay: the replay's own error)" : "")
+                    + (coldActsDiffer > 0 ? ", " + coldActsDiffer + " of them before the replay had the recorded gate's state" : "")
+                    + "; recorded gate states taken " + statesTaken + (statesDiffer > 0 ? " (" + statesDiffer + " other than the replay's own)" : "")
+                    + "; tile tests not in the recording " + drawnTests
                     + "; recorded reads that found a screen the app reads and this build did not read " + screensMissed
                     + "; recorded reads " + recordedReads + " " + recorded + "; this build's reads " + replayReads + " " + replayed;
         }
+    }
+
+    /** This build (version given) made the recording: "1.1.15" for "1.1.15 (260)" too. */
+    static boolean self(String build, String recordedBuild) {
+        return !build.isEmpty() && (build.equals(recordedBuild) || recordedBuild.startsWith(build + " ("));
     }
 
     private static final class Done {
@@ -71,19 +95,32 @@ public final class GateReplay {
     }
 
     /** The recorded tile tests of the event being replayed, and its Pick One answers. */
-    private static final class Oracle implements FrameGate.TileLog {
+    static final class Oracle implements FrameGate.TileLog {
         final Map<Long, Integer> tests = new HashMap<>();
+        final Map<Long, Map<Long, Integer>> byCover = new HashMap<>();
         boolean on = true;
+        long missed;
 
         @Override
-        public int known(int a, int b, int t) {
-            if (!on) return -1;
-            Integer k = tests.get(GateRecorder.key(a, b, t));
+        public int known(int a, int b, int t, long cover) {
+            long key = GateRecorder.key(a, b, t);
+            if (!on) {
+                missed++;
+                return -1;
+            }
+            Map<Long, Integer> c = byCover.get(key);
+            Integer k = c != null ? c.get(cover) : tests.get(key);
+            if (k == null) missed++;
             return k == null ? -1 : k;
         }
 
         @Override
-        public void compared(int a, int b, int t, boolean differs) {
+        public void compared(int a, int b, int t, long cover, boolean differs) {
+        }
+
+        void clear() {
+            tests.clear();
+            byCover.clear();
         }
     }
 
@@ -98,34 +135,65 @@ public final class GateReplay {
     public static Result run(List<InputStream> chunks, boolean verbose, String build, boolean useLog) throws IOException {
         Result res = new Result();
         res.build = build == null ? "" : build;
-        FrameGate g = new FrameGate();
         Oracle oracle = new Oracle();
         oracle.on = useLog;
-        g.replayWith(oracle);
         // the outcome of the screen the recorded gate was on; the last idle one; the last one kept for BACK
         final Done[] last = {null};
         Done lastIdle = null, lastKept = null;
         final boolean[][] picks = {new boolean[0]};
         final int[] pickAt = {0};
-        g.pickOnes(() -> pickAt[0] < picks[0].length ? picks[0][pickAt[0]++] : last[0] != null && last[0].focus != null);
+        FrameGate.PickOnes pickOnes = () -> pickAt[0] < picks[0].length ? picks[0][pickAt[0]++] : last[0] != null && last[0].focus != null;
+        FrameGate g = null;
         int[] col = null;
         int[] row = null;
         boolean held = false, applyNext = false, readHere = false, recordedRead = false;
+        // the replay has the recorded gate's state (or both started afresh); a reset came since the last look
+        boolean synced = false, resetSince = false, started = false;
+        long session = 0;
         java.util.Set<String> builds = new java.util.LinkedHashSet<>();
         for (InputStream in : chunks) {
             GateRecorder.Reader r = new GateRecorder.Reader(in);
             builds.add(r.build);
+            boolean self = useLog && self(res.build, r.build);
             int n = r.tx * r.ty, k = r.sub, blocks = k * k;
+            if (g == null) g = gate(oracle, pickOnes, r.w, r.h);
             g.size(r.w, r.h);
             int cols = (r.w + FrameGate.STEP_X - 1) / FrameGate.STEP_X, rows = (r.h + FrameGate.STEP_Y - 1) / FrameGate.STEP_Y;
             if (col == null || col.length != n * blocks) {
                 col = new int[n * blocks];
                 row = new int[r.w];
             }
+            boolean looked = false;
             for (int type; (type = r.next()) >= 0; ) {
                 long t = r.t;
                 switch (type) {
+                    case GateRecorder.STATE: {
+                        long from = r.v();
+                        boolean lost = r.in.readUnsignedByte() != 0;
+                        byte[] core = r.bytes(), means = r.bytes();
+                        boolean take = !synced || from != session || lost || looked || lookOf(core) != g.lookId();
+                        if (!take && self) {
+                            GateState.Out own = new GateState.Out(k, null);
+                            g.saveState(own);
+                            if (!Arrays.equals(Arrays.copyOf(own.core.a, own.core.size), core)) {
+                                res.statesDiffer++;
+                                take = true;
+                            }
+                        }
+                        session = from;
+                        if (take) {
+                            FrameGate s = gate(oracle, pickOnes, r.w, r.h);
+                            if (s.loadState(new GateState.In(core, means, k))) {
+                                g = s;
+                                synced = true;
+                                res.statesTaken++;
+                                held = applyNext = readHere = recordedRead = false;
+                            }
+                        }
+                        break;
+                    }
                     case GateRecorder.LOOK: {
+                        looked = true;
                         int flags = r.in.readUnsignedByte();
                         if ((flags & GateRecorder.FOREIGN) != 0) {
                             r.in.readUnsignedByte();
@@ -136,7 +204,7 @@ public final class GateReplay {
                             break;
                         }
                         int id = g.lookId() + 1;
-                        picks[0] = r.tests(id, oracle.tests);
+                        picks[0] = r.tests(id, oracle.tests, oracle.byCover);
                         pickAt[0] = 0;
                         boolean[] moved = r.bits(n);
                         boolean full = (flags & GateRecorder.FULL) != 0;
@@ -147,6 +215,16 @@ public final class GateReplay {
                         boolean[] cover = (flags & GateRecorder.COVER) != 0 ? r.bits((int) r.v()) : null;
                         FrameGate.Act was = FrameGate.Act.values()[r.in.readUnsignedByte()];
                         String why = r.str();
+                        if (r.version < 3 && was == FrameGate.Act.READ && why.equals("first") && !resetSince) {
+                            // no state (version 2), no reset before it: a new gate (the service started again)
+                            if (started) {
+                                g = gate(oracle, pickOnes, r.w, r.h);
+                                g.startAt(id - 1);
+                            }
+                            synced = true;
+                        }
+                        started = true;
+                        resetSince = false;
                         if (was == FrameGate.Act.HOME && lastIdle != null) last[0] = lastIdle;
                         if (was == FrameGate.Act.BACK && lastKept != null) last[0] = lastKept;
                         draw(g, col, row, r, cols, rows, k);
@@ -154,7 +232,7 @@ public final class GateReplay {
                         g.autoPick((flags & GateRecorder.AUTO) != 0);
                         FrameGate.Act a = g.look(t, (flags & GateRecorder.EAGER) != 0, (flags & GateRecorder.EVERY) != 0);
                         res.looks++;
-                        if (a != was) res.actsDiffer++;
+                        if (a != was) differ(res, synced);
                         recordedRead = was == FrameGate.Act.READ;
                         if (recordedRead) count(res.recorded, why, () -> res.recordedReads++);
                         held = a == FrameGate.Act.WAIT;
@@ -163,7 +241,7 @@ public final class GateReplay {
                         break;
                     }
                     case GateRecorder.SETTLED: {
-                        picks[0] = r.tests(g.lookId(), oracle.tests);
+                        picks[0] = r.tests(g.lookId(), oracle.tests, oracle.byCover);
                         pickAt[0] = 0;
                         FrameGate.Act was = FrameGate.Act.values()[r.in.readUnsignedByte()];
                         String why = r.str();
@@ -174,14 +252,14 @@ public final class GateReplay {
                         if (held) {
                             held = false;
                             FrameGate.Act a = g.settled(t);
-                            if (a != was) res.actsDiffer++;
+                            if (a != was) differ(res, synced);
                             readHere = a == FrameGate.Act.READ;
                             if (readHere) applyNext = readMade(g, res, t, r, was, why, last[0], verbose);
-                        } else res.actsDiffer++;
+                        } else differ(res, synced);
                         break;
                     }
                     case GateRecorder.DONE: {
-                        picks[0] = r.tests(g.lookId(), oracle.tests);
+                        picks[0] = r.tests(g.lookId(), oracle.tests, oracle.byCover);
                         pickAt[0] = 0;
                         Done d = new Done();
                         d.need = FrameGate.Need.values()[r.in.readUnsignedByte()];
@@ -208,6 +286,7 @@ public final class GateReplay {
                         g.tapped(t);
                         break;
                     case GateRecorder.RESET:
+                        resetSince = true;
                         g.reset();
                         break;
                     case GateRecorder.FORGET:
@@ -219,11 +298,40 @@ public final class GateReplay {
                     default:
                         throw new IOException("unknown event " + type);
                 }
-                oracle.tests.clear();
+                oracle.clear();
             }
         }
         res.recordedBuild = String.join(", ", builds);
+        res.drawnTests = oracle.missed;
         return res;
+    }
+
+    /** A gate for the replay: the recorded tests and Pick One answers, sized for the chunk's frames. */
+    private static FrameGate gate(Oracle oracle, FrameGate.PickOnes pickOnes, int w, int h) {
+        FrameGate g = new FrameGate();
+        g.replayWith(oracle);
+        g.pickOnes(pickOnes);
+        g.size(w, h);
+        return g;
+    }
+
+    /** The look number a state was written at (FrameGate.saveState: the layout, then the number). */
+    private static int lookOf(byte[] core) throws IOException {
+        DataInputStream in = new DataInputStream(new ByteArrayInputStream(core));
+        for (int field = 0; ; field++) {
+            long x = 0;
+            for (int s = 0; ; s += 7) {
+                int b = in.readUnsignedByte();
+                x |= (long) (b & 0x7F) << s;
+                if ((b & 0x80) == 0) break;
+            }
+            if (field == 1) return (int) x;
+        }
+    }
+
+    private static void differ(Result res, boolean synced) {
+        res.actsDiffer++;
+        if (!synced) res.coldActsDiffer++;
     }
 
     /** The frame as the recording has it: each tile in its block means (GateRecorder.means), row by row into g. */

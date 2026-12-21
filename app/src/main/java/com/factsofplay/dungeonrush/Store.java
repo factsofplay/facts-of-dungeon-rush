@@ -8,23 +8,253 @@ import java.io.File;
 import com.factsofplay.dungeonrush.engine.Build;
 import com.factsofplay.dungeonrush.engine.Evaluator;
 import com.factsofplay.dungeonrush.engine.Item;
+import com.factsofplay.dungeonrush.engine.LargeTexts;
 import com.factsofplay.dungeonrush.engine.Slot;
+import com.factsofplay.dungeonrush.engine.StorageLayout;
+import com.factsofplay.dungeonrush.engine.StorageMove;
+import com.factsofplay.dungeonrush.engine.TextFiles;
 
 import org.json.JSONObject;
 
 import java.util.Iterator;
 import java.util.Map;
 
-/** Persists the current build (equipment + runes) in SharedPreferences as JSON. */
+/**
+ * Persists the build, the last Pick One and the settings (main preferences, written at once), the large texts that
+ * grow with every Pick One (their own files, written every PendingWrites.FLUSH_MS) and the opponent profiles (their
+ * own preferences). The layout: engine/StorageLayout.
+ */
 public final class Store {
-    private static final String PREFS = "factsofplay";
+    private static final String PREFS = StorageLayout.MAIN_PREFS;
     private static final String KEY = "build_v1";
 
     private Store() {}
 
+    /**
+     * The large texts (the Pick One history, the log, the OCR behind it, the PvP results), in memory from their first
+     * use and written together (engine/LargeTexts). They are written only through here: a value written to their files
+     * any other way is overwritten by the next flush. LargeTexts takes no lock of Store's: a Store method may call it
+     * holding the Store lock or not.
+     */
+    private static volatile LargeTexts large;
+    private static final Object LARGE_MADE = new Object();
+
+    private static LargeTexts large(Context c) {
+        LargeTexts l = large;
+        if (l != null) return l;
+        synchronized (LARGE_MADE) {
+            if (large == null)
+                large = new LargeTexts(new TextFiles(new File(c.getApplicationContext().getFilesDir(), StorageLayout.TEXT_DIR)),
+                        source(prefs(c)), HISTORY_MAX);
+            return large;
+        }
+    }
+
+    private static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    private static volatile boolean opponentsMoved;
+    /** The opponent move was tried on a first use; after a failure only a flush tries again (retryOpponentMove). */
+    private static boolean opponentsTried, opponentMoveFailureLogged;
+
+    private static SharedPreferences oppPrefs(Context c) {
+        return c.getSharedPreferences(StorageLayout.OPPONENT_PREFS, Context.MODE_PRIVATE);
+    }
+
+    /**
+     * The opponent profiles' preferences, moved out of the main preferences on first use. They are used from the
+     * first try of the move on, even when it failed: Android's commit() changes the preferences in memory before it
+     * writes them, so after a failed commit the opponent preferences already read the moved values and the main ones
+     * no longer do. A failed move is tried again by each flush (every PendingWrites.FLUSH_MS) until the old keys are
+     * gone (StorageMove keeps what the new file holds).
+     */
+    private static synchronized SharedPreferences opp(Context c) {
+        SharedPreferences o = oppPrefs(c);
+        if (!opponentsMoved && !opponentsTried) moveOpponents(c, o);
+        return o;
+    }
+
+    /** A failed opponent move tried again (Store.flush). */
+    private static synchronized void retryOpponentMove(Context c) {
+        if (!opponentsMoved && opponentsTried) moveOpponents(c, oppPrefs(c));
+    }
+
+    /**
+     * Moves the opponent profiles (StorageMove). Before the old keys go, an empty commit() writes the opponent
+     * preferences to disk if a failed commit left the disk behind their memory (Android's SharedPreferencesImpl
+     * writes on a commit() while its disk state is older than its memory state), and fails while they still cannot
+     * be written: a value found in their memory is not yet on disk. Holds the Store lock.
+     */
+    private static void moveOpponents(Context c, SharedPreferences o) {
+        opponentsTried = true;
+        StorageMove.Source main = source(prefs(c));
+        try {
+            java.util.List<String> movedKeys = StorageMove.move(new StorageMove.Source() {
+                @Override
+                public String get(String key) {
+                    return main.get(key);
+                }
+
+                @Override
+                public void remove(java.util.Collection<String> keys) throws java.io.IOException {
+                    if (!o.edit().commit()) throw new java.io.IOException("opponent preferences not on disk");
+                    main.remove(keys);
+                }
+            }, new StorageMove.Target() {
+                @Override
+                public String get(String key) {
+                    return o.getString(key, null);
+                }
+
+                @Override
+                public void writeAll(Map<String, String> values) throws java.io.IOException {
+                    SharedPreferences.Editor e = o.edit();
+                    for (Map.Entry<String, String> x : values.entrySet()) e.putString(x.getKey(), x.getValue());
+                    if (!e.commit()) throw new java.io.IOException("opponent preferences not written");
+                }
+
+                @Override
+                public void delete(java.util.Collection<String> keys) throws java.io.IOException {
+                    SharedPreferences.Editor e = o.edit();
+                    for (String k : keys) e.remove(k);
+                    if (!e.commit()) throw new java.io.IOException("opponent preferences not written");
+                }
+            }, StorageLayout.OPPONENT_KEYS);
+            opponentsMoved = true;
+            if (!movedKeys.isEmpty()) log(c, "Opponent profiles moved to their own preferences: " + String.join(", ", movedKeys));
+        } catch (Exception e) {
+            // the old keys stay until the opponent preferences hold them on disk; the next flush tries again
+            if (!opponentMoveFailureLogged) {
+                opponentMoveFailureLogged = true;
+                log(c, "Opponent profiles not moved yet: " + e);
+            }
+        }
+    }
+
+    /** Preferences as a place values move out of (StorageMove): only text values count. */
+    private static StorageMove.Source source(SharedPreferences p) {
+        return new StorageMove.Source() {
+            @Override
+            public String get(String key) {
+                try {
+                    return p.getString(key, null);
+                } catch (ClassCastException e) {
+                    return null;
+                }
+            }
+
+            @Override
+            public void remove(java.util.Collection<String> keys) throws java.io.IOException {
+                SharedPreferences.Editor e = p.edit();
+                for (String k : keys) e.remove(k);
+                if (!e.commit()) throw new java.io.IOException("preferences not written");
+            }
+        };
+    }
+
+    /** The first failed write was put in the log (once a process: the same failure every 45 s says nothing new). */
+    private static volatile boolean writeFailureLogged;
+
+    /**
+     * Writes the large texts that wait to their files: every PendingWrites.FLUSH_MS from the service, when the game
+     * leaves the front, when the service stops, before a bug report is built and when the app's screen is left.
+     * Returns how many texts were written. Holds no Store lock while it writes the texts: a log line or a Pick One
+     * does not wait for the disk (only a failed opponent move, tried again here, holds it). The first failed write and
+     * the first file that could not be read go to the log. The service and the app's screen call it through
+     * flushLater; the service's last writes on its own threads and the bug report call it directly.
+     */
+    public static int flush(Context c) {
+        LargeTexts l = large(c);
+        int n = 0;
+        String failed = null;
+        try {
+            n = l.flush();
+        } catch (Exception e) {
+            // they keep waiting for the next flush
+            if (!writeFailureLogged) {
+                writeFailureLogged = true;
+                failed = "Large texts not written: " + e;
+            }
+        }
+        retryOpponentMove(c);
+        String problem = l.takeProblem();
+        if (failed != null) log(c, failed);
+        if (problem != null) log(c, problem);
+        return n;
+    }
+
+    /** The flush thread's name (ThreadCpu.ALWAYS lists it). */
+    public static final String FLUSH_THREAD = "store-flush";
+    /**
+     * The thread the flushes run on, one at a time (1.1.15 wrote with apply(), on Android's own thread): the files are
+     * synced to disk there, not on the looking thread or the main thread.
+     */
+    private static final java.util.concurrent.ExecutorService FLUSHER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, FLUSH_THREAD);
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** A failure inside a flush task was put in the log (once a process). */
+    private static volatile boolean flushTaskFailureLogged;
+
+    /**
+     * Runs a task on the flush thread, after the flushes queued before it. Nothing waits for its Future, so a failure
+     * would vanish there: a RuntimeException goes to the log once, an Error goes to the thread's uncaught-exception
+     * handler as it would on the thread that called before (a crash with its trace).
+     */
+    public static java.util.concurrent.Future<?> onFlushThread(Context c, Runnable task) {
+        Context app = c.getApplicationContext();
+        return FLUSHER.submit(() -> {
+            try {
+                task.run();
+            } catch (RuntimeException e) {
+                if (!flushTaskFailureLogged) {
+                    flushTaskFailureLogged = true;
+                    try {
+                        log(app, "Flush task failed: " + e);
+                    } catch (RuntimeException ignored) {
+                    }
+                }
+            } catch (Error e) {
+                Thread t = Thread.currentThread();
+                Thread.UncaughtExceptionHandler h = t.getUncaughtExceptionHandler();
+                if (h != null) h.uncaughtException(t, e);
+                throw e;
+            }
+        });
+    }
+
+    /** Store.flush on the flush thread. */
+    public static java.util.concurrent.Future<?> flushLater(Context c) {
+        Context app = c.getApplicationContext();
+        return onFlushThread(app, () -> flush(app));
+    }
+
+    /** Forgets what is held in memory, like a new process (tests: StoreTest). */
+    static void forgetForTests() {
+        synchronized (LARGE_MADE) {
+            large = null;
+        }
+        synchronized (Store.class) {
+            journal = null;
+            opponentsMoved = false;
+            opponentsTried = false;
+            opponentMoveFailureLogged = false;
+            writeFailureLogged = false;
+            opponentsRaw = opponentsText = null;
+            fightersRaw = null;
+            fightersCache = null;
+            lastSnapshot.clear();
+            dropCache = null;
+            dropCacheBucket = -1;
+            historyAdds = 0;
+        }
+    }
+
     public static synchronized Build load(Context c) {
-        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String s = p.getString(KEY, null);
+        String s = prefs(c).getString(KEY, null);
         if (s == null) { Build d = Build.defaults(); d.moveMastery = moveMastery(c); return d; }
         try {
             JSONObject o = new JSONObject(s);
@@ -104,7 +334,7 @@ public final class Store {
             }
             o.put("items", items);
             o.put("runes", runes);
-            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, o.toString()).apply();
+            prefs(c).edit().putString(KEY, o.toString()).apply();
         } catch (Exception ignored) {
         }
     }
@@ -131,14 +361,14 @@ public final class Store {
                 o.put("hp", r.hp);
                 o.put("heal", r.heal);
             }
-            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("lastPick", o.toString()).apply();
+            prefs(c).edit().putString("lastPick", o.toString()).apply();
         } catch (Exception ignored) {
         }
     }
 
     public static JSONObject lastPick(Context c) {
         try {
-            String s = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lastPick", null);
+            String s = prefs(c).getString("lastPick", null);
             return s == null ? null : new JSONObject(s);
         } catch (Exception e) {
             return null;
@@ -161,7 +391,7 @@ public final class Store {
             o.put("pending", false);
             o.put("chosen", rightSide ? "R" : "L");
             o.put("auto", true);
-            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("lastPick", o.toString()).apply();
+            prefs(c).edit().putString("lastPick", o.toString()).apply();
         } catch (Exception ignored) {
         }
     }
@@ -179,7 +409,7 @@ public final class Store {
             save(c, b);
             o.put("pending", false);
             o.put("chosen", rightSide ? "R" : "L");
-            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("lastPick", o.toString()).apply();
+            prefs(c).edit().putString("lastPick", o.toString()).apply();
             return com.factsofplay.dungeonrush.engine.T.t("save.ok", it.name);
         } catch (Exception e) {
             return com.factsofplay.dungeonrush.engine.T.t("save.fail");
@@ -208,17 +438,8 @@ public final class Store {
     /** Small rolling diagnostics log shown in the app (newest first). */
     public static synchronized void log(Context c, String msg) {
         journal(c).log(msg);
-        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String time = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
-        String old = p.getString("log", "");
-        StringBuilder sb = new StringBuilder(time).append("  ").append(msg);
-        int n = 1;
-        for (String line : old.split("\n")) {
-            if (line.isEmpty()) continue;
-            if (++n > LOG_LINES) break;
-            sb.append('\n').append(line);
-        }
-        p.edit().putString("log", sb.toString()).apply();
+        large(c).addLine("log", LOG_LINES, time + "  " + msg);
     }
 
     /**
@@ -229,16 +450,8 @@ public final class Store {
 
     public static synchronized void addFight(Context c, String msg) {
         journal(c).line("fight", "\"m\":" + com.factsofplay.dungeonrush.engine.Journal.quote(msg));
-        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String time = new java.text.SimpleDateFormat("dd.MM HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
-        StringBuilder sb = new StringBuilder(time).append("  ").append(msg);
-        int n = 1;
-        for (String line : p.getString("fights", "").split("\n")) {
-            if (line.isEmpty()) continue;
-            if (++n > FIGHTS_MAX) break;
-            sb.append('\n').append(line);
-        }
-        p.edit().putString("fights", sb.toString()).apply();
+        large(c).addLine("fights", FIGHTS_MAX, time + "  " + msg);
     }
 
     // ---------- Raw OCR behind every log line (for the shared report / a bug report) ----------
@@ -395,11 +608,10 @@ public final class Store {
                 journalOcrFrame = frameAt;
                 journal(c).line("ocr", "\"frame\":" + frameAt + "," + jm + ",\"ocr\":" + ocrText);
             }
-            SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-            String all = p.getString("ocrFrames", "");
-            int nl = all.indexOf('\n');
-            String first = nl < 0 ? all : all.substring(0, nl), rest = nl < 0 ? "" : all.substring(nl + 1);
-            if (!first.isEmpty()) {
+            com.factsofplay.dungeonrush.engine.NewestFirst frames = large(c).rolling("ocrFrames", OCR_FRAMES_MAX);
+            if (frames == null) return;   // its file could not be read (LargeTexts)
+            String first = frames.newest();
+            if (first != null && !first.isEmpty()) {
                 JSONObject top = new JSONObject(first);
                 org.json.JSONArray what = top.optJSONArray("what");
                 boolean same = top.optJSONArray("ocr") != null && top.optJSONArray("ocr").toString().equals(ocr.toString());
@@ -408,7 +620,8 @@ public final class Store {
                 if (known) return;
                 if (same && what != null) {
                     if (what.length() < OCR_MSGS_MAX) what.put(msg);
-                    p.edit().putString("ocrFrames", top.toString() + (rest.isEmpty() ? "" : "\n" + rest)).apply();
+                    frames.replaceNewest(top.toString());
+                    large(c).changed("ocrFrames");
                     frameEntryT = top.optLong("t");
                     if (FAILURE.matcher(msg).matches()) frameFailed = true;
                     return;
@@ -418,14 +631,7 @@ public final class Store {
             e.put("t", now);
             e.put("what", new org.json.JSONArray().put(msg));
             e.put("ocr", ocr);
-            StringBuilder sb = new StringBuilder(e.toString());
-            int n = 1;
-            for (String line : all.split("\n")) {
-                if (line.isEmpty()) continue;
-                if (++n > OCR_FRAMES_MAX) break;
-                sb.append('\n').append(line);
-            }
-            p.edit().putString("ocrFrames", sb.toString()).apply();
+            large(c).addLine("ocrFrames", OCR_FRAMES_MAX, e.toString());
             frameEntryT = now;
             if (FAILURE.matcher(msg).matches()) frameFailed = true;
         } catch (Exception ignored) {
@@ -433,15 +639,15 @@ public final class Store {
     }
 
     public static String ocrFramesText(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("ocrFrames", "");
+        return large(c).text("ocrFrames", OCR_FRAMES_MAX);
     }
 
     public static String fightsText(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("fights", "");
+        return large(c).text("fights", FIGHTS_MAX);
     }
 
     public static String logText(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("log", "");
+        return large(c).text("log", LOG_LINES);
     }
 
     // ---------- Pick One history (for the shared report) ----------
@@ -450,7 +656,7 @@ public final class Store {
     /** One line per confirmed Pick One, newest first. */
     /** The saved build exactly as stored (for the report: a verdict can be replayed with the same build). */
     static String rawBuild(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "");
+        return prefs(c).getString(KEY, "");
     }
 
     private static final int SNAP_BUILDS = 40, SNAP_OPPS = 12;
@@ -461,9 +667,26 @@ public final class Store {
         return d;
     }
 
+    /** The stored opponents as opponents(c) gives them, as text; made again only when they changed. */
+    private static synchronized String opponentsText(Context c) {
+        String raw = opp(c).getString("opponents", "{}");
+        if (opponentsText == null || !raw.equals(opponentsRaw)) {
+            opponentsText = opponents(c).toString();
+            opponentsRaw = raw;
+        }
+        return opponentsText;
+    }
+
+    private static String opponentsRaw, opponentsText;
+    /** The hash each kind of snapshot was last kept under: the same again needs no file work. */
+    private static final Map<String, String> lastSnapshot = new java.util.HashMap<>();
+
     /** Keeps text once under its hash (kind_hash.txt, the newest few of a kind); returns the hash. */
-    static String snapshot(Context c, String kind, String text, int keep) {
+    static synchronized String snapshot(Context c, String kind, String text, int keep) {
         String h = Integer.toHexString(text.hashCode());
+        // the newest of its kind already: nothing to write, touch or drop
+        if (h.equals(lastSnapshot.get(kind)) && new File(snapDir(c), kind + "_" + h + ".txt").exists()) return h;
+        lastSnapshot.put(kind, h);
         try {
             File f = new File(snapDir(c), kind + "_" + h + ".txt");
             if (!f.exists()) {
@@ -549,10 +772,9 @@ public final class Store {
     }
 
     /** @param read how the Pick One's frames were read (PickScreen.readHow), or null */
-    public static void addHistory(Context c, Slot slot, Item left, Item right, String status, Evaluator.Result r, String shot, String read) {
+    public static synchronized void addHistory(Context c, Slot slot, Item left, Item right, String status, Evaluator.Result r, String shot, String read) {
         historyAdds++;
         try {
-            org.json.JSONArray a = history(c);
             JSONObject o = new JSONObject();
             o.put("t", System.currentTimeMillis());
             o.put("slot", slot.name());
@@ -576,32 +798,17 @@ public final class Store {
             // came out +2.3 instead of +9.2 from the build and profiles of a minute later). The Movement Speed
             // mastery is stored apart from the build and changes the walk: without it no replay matched (2026-11-30)
             o.put("b", snapshot(c, "b", rawBuild(c) + "|forge " + forgeLevel(c) + "|max " + maxItemLevel(c) + "|move " + moveMastery(c), SNAP_BUILDS));
-            o.put("o", snapshot(c, "o", opponents(c).toString(), SNAP_OPPS));
-            org.json.JSONArray out = new org.json.JSONArray();
-            out.put(o);
-            for (int i = 0; i < a.length() && out.length() < HISTORY_MAX; i++) out.put(a.get(i));
-            journal(c).line("pick", "\"o\":" + o.toString());
-            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("history", out.toString()).apply();
+            o.put("o", snapshot(c, "o", opponentsText(c), SNAP_OPPS));
+            String entry = o.toString();
+            journal(c).line("pick", "\"o\":" + entry);
+            large(c).addHistory(entry);
         } catch (Exception ignored) {
         }
     }
 
     /** Recently found items (cleanly read Pick One right cards): what this account's forge actually produces. */
-    public static java.util.List<com.factsofplay.dungeonrush.engine.Strategy.PoolItem> found(Context c) {
-        java.util.List<com.factsofplay.dungeonrush.engine.Strategy.PoolItem> out = new java.util.ArrayList<>();
-        try {
-            org.json.JSONArray a = history(c);
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.optJSONObject(i);
-                if (o == null || !"OK".equals(o.optString("status"))) continue;
-                Slot slot;
-                try { slot = Slot.valueOf(o.optString("slot")); } catch (Exception e) { continue; }
-                Item it = o.has("rItem") ? itemFrom(o.getJSONObject("rItem")) : com.factsofplay.dungeonrush.engine.ItemText.parse(o.optString("right"));
-                if (it != null) out.add(new com.factsofplay.dungeonrush.engine.Strategy.PoolItem(slot, it));
-            }
-        } catch (Exception ignored) {
-        }
-        return out;
+    public static synchronized java.util.List<com.factsofplay.dungeonrush.engine.Strategy.PoolItem> found(Context c) {
+        return large(c).found();
     }
 
     /** The forge level read from the game's screen (main screen or the Drop Chances popup); 0 if never seen. */
@@ -661,20 +868,16 @@ public final class Store {
     }
 
     /** Auto-pick tapped: note the side on the newest history entry. */
-    public static void markHistoryChosen(Context c, boolean right) {
+    public static synchronized void markHistoryChosen(Context c, boolean right) {
         try {
-            org.json.JSONArray a = history(c);
-            if (a.length() == 0) return;
-            a.getJSONObject(0).put("chosen", right ? "R" : "L");
-            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("history", a.toString()).apply();
+            large(c).markChosen(right);
         } catch (Exception ignored) {
         }
     }
 
-    public static org.json.JSONArray history(Context c) {
+    public static synchronized org.json.JSONArray history(Context c) {
         try {
-            String s = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("history", null);
-            return s == null ? new org.json.JSONArray() : new org.json.JSONArray(s);
+            return new org.json.JSONArray(large(c).historyJson());
         } catch (Exception e) {
             return new org.json.JSONArray();
         }
@@ -778,59 +981,32 @@ public final class Store {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("autoPick", on).apply();
     }
 
-    public static void reset(Context c) {
+    public static synchronized void reset(Context c) {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).apply();
     }
 
     static JSONObject itemTo(Item it) throws Exception {
-        JSONObject o = new JSONObject();
-        o.put("name", it.name);
-        o.put("rarity", it.rarity);
-        o.put("level", it.level);
-        o.put("dmg", it.flatDamage);
-        o.put("hp", it.flatHealth);
-        o.put("raw", it.raw);
-        if (it.weaponType != null) o.put("weaponType", it.weaponType);
-        JSONObject pct = new JSONObject();
-        for (Map.Entry<String, Double> e : it.pct.entrySet()) pct.put(e.getKey(), e.getValue());
-        o.put("pct", pct);
-        return o;
+        return com.factsofplay.dungeonrush.engine.ItemJson.to(it);
     }
 
     static Item itemFrom(JSONObject o) throws Exception {
-        Item it = new Item();
-        it.name = o.optString("name", "");
-        it.rarity = o.optString("rarity", "");
-        it.level = o.optInt("level", 0);
-        it.flatDamage = o.optDouble("dmg", 0);
-        it.flatHealth = o.optDouble("hp", 0);
-        it.raw = o.optString("raw", "");
-        it.weaponType = o.has("weaponType") ? o.getString("weaponType") : null;
-        JSONObject pct = o.optJSONObject("pct");
-        if (pct != null) {
-            Iterator<String> keys = pct.keys();
-            while (keys.hasNext()) {
-                String k = keys.next();
-                it.add(k, pct.getDouble(k));
-            }
-        }
-        return it;
+        return com.factsofplay.dungeonrush.engine.ItemJson.from(o);
     }
 
     // ---------- PvP opponents read from their profiles ----------
     private static final int OPPONENTS_MAX = 60;
 
     /** name -> {fighter fields, power, time, win}; newest kept. */
-    /** My PvP results against a player at this power of his: {wins, losses}; a new power starts a new count. */
+    /** My PvP results against a player at that player's power: {wins, losses}; a new power starts a new count. */
     public static synchronized int[] addOppResult(Context c, String name, double power, boolean won) {
         int[] wl = oppResults(c, name, power);
         if (won) wl[0]++; else wl[1]++;
         try {
-            JSONObject all = new JSONObject(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("oppResults", "{}"));
+            JSONObject all = new JSONObject(opp(c).getString("oppResults", "{}"));
             JSONObject o = new JSONObject();
             o.put("power", power); o.put("w", wl[0]); o.put("l", wl[1]);
             all.put(keyIn(all, name, power), o);
-            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("oppResults", all.toString()).apply();
+            opp(c).edit().putString("oppResults", all.toString()).apply();
         } catch (Exception ignored) {
         }
         return wl;
@@ -838,7 +1014,7 @@ public final class Store {
 
     public static int[] oppResults(Context c, String name, double power) {
         try {
-            JSONObject all = new JSONObject(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("oppResults", "{}"));
+            JSONObject all = new JSONObject(opp(c).getString("oppResults", "{}"));
             JSONObject o = all.optJSONObject(keyIn(all, name, power));
             if (o != null && Math.abs(o.optDouble("power") / power - 1) <= 0.001) return new int[]{o.optInt("w"), o.optInt("l")};
         } catch (Exception ignored) {
@@ -846,11 +1022,11 @@ public final class Store {
         return new int[]{0, 0};
     }
 
-    /** Items of another player read from their popups, for his current power. */
+    /** Items of another player read from their popups, for that player's current power. */
     public static synchronized void saveOppItems(Context c, String name, double power,
                                                  java.util.Map<com.factsofplay.dungeonrush.engine.Slot, double[]> items, String weapon) {
         try {
-            JSONObject all = new JSONObject(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("oppItems", "{}"));
+            JSONObject all = new JSONObject(opp(c).getString("oppItems", "{}"));
             JSONObject o = new JSONObject();
             o.put("power", power);
             if (weapon != null) o.put("weapon", weapon);
@@ -864,7 +1040,7 @@ public final class Store {
             String key = keyIn(all, name, power);
             keepOld(all.optJSONObject(key), o, "items", power);
             all.put(key, o);
-            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("oppItems", all.toString()).apply();
+            opp(c).edit().putString("oppItems", all.toString()).apply();
         } catch (Exception ignored) {
         }
     }
@@ -872,7 +1048,7 @@ public final class Store {
     /** {Map<Slot, double[]>, weapon name or null}, or null when none are saved for this power of his. */
     public static Object[] oppItems(Context c, String name, double power) {
         try {
-            JSONObject all = new JSONObject(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("oppItems", "{}"));
+            JSONObject all = new JSONObject(opp(c).getString("oppItems", "{}"));
             JSONObject o = all.optJSONObject(keyIn(all, name, power));
             if (o == null || Math.abs(o.optDouble("power") / power - 1) > 0.001) return null;
             java.util.Map<com.factsofplay.dungeonrush.engine.Slot, double[]> m = new java.util.EnumMap<>(com.factsofplay.dungeonrush.engine.Slot.class);
@@ -893,7 +1069,7 @@ public final class Store {
     /** Pet levels of another player read from his pet popups, for his current power (name -> {power, levels}). */
     public static synchronized void saveOppPetLevels(Context c, String name, double power, java.util.Map<String, Integer> levels) {
         try {
-            JSONObject all = new JSONObject(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("oppPets", "{}"));
+            JSONObject all = new JSONObject(opp(c).getString("oppPets", "{}"));
             JSONObject o = new JSONObject();
             o.put("power", power);
             JSONObject lv = new JSONObject();
@@ -902,7 +1078,7 @@ public final class Store {
             String key = keyIn(all, name, power);
             keepOld(all.optJSONObject(key), o, "lv", power);
             all.put(key, o);
-            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("oppPets", all.toString()).apply();
+            opp(c).edit().putString("oppPets", all.toString()).apply();
         } catch (Exception ignored) {
         }
     }
@@ -910,7 +1086,7 @@ public final class Store {
     public static java.util.Map<String, Integer> oppPetLevels(Context c, String name, double power) {
         java.util.Map<String, Integer> out = new java.util.LinkedHashMap<>();
         try {
-            JSONObject all = new JSONObject(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("oppPets", "{}"));
+            JSONObject all = new JSONObject(opp(c).getString("oppPets", "{}"));
             JSONObject o = all.optJSONObject(keyIn(all, name, power));
             // a different power: he may have levelled his pets since
             if (o == null || Math.abs(o.optDouble("power") / power - 1) > 0.001) return out;
@@ -928,7 +1104,7 @@ public final class Store {
     /** @param me PvpSim.sig of my side when the win chance was computed: the list shows that same number while it holds */
     public static synchronized void saveOpponent(Context c, com.factsofplay.dungeonrush.engine.PvpSim.Fighter f, double power, double win, double sigma, String note, String me) {
         try {
-            JSONObject all = new JSONObject(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("opponents", "{}"));
+            JSONObject all = new JSONObject(opp(c).getString("opponents", "{}"));
             JSONObject o = new JSONObject();
             o.put("hit", f.hit); o.put("hp", f.maxHp); o.put("as", f.attackSpeed); o.put("crit", f.crit);
             o.put("cd", f.critDamage); o.put("mega", f.mega); o.put("dh", f.doubleHit); o.put("tri", f.triple);
@@ -965,7 +1141,7 @@ public final class Store {
                 }
                 all.remove(oldest);
             }
-            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("opponents", all.toString()).apply();
+            opp(c).edit().putString("opponents", all.toString()).apply();
         } catch (Exception ignored) {
         }
     }
@@ -1008,42 +1184,7 @@ public final class Store {
     }
 
     static void adoptUnread(JSONObject all, String key, double power, boolean aliases) {
-        java.util.List<String> unread = new java.util.ArrayList<>();
-        for (Iterator<String> it = all.keys(); it.hasNext(); ) {
-            String k = it.next();
-            JSONObject o = all.optJSONObject(k);
-            if (o == null || k.equals(key) || power <= 0 || Math.abs(o.optDouble("power", 0) / power - 1) > 0.001) continue;
-            // also his name read another way at this power (2026-12-02: his pets went to a two-letter misread of it)
-            if (com.factsofplay.dungeonrush.engine.NameMatch.unread(k) || (aliases && com.factsofplay.dungeonrush.engine.NameMatch.same(k, key))) unread.add(k);
-        }
-        for (String k : unread) {
-            JSONObject u = (JSONObject) all.remove(k);
-            JSONObject mine = all.optJSONObject(key);
-            try {
-                if (mine == null) {
-                    if (u.has("name")) u.put("name", key);
-                    all.put(key, u);
-                    continue;
-                }
-                // the opponent record itself: the newer one, under his name
-                if (u.optLong("t") > mine.optLong("t") && u.has("hit")) {
-                    u.put("name", mine.optString("name", key));
-                    all.put(key, u);
-                    continue;
-                }
-                for (String part : new String[]{"items", "lv"}) {
-                    JSONObject from = u.optJSONObject(part), to = mine.optJSONObject(part);
-                    if (from == null) continue;
-                    if (to == null) { mine.put(part, from); continue; }
-                    for (Iterator<String> it = from.keys(); it.hasNext(); ) {
-                        String s = it.next();
-                        if (!to.has(s)) to.put(s, from.get(s));
-                    }
-                }
-                if (!mine.has("weapon") && u.has("weapon")) mine.put("weapon", u.get("weapon"));
-            } catch (Exception ignored) {
-            }
-        }
+        com.factsofplay.dungeonrush.engine.OpponentBook.adoptUnread(all, key, power, aliases);
     }
 
     /**
@@ -1060,84 +1201,33 @@ public final class Store {
     }
 
     public static String opponentKey(String name) {
-        return name == null ? "" : name.trim().toLowerCase(java.util.Locale.ROOT);
+        return com.factsofplay.dungeonrush.engine.OpponentBook.key(name);
     }
 
     public static synchronized JSONObject opponents(Context c) {
-        try {
-            JSONObject raw = new JSONObject(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("opponents", "{}"));
-            // entries saved before the keys were lower-cased ("ZAP"): file them under the lower-case key, newest wins
-            JSONObject all = new JSONObject();
-            for (Iterator<String> it = raw.keys(); it.hasNext(); ) {
-                String k = it.next();
-                JSONObject o = raw.optJSONObject(k);
-                if (o == null) continue;
-                String lk = opponentKey(k);
-                JSONObject had = all.optJSONObject(lk);
-                if (had == null || had.optLong("t") < o.optLong("t")) all.put(lk, o);
-            }
-            // one player under names OCR read differently ("RiverO", "River0", "River"): the newest stays
-            java.util.Map<String, double[]> pt = new java.util.HashMap<>();
-            for (Iterator<String> it = all.keys(); it.hasNext(); ) {
-                String k = it.next();
-                JSONObject o = all.optJSONObject(k);
-                if (o != null) pt.put(k, new double[]{o.optDouble("power", 0), o.optLong("t")});
-            }
-            for (String k : com.factsofplay.dungeonrush.engine.NameMatch.duplicates(pt)) all.remove(k);
-            // a record under no name at exactly one named player's power is his (newest kept, under his name)
-            java.util.Map<String, Double> powers = new java.util.HashMap<>();
-            for (Iterator<String> it = all.keys(); it.hasNext(); ) {
-                String k = it.next();
-                powers.put(k, all.getJSONObject(k).optDouble("power", 0));
-            }
-            for (java.util.Map.Entry<String, Double> e : powers.entrySet()) {
-                if (!com.factsofplay.dungeonrush.engine.NameMatch.unread(e.getKey()) || !all.has(e.getKey())) continue;
-                String named = com.factsofplay.dungeonrush.engine.NameMatch.samePowerNamed(e.getValue(), powers);
-                if (named != null) adoptUnread(all, named, e.getValue(), false);
-            }
-            return all;
-        } catch (Exception e) {
-            return new JSONObject();
-        }
+        return com.factsofplay.dungeonrush.engine.OpponentBook.read(opp(c).getString("opponents", "{}"));
     }
 
     /** Every stored opponent profile as a fighter (RefSet mixes them into the Pick One / cloak opponents). */
-    public static java.util.List<com.factsofplay.dungeonrush.engine.PvpSim.Fighter> opponentFighters(Context c) {
-        java.util.List<com.factsofplay.dungeonrush.engine.PvpSim.Fighter> out = new java.util.ArrayList<>();
-        JSONObject all = opponents(c);
-        for (Iterator<String> it = all.keys(); it.hasNext(); ) {
-            String k = it.next();
-            JSONObject o = all.optJSONObject(k);
-            if (o == null || o.optDouble("hit", 0) <= 0 || o.optDouble("hp", 0) <= 0) continue;
-            out.add(fighterFrom(o.optString("name", k), o));
+    public static synchronized java.util.List<com.factsofplay.dungeonrush.engine.PvpSim.Fighter> opponentFighters(Context c) {
+        // made again only when the stored profiles changed (RefSet asks on every Pick One and draw, 2026-12-21: the
+        // profiles are about 50 KB of JSON); copies, so no caller can change the kept ones
+        String raw = opp(c).getString("opponents", "{}");
+        if (fightersCache == null || !raw.equals(fightersRaw)) {
+            java.util.List<com.factsofplay.dungeonrush.engine.PvpSim.Fighter> made =
+                    com.factsofplay.dungeonrush.engine.OpponentBook.fighters(opponents(c));
+            fightersCache = made;
+            fightersRaw = raw;
         }
-        // the same order whatever the map gives, so the same profiles make the same set
-        out.sort((x, y) -> x.name.compareTo(y.name));
+        java.util.List<com.factsofplay.dungeonrush.engine.PvpSim.Fighter> out = new java.util.ArrayList<>(fightersCache.size());
+        for (com.factsofplay.dungeonrush.engine.PvpSim.Fighter f : fightersCache) out.add(f.copy());
         return out;
     }
 
+    private static String fightersRaw;
+    private static java.util.List<com.factsofplay.dungeonrush.engine.PvpSim.Fighter> fightersCache;
+
     public static com.factsofplay.dungeonrush.engine.PvpSim.Fighter fighterFrom(String name, JSONObject o) {
-        com.factsofplay.dungeonrush.engine.PvpSim.Fighter f = new com.factsofplay.dungeonrush.engine.PvpSim.Fighter();
-        f.name = name;
-        f.hit = o.optDouble("hit"); f.maxHp = o.optDouble("hp"); f.attackSpeed = o.optDouble("as"); f.crit = o.optDouble("crit");
-        f.critDamage = o.optDouble("cd"); f.mega = o.optDouble("mega"); f.doubleHit = o.optDouble("dh"); f.triple = o.optDouble("tri");
-        f.block = o.optDouble("blk"); f.lifesteal = o.optDouble("ls"); f.regen = o.optDouble("reg"); f.thorns = o.optDouble("th");
-        f.meleeDef = o.optDouble("md"); f.rangedDef = o.optDouble("rd"); f.critTaken = Math.abs(o.optDouble("ct", 0)); /* stored negative before v189 */ f.knockback = o.optDouble("kb", 0); f.ranged = o.optBoolean("ranged", true);
-        // stored with the mastery assumed then (before v148 x1.1, no "mvm"): his Movement Speed % kept, the mastery
-        // the one assumed now
-        if (o.has("mv")) {
-            double movePct = (12 * o.optDouble("mv") - 5.5) / (20 * o.optDouble("mvm", 1.1)) - 1;
-            f.moveSpeed = com.factsofplay.dungeonrush.engine.PvpSim.walkSpeed(com.factsofplay.dungeonrush.engine.PvpSim.OPP_MASTERY, movePct);
-        }
-        f.projectileSpeed = o.optDouble("ps", 8);
-        org.json.JSONArray pa = o.optJSONArray("pets");
-        if (pa != null)
-            for (int i = 0; i < pa.length(); i++) {
-                JSONObject x = pa.optJSONObject(i);
-                com.factsofplay.dungeonrush.engine.Pets.Def d = x == null ? null : com.factsofplay.dungeonrush.engine.Pets.byName(x.optString("n"));
-                if (d != null) f.pets.add(new com.factsofplay.dungeonrush.engine.Pets.Equipped(d, x.optDouble("lv", 0),
-                        (x.optDouble("dm", 1) - 1) * 100, (1 - x.optDouble("cd", 1)) * 100));
-            }
-        return f;
+        return com.factsofplay.dungeonrush.engine.OpponentBook.fighter(name, o);
     }
 }
