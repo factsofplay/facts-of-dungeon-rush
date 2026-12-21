@@ -44,7 +44,9 @@ public final class PickOneRead {
      * Every this many Pick Ones read by their cards one is read both ways (see Tally.auditDue). 1.1.13 read every
      * Pick One both ways (the owner, 2026-12-20); its first report (issue #30, 161 Pick Ones) differed only on the
      * found card's level. With the level settling 4 of those 5 readings agree and the fifth (a value two levels
-     * share) falls back to the whole read, so from 1.1.14 one Pick One in ten is audited.
+     * share) falls back to the whole read, so from 1.1.14 one Pick One in ten is audited. One in fifty saved at most
+     * about 5% of a Pick One's CPU time but found a sporadic misread about five times later; the advice comes first,
+     * so it stays at ten (1.1.16).
      */
     public static final int AUDIT_EVERY = 10;
     /** A mark pixel the app's overlay covered when the layout was learned: not compared. ARGB with alpha 0. */

@@ -17,8 +17,8 @@ android {
         applicationId = 'com.factsofplay.dungeonrush'
         minSdk = 26
         targetSdk = 34
-        versionCode = 260
-        versionName = '1.1.15'
+        versionCode = 261
+        versionName = '1.1.16'
         // onnxruntime's native library is about 36 MB per ABI: 64-bit ARM only for now (the maintainer's phone and nearly every
         // phone sold in recent years); other ABIs (armeabi-v7a, x86_64) go in when the F-Droid build is set up, as
         // separate APKs per ABI
@@ -78,6 +78,8 @@ dependencies {
 
     // Engine tests (pure Java, no device needed): ./gradlew test
     testImplementation 'junit:junit:4.13.2'
+    // The reference org.json (JSON-java), for the engine's storage tests only; the device has its own (nothing of it goes into the APK)
+    testImplementation 'org.json:json:20231013'
 }
 
 // Engine coverage: the reading and calculation code (package engine) as the debug unit tests run it. Screens,

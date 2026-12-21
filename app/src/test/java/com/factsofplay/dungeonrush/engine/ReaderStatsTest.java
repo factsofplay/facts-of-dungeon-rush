@@ -44,6 +44,20 @@ public class ReaderStatsTest {
         assertEquals(false, s.line(4.0, 2000).contains("card reads"));
     }
 
+    /** 1.1.16: the Pick Ones' bookkeeping and the writes of what waited, with their CPU time; the writes with their wall time too. */
+    @Test
+    public void pickOneBookkeepingAndPreferencesWrites() {
+        ReaderStats s = new ReaderStats();
+        assertEquals(false, s.line(4.0, 2000).contains("bookkeeping"));
+        s.kept(3_400_000);
+        s.kept(1_700_000);
+        s.saved(4, 12_000_000, 95_000_000);
+        String line = s.line(4.0, 2000);
+        assertEquals(line, true, line.contains("; Pick One bookkeeping 5 ms (2 times), large texts written 1 times (4 files, 12 ms CPU, 95 ms wall); looking thread:"));
+        s.clear();
+        assertEquals(false, s.line(4.0, 2000).contains("bookkeeping"));
+    }
+
     @Test
     public void countsWhyFramesWereRead() {
         ReaderStats s = new ReaderStats();

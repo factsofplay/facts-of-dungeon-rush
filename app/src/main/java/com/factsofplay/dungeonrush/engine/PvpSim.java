@@ -1,6 +1,5 @@
 package com.factsofplay.dungeonrush.engine;
 
-import java.util.PriorityQueue;
 import java.util.Random;
 
 /**
@@ -34,7 +33,7 @@ import java.util.Random;
  *    (1.00 + 0.05 a level; an opponent's comes with his PvP snapshot,
  *    and is not on his profile) x (1 + Movement Speed%). Video: me 2.38 units/s (mastery x1.20: 2.46),
  *    opponent A 2.27 (x1.09). OPP_MASTERY: an opponent's mastery is not on his profile; since 2026-11-26 the max (x2.0)
- *    is assumed, the worst case (an opponent: 48% at x1.1, two losses; 23% at x2.0), (the note with the slower ones was dropped in v153: he asked for the max, no note).
+ *    is assumed, the worst case (an opponent: 48% at x1.1, two losses; 23% at x2.0), (the note with the slower ones was dropped in v153: the owner asked for the max, no note).
  *    The moment the target is in reach the mover stops dead: the reach is checked every frame
  *    and on success the velocity is set to zero, so walking speed does not carry anyone closer.
  *    Start: 2 grid rows in from either end, SPAWN_GAP = 7 cells apart; the video
@@ -132,39 +131,119 @@ public final class PvpSim {
         public boolean resultsContradict;
     }
 
-    private static final class Ev implements Comparable<Ev> {
-        final double t;
-        final int kind, who;     // kind: 0 attack start, 1 fire, 2 land, 3 pet ability, 4 pet hit, 5 pet heal,
-                                 // 6 clone attack start, 7 clone hit lands
-        final long seq;
-        int pet;                 // kind 3: index in the owner's pets
-        double amount;           // kind 4 / 5; kind 6: when the clone is gone
+    /**
+     * What one thread's fights reuse, so a fight allocates nothing (before 1.1.16: a PriorityQueue, an object per
+     * event and a dozen small arrays per fight): the random numbers (reseeded with setSeed, the same stream as a new
+     * Random of that seed), a binary heap of events ordered by (t, seq) as the PriorityQueue was, and the per-fight
+     * arrays. The order (t, seq) is total, so any correct heap polls the same sequence.
+     */
+    static final class Scratch {
+        final Random rnd = new Random(0);
+        // events by slot; heap holds slot numbers, free the slots given back
+        double[] evT = new double[64], evAmount = new double[64];
+        int[] evKind = new int[64], evWho = new int[64], evPet = new int[64];
+        long[] evSeq = new long[64];
+        int[] heap = new int[64], free = new int[64];
+        int size, freeN, slots;
+        // the event just polled
+        double t, amount;
+        int kind, who, pet;
+        long seq;
+        // per fight, index 0 me, 1 the opponent
+        final double[] hp = new double[2], lastRegen = new double[2], start = new double[2], slowUntil = new double[2],
+                nextAt = new double[2], immortalUntil = new double[2], blockUntil = new double[2], blockBonus = new double[2],
+                cloneHp = new double[2], cloneUntil = new double[2];
+        final int[] landed = new int[2];
+        final long[] nextSeq = new long[2];
+        final boolean[] delayed = new boolean[2];
+        // the fight's outcome: 1 win / 0 loss / 0.5 timeout, duration, hits the opponent landed
+        double outWin, outTime, outLanded;
 
-        Ev(double t, int kind, int who, long seq) { this.t = t; this.kind = kind; this.who = who; this.seq = seq; }
+        void clear() {
+            size = 0;
+            freeN = 0;
+            slots = 0;
+        }
 
-        @Override
-        public int compareTo(Ev o) {
-            int c = Double.compare(t, o.t);
-            return c != 0 ? c : Long.compare(seq, o.seq);
+        boolean less(int x, int y) {
+            int c = Double.compare(evT[x], evT[y]);
+            return c != 0 ? c < 0 : evSeq[x] < evSeq[y];
+        }
+
+        void add(double t, int kind, int who, long seq, int pet, double amount) {
+            int s;
+            if (freeN > 0) s = free[--freeN];
+            else {
+                if (slots == evT.length) grow();
+                s = slots++;
+            }
+            evT[s] = t; evKind[s] = kind; evWho[s] = who; evSeq[s] = seq; evPet[s] = pet; evAmount[s] = amount;
+            int i = size++;
+            while (i > 0) {
+                int p = (i - 1) >>> 1;
+                if (!less(s, heap[p])) break;
+                heap[i] = heap[p];
+                i = p;
+            }
+            heap[i] = s;
+        }
+
+        /** Takes the first event into t, kind, who, seq, pet, amount; its slot is free again. */
+        void poll() {
+            int s = heap[0];
+            t = evT[s]; kind = evKind[s]; who = evWho[s]; seq = evSeq[s]; pet = evPet[s]; amount = evAmount[s];
+            free[freeN++] = s;
+            int last = heap[--size];
+            int i = 0, half = size >>> 1;
+            while (i < half) {
+                int c = 2 * i + 1, r = c + 1;
+                if (r < size && less(heap[r], heap[c])) c = r;
+                if (!less(heap[c], last)) break;
+                heap[i] = heap[c];
+                i = c;
+            }
+            if (size > 0) heap[i] = last;
+        }
+
+        private void grow() {
+            int n = evT.length * 2;
+            evT = java.util.Arrays.copyOf(evT, n);
+            evAmount = java.util.Arrays.copyOf(evAmount, n);
+            evKind = java.util.Arrays.copyOf(evKind, n);
+            evWho = java.util.Arrays.copyOf(evWho, n);
+            evPet = java.util.Arrays.copyOf(evPet, n);
+            evSeq = java.util.Arrays.copyOf(evSeq, n);
+            heap = java.util.Arrays.copyOf(heap, n);
+            free = java.util.Arrays.copyOf(free, n);
+        }
+
+        void end(double win, double time) {
+            outWin = win;
+            outTime = time;
+            outLanded = landed[1];
         }
     }
+
+    private static final ThreadLocal<Scratch> SCRATCH = ThreadLocal.withInitial(Scratch::new);
 
     static boolean roll(Random r, double pct) {
         return pct > 0 && r.nextFloat() * 100 <= pct;
     }
 
     public static Result simulate(Fighter me, Fighter op, int runs, long seed) {
-        Random rnd = new Random(seed);
+        Scratch s = SCRATCH.get();
+        Random rnd = s.rnd;
+        rnd.setSeed(seed);
         Result res = new Result();
         res.runs = runs;
         res.myHits = (int) Math.ceil(op.maxHp / Math.max(1, me.hit / (1 + (me.ranged ? op.rangedDef : op.meleeDef) / 100)));
         res.theirHits = (int) Math.ceil(me.maxHp / Math.max(1, op.hit / (1 + (op.ranged ? me.rangedDef : me.meleeDef) / 100)));
         double wins = 0, time = 0, landed = 0;
         for (int i = 0; i < runs; i++) {
-            double[] o = fight(me, op, rnd);
-            wins += o[0];
-            time += o[1];
-            landed += o[2];
+            fight(me, op, rnd, s);
+            wins += s.outWin;
+            time += s.outTime;
+            landed += s.outLanded;
         }
         res.win = wins / runs;
         res.avgTime = time / runs;
@@ -364,211 +443,219 @@ public final class PvpSim {
 
     /** When each side's first attack starts (see the class comment): {me, opponent}. */
     static double[] startTimes(Fighter me, Fighter op) {
+        double[] out = new double[2];
+        startTimes(me, op, out);
+        return out;
+    }
+
+    /** The same into out[0] (me) and out[1] (the opponent). */
+    static void startTimes(Fighter me, Fighter op, double[] out) {
         double v0 = Math.max(0.1, me.moveSpeed), v1 = Math.max(0.1, op.moveSpeed);
         double r0 = me.ranged ? RANGE_RANGED : RANGE_MELEE, r1 = op.ranged ? RANGE_RANGED : RANGE_MELEE;
         double far = Math.max(r0, r1), near = Math.min(r0, r1);
         double first = (SPAWN_GAP - far) / (v0 + v1);
-        if (r0 == r1) return new double[]{first, first};
+        if (r0 == r1) {
+            out[0] = first;
+            out[1] = first;
+            return;
+        }
         // the one with the longer reach stops dead; the other walks the rest
         boolean meStops = r0 > r1;
         double walker = meStops ? v1 : v0;
         double second = first + Math.max(0, far - near - MELEE_SHORTFALL) / walker;
-        return meStops ? new double[]{first, second} : new double[]{second, first};
+        out[0] = meStops ? first : second;
+        out[1] = meStops ? second : first;
     }
 
-    /** One fight: {1 win / 0 loss / 0.5 timeout, duration, hits the opponent landed}. */
-    static double[] fight(Fighter me, Fighter op, Random rnd) {
-        Fighter[] f = {me, op};
-        double[] hp = {me.maxHp, op.maxHp};
-        double[] lastRegen = {0, 0};
-        int[] landed = {0, 0};
+    /** One fight with the thread's scratch: s.outWin 1 win / 0 loss / 0.5 timeout, s.outTime, s.outLanded. */
+    static void fight(Fighter me, Fighter op, Random rnd, Scratch s) {
+        double[] hp = s.hp, lastRegen = s.lastRegen, start = s.start, slowUntil = s.slowUntil, nextAt = s.nextAt,
+                immortalUntil = s.immortalUntil, blockUntil = s.blockUntil, blockBonus = s.blockBonus,
+                cloneHp = s.cloneHp, cloneUntil = s.cloneUntil;
+        int[] landed = s.landed;
+        long[] nextSeq = s.nextSeq;               // the attack-start event that is current (older ones were moved by knockback)
+        boolean[] delayed = s.delayed;            // a knockback delay already applied in this attack cycle
+        hp[0] = me.maxHp;
+        hp[1] = op.maxHp;
+        lastRegen[0] = lastRegen[1] = 0;
+        landed[0] = landed[1] = 0;
         // walking: the melee side (against ranged) starts attacking after closing 2 units at 2/s
-        double[] start = startTimes(me, op);
-        double[] slowUntil = {-1, -1};
-        PriorityQueue<Ev> q = new PriorityQueue<>();
+        startTimes(me, op, start);
+        slowUntil[0] = slowUntil[1] = -1;
+        delayed[0] = delayed[1] = false;
+        s.clear();
         long seq = 0;
         // simultaneous starts: random order (the game updates them in some fixed order we do not know)
         int first = rnd.nextBoolean() ? 0 : 1;
-        long[] nextSeq = new long[2];       // the attack-start event that is current (older ones were moved by knockback)
-        boolean[] delayed = new boolean[2]; // a knockback delay already applied in this attack cycle
-        Ev e0 = new Ev(start[first], 0, first, seq++), e1 = new Ev(start[1 - first], 0, 1 - first, seq++);
-        nextSeq[first] = e0.seq;
-        nextSeq[1 - first] = e1.seq;
-        q.add(e0);
-        q.add(e1);
-        double[] nextAt = {start[0], start[1]};
-        double[] immortalUntil = {-1, -1}, blockUntil = {-1, -1}, blockBonus = {0, 0};
-        double[] cloneHp = {0, 0}, cloneUntil = {-1, -1};   // Halo Hare's clone of each side
+        nextSeq[first] = seq;
+        s.add(start[first], 0, first, seq++, 0, 0);
+        nextSeq[1 - first] = seq;
+        s.add(start[1 - first], 0, 1 - first, seq++, 0, 0);
+        nextAt[0] = start[0];
+        nextAt[1] = start[1];
+        immortalUntil[0] = immortalUntil[1] = -1;
+        blockUntil[0] = blockUntil[1] = -1;
+        blockBonus[0] = blockBonus[1] = 0;
+        cloneHp[0] = cloneHp[1] = 0;      // Halo Hare's clone of each side
+        cloneUntil[0] = cloneUntil[1] = -1;
         // pets: the first ability when their starting cooldown is over (Pets.PET_START + initial delay)
-        for (int w = 0; w < 2; w++)
-            for (int i = 0; i < f[w].pets.size(); i++) {
-                Pets.Equipped pe = f[w].pets.get(i);
+        for (int w = 0; w < 2; w++) {
+            Fighter fw = w == 0 ? me : op;
+            for (int i = 0; i < fw.pets.size(); i++) {
+                Pets.Equipped pe = fw.pets.get(i);
                 if (pe.def.rough >= 2) continue;
-                Ev pv = new Ev(Pets.PET_START + pe.def.initialDelay, 3, w, seq++);
-                pv.pet = i;
-                q.add(pv);
+                s.add(Pets.PET_START + pe.def.initialDelay, 3, w, seq++, i, 0);
             }
-        while (!q.isEmpty()) {
-            Ev e = q.poll();
-            if (e.t > MAX_TIME) return new double[]{0.5, MAX_TIME, landed[1]};
+        }
+        while (s.size > 0) {
+            s.poll();
+            double et = s.t;
+            if (et > MAX_TIME) { s.end(0.5, MAX_TIME); return; }
             for (int k = 0; k < 2; k++) {       // regen up to now
-                if (hp[k] > 0) hp[k] = Math.min(f[k].maxHp, hp[k] + f[k].maxHp * f[k].regen / 100 * 0.5 * (e.t - lastRegen[k]));
-                lastRegen[k] = e.t;
+                Fighter fk = k == 0 ? me : op;
+                if (hp[k] > 0) hp[k] = Math.min(fk.maxHp, hp[k] + fk.maxHp * fk.regen / 100 * 0.5 * (et - lastRegen[k]));
+                lastRegen[k] = et;
             }
-            int a = e.who, d = 1 - a;
-            Fighter A = f[a], D = f[d];
-            if (e.kind == 3) {
+            int a = s.who, d = 1 - a, kind = s.kind, ePet = s.pet;
+            double eAmount = s.amount;
+            Fighter A = a == 0 ? me : op, D = d == 0 ? me : op;
+            if (kind == 3) {
                 if (hp[a] <= 0 || hp[d] <= 0) continue;
-                Pets.Equipped pe = A.pets.get(e.pet);
+                Pets.Equipped pe = A.pets.get(ePet);
                 Pets.Def pd = pe.def;
-                for (int k = 0; k < pd.hits; k++) {
-                    Ev h = new Ev(e.t + pd.delay + k * pd.interval, 4, a, seq++);
-                    h.amount = pd.damage(pe.level) * pe.dmgMult;
-                    h.pet = e.pet;
-                    q.add(h);
-                }
-                for (int k = 0; k < pd.healTicks; k++) {
-                    Ev h = new Ev(e.t + pd.delay + k * pd.healInterval, 5, a, seq++);
-                    h.amount = pd.heal(pe.level) * pe.dmgMult;   // heals get Companion Damage too
-                    q.add(h);
-                }
-                if (pd.immortalBase > 0) immortalUntil[a] = Math.max(immortalUntil[a], e.t + pd.immortalBase + pd.immortalScale * pe.level);
-                if (pd.blockBonus > 0) { blockBonus[a] = pd.blockBonus; blockUntil[a] = e.t + pd.blockDuration; }
+                for (int k = 0; k < pd.hits; k++)
+                    s.add(et + pd.delay + k * pd.interval, 4, a, seq++, ePet, pd.damage(pe.level) * pe.dmgMult);
+                for (int k = 0; k < pd.healTicks; k++)   // heals get Companion Damage too
+                    s.add(et + pd.delay + k * pd.healInterval, 5, a, seq++, 0, pd.heal(pe.level) * pe.dmgMult);
+                if (pd.immortalBase > 0) immortalUntil[a] = Math.max(immortalUntil[a], et + pd.immortalBase + pd.immortalScale * pe.level);
+                if (pd.blockBonus > 0) { blockBonus[a] = pd.blockBonus; blockUntil[a] = et + pd.blockDuration; }
                 if (pd.cloneLife > 0) {
                     // Halo Hare: a copy of the owner joins after its walk and fights until its lifetime is over
-                    Ev c = new Ev(e.t + pd.cloneWalk, 6, a, seq++);
-                    c.amount = e.t + pd.cloneWalk + pd.cloneLife;
-                    q.add(c);
+                    double gone = et + pd.cloneWalk + pd.cloneLife;
+                    s.add(et + pd.cloneWalk, 6, a, seq++, 0, gone);
                     cloneHp[a] = A.maxHp * pd.cloneHpPct(pe.level) / 100;
-                    cloneUntil[a] = c.amount;
+                    cloneUntil[a] = gone;
                 }
-                Ev nx = new Ev(e.t + pd.effect + pd.cooldown * pe.cdMult, 3, a, seq++);
-                nx.pet = e.pet;
-                q.add(nx);
+                s.add(et + pd.effect + pd.cooldown * pe.cdMult, 3, a, seq++, ePet, 0);
                 continue;
             }
-            if (e.kind == 6) {
-                if (hp[a] <= 0 || hp[d] <= 0 || e.t >= e.amount || cloneHp[a] <= 0) continue;
+            if (kind == 6) {
+                if (hp[a] <= 0 || hp[d] <= 0 || et >= eAmount || cloneHp[a] <= 0) continue;
                 double T = A.interval();
                 int n = roll(rnd, A.triple) ? 3 : roll(rnd, A.doubleHit) ? 2 : 1;
                 double fly = A.ranged ? 3.5 / Math.max(1, A.projectileSpeed) : 0;
-                for (int k = 1; k <= n; k++) q.add(new Ev(e.t + (n == 1 ? T / 2 : T * k / (2.0 * n)) + fly, 7, a, seq++));
-                Ev nx = new Ev(e.t + T, 6, a, seq++);
-                nx.amount = e.amount;
-                q.add(nx);
+                for (int k = 1; k <= n; k++) s.add(et + (n == 1 ? T / 2 : T * k / (2.0 * n)) + fly, 7, a, seq++, 0, 0);
+                s.add(et + T, 6, a, seq++, 0, eAmount);
                 continue;
             }
-            if (e.kind == 7) {
+            if (kind == 7) {
                 if (hp[a] <= 0 || hp[d] <= 0 || cloneHp[a] <= 0) continue;
-                if (roll(rnd, D.block + (e.t < blockUntil[d] ? blockBonus[d] : 0))) continue;
+                if (roll(rnd, D.block + (et < blockUntil[d] ? blockBonus[d] : 0))) continue;
                 double dmg = A.hit;
                 if (roll(rnd, A.mega)) dmg *= 2 * A.critMult(D);
                 else if (roll(rnd, A.crit)) dmg *= A.critMult(D);
                 dmg /= 1 + (A.ranged ? D.rangedDef : D.meleeDef) / 100;
                 hp[d] -= dmg;
-                if (hp[d] <= 0 && e.t < immortalUntil[d]) hp[d] = 1;
-                if (hp[d] <= 0) return new double[]{d == 1 ? 1 : 0, e.t, landed[1]};
+                if (hp[d] <= 0 && et < immortalUntil[d]) hp[d] = 1;
+                if (hp[d] <= 0) { s.end(d == 1 ? 1 : 0, et); return; }
                 continue;
             }
-            if (e.kind == 5) {
-                if (hp[a] > 0) hp[a] = Math.min(A.maxHp, hp[a] + e.amount);
+            if (kind == 5) {
+                if (hp[a] > 0) hp[a] = Math.min(A.maxHp, hp[a] + eAmount);
                 continue;
             }
-            if (e.kind == 4) {
+            if (kind == 4) {
                 if (hp[a] <= 0 || hp[d] <= 0) continue;
-                if (e.t < cloneUntil[d] && cloneHp[d] > 0) {
+                if (et < cloneUntil[d] && cloneHp[d] > 0) {
                     // his clone is the enemy nearest to my pet's owner: single target abilities hit only the clone
-                    cloneHp[d] -= e.amount;
-                    if (!A.pets.get(e.pet).def.hitsBoth()) continue;
+                    cloneHp[d] -= eAmount;
+                    if (!A.pets.get(ePet).def.hitsBoth()) continue;
                 }
-                hp[d] -= e.amount;   // pet damage: no block, defence or crit (Pets)
-                if (A.pets.get(e.pet).def.slows()) {
-                    if (e.t < start[d] && e.t >= slowUntil[d]) {
+                hp[d] -= eAmount;   // pet damage: no block, defence or crit (Pets)
+                if (A.pets.get(ePet).def.slows()) {
+                    if (et < start[d] && et >= slowUntil[d]) {
                         // still walking in: the rest of the walk goes at half speed while the slow lasts
-                        start[d] += Math.min(start[d] - e.t, SLOW_TIME / SLOW_FACTOR);
-                        Ev nx = new Ev(start[d], 0, d, seq++);
-                        nextSeq[d] = nx.seq;
-                        nextAt[d] = nx.t;
-                        q.add(nx);
+                        start[d] += Math.min(start[d] - et, SLOW_TIME / SLOW_FACTOR);
+                        nextSeq[d] = seq;
+                        nextAt[d] = start[d];
+                        s.add(start[d], 0, d, seq++, 0, 0);
                     }
-                    slowUntil[d] = Math.max(slowUntil[d], e.t + SLOW_TIME);
+                    slowUntil[d] = Math.max(slowUntil[d], et + SLOW_TIME);
                 }
-                if (hp[d] <= 0 && e.t < immortalUntil[d]) hp[d] = 1;
-                if (hp[d] <= 0) return new double[]{d == 1 ? 1 : 0, e.t, landed[1]};
+                if (hp[d] <= 0 && et < immortalUntil[d]) hp[d] = 1;
+                if (hp[d] <= 0) { s.end(d == 1 ? 1 : 0, et); return; }
                 continue;
             }
-            if (e.kind == 0) {
-                if (hp[a] <= 0 || e.seq != nextSeq[a]) continue;
-                double T = A.interval() * (e.t < slowUntil[a] ? SLOW_FACTOR : 1);
+            if (kind == 0) {
+                if (hp[a] <= 0 || s.seq != nextSeq[a]) continue;
+                double T = A.interval() * (et < slowUntil[a] ? SLOW_FACTOR : 1);
                 int n = roll(rnd, A.triple) ? 3 : roll(rnd, A.doubleHit) ? 2 : 1;
-                for (int k = 1; k <= n; k++) q.add(new Ev(e.t + (n == 1 ? T / 2 : T * k / (2.0 * n)), 1, a, seq++));
-                Ev nx = new Ev(e.t + T, 0, a, seq++);
-                nextSeq[a] = nx.seq;
-                nextAt[a] = nx.t;
+                for (int k = 1; k <= n; k++) s.add(et + (n == 1 ? T / 2 : T * k / (2.0 * n)), 1, a, seq++, 0, 0);
+                nextSeq[a] = seq;
+                nextAt[a] = et + T;
                 delayed[a] = false;
-                q.add(nx);
-            } else if (e.kind == 1) {
+                s.add(et + T, 0, a, seq++, 0, 0);
+            } else if (kind == 1) {
                 if (hp[a] <= 0 || hp[d] <= 0) continue;
                 double delay = 0;
                 if (A.ranged) {
                     double dist = RANGE_RANGED, closing = 0;
-                    if (!D.ranged && e.t < start[d]) {
-                        dist = Math.min(RANGE_RANGED, RANGE_MELEE + D.moveSpeed * (start[d] - e.t));
+                    if (!D.ranged && et < start[d]) {
+                        dist = Math.min(RANGE_RANGED, RANGE_MELEE + D.moveSpeed * (start[d] - et));
                         closing = D.moveSpeed;   // he walks into it
                     } else if (!D.ranged) dist = RANGE_MELEE;
                     delay = Math.max(0, dist - CONTACT) / (Math.max(1, A.projectileSpeed) + closing);
                 }
-                q.add(new Ev(e.t + delay, 2, a, seq++));
+                s.add(et + delay, 2, a, seq++, 0, 0);
             } else {
                 if (hp[d] <= 0) continue;
-                if (roll(rnd, D.block + (e.t < blockUntil[d] ? blockBonus[d] : 0))) continue;
+                if (roll(rnd, D.block + (et < blockUntil[d] ? blockBonus[d] : 0))) continue;
                 landed[a]++;
                 double dmg = A.hit;
                 if (roll(rnd, A.mega)) dmg *= 2 * A.critMult(D);
                 else if (roll(rnd, A.crit)) dmg *= A.critMult(D);
                 dmg /= 1 + (A.ranged ? D.rangedDef : D.meleeDef) / 100;
-                if (e.t < cloneUntil[d] && cloneHp[d] > 0) {
+                if (et < cloneUntil[d] && cloneHp[d] > 0) {
                     // his clone stands a grid cell in front of him, so it is the nearest target that every
                     // attack picks anew until it falls or its time is over
                     cloneHp[d] -= dmg;
                     if (D.thorns > 0 && hp[a] > 0) hp[a] -= dmg * D.thorns / 100;
                     if (hp[a] > 0 && A.lifesteal > 0) hp[a] = Math.min(A.maxHp, hp[a] + dmg * A.lifesteal / 100);
-                    if (hp[a] <= 0 && e.t < immortalUntil[a]) hp[a] = 1;
-                    if (hp[a] <= 0) return new double[]{a == 1 ? 1 : 0, e.t, landed[1]};
+                    if (hp[a] <= 0 && et < immortalUntil[a]) hp[a] = 1;
+                    if (hp[a] <= 0) { s.end(a == 1 ? 1 : 0, et); return; }
                     continue;
                 }
                 hp[d] -= dmg;
                 if (D.thorns > 0 && hp[a] > 0) hp[a] -= dmg * D.thorns / 100;
                 if (hp[d] > 0 && roll(rnd, A.knockback)) {
-                    if (e.t < start[d]) {
+                    if (et < start[d]) {
                         // still walking in: pushed back while walking
                         start[d] += KB_WALK;
-                        Ev nx = new Ev(start[d], 0, d, seq++);
-                        nextSeq[d] = nx.seq;
-                        nextAt[d] = nx.t;
-                        q.add(nx);
+                        nextSeq[d] = seq;
+                        nextAt[d] = start[d];
+                        s.add(start[d], 0, d, seq++, 0, 0);
                     } else {
                         double gap = (A.ranged && D.ranged ? 3.5 : 1.5) + KB_PUSH;
                         double rangeD = D.ranged ? 3.5 : 1.5, rangeA = A.ranged ? 3.5 : 1.5;
-                        for (int x : new int[]{d, a}) {
+                        for (int j = 0; j < 2; j++) {   // the pushed one first, then the pusher
+                            int x = j == 0 ? d : a;
                             double range = x == d ? rangeD : rangeA;
                             if (gap <= range || delayed[x]) continue;
                             delayed[x] = true;
-                            Ev nx = new Ev(nextAt[x] + KB_ENGAGED, 0, x, seq++);
-                            nextSeq[x] = nx.seq;
-                            nextAt[x] = nx.t;
-                            q.add(nx);
+                            nextSeq[x] = seq;
+                            nextAt[x] = nextAt[x] + KB_ENGAGED;
+                            s.add(nextAt[x], 0, x, seq++, 0, 0);
                         }
                     }
                 }
                 if (hp[a] > 0 && A.lifesteal > 0) hp[a] = Math.min(A.maxHp, hp[a] + dmg * A.lifesteal / 100);
-                if (hp[d] <= 0 && e.t < immortalUntil[d]) hp[d] = 1;
-                if (hp[a] <= 0 && e.t < immortalUntil[a]) hp[a] = 1;
-                if (hp[d] <= 0) return new double[]{d == 1 ? 1 : 0, e.t, landed[1]};
-                if (hp[a] <= 0) return new double[]{a == 1 ? 1 : 0, e.t, landed[1]};
+                if (hp[d] <= 0 && et < immortalUntil[d]) hp[d] = 1;
+                if (hp[a] <= 0 && et < immortalUntil[a]) hp[a] = 1;
+                if (hp[d] <= 0) { s.end(d == 1 ? 1 : 0, et); return; }
+                if (hp[a] <= 0) { s.end(a == 1 ? 1 : 0, et); return; }
             }
         }
-        return new double[]{0.5, MAX_TIME, landed[1]};
+        s.end(0.5, MAX_TIME);
     }
 
     /** My side, from the stored build. */
@@ -598,6 +685,74 @@ public final class PvpSim {
         f.pets = b.equippedPets();
         f.moveSpeed = walkSpeed(b.moveMastery, s.moveSpeed);
         return f;
+    }
+
+    /**
+     * A fighter's every field, exactly (the bits of each number, the pets' kinds by identity), and the opponents'
+     * assumed mastery: two fighters with equal keys fight the same fights. Unlike sig() nothing is rounded or left
+     * out, so a key can stand for a simulated result (RefSet's memo of win chances).
+     */
+    public static final class Key {
+        private final long[] bits;
+        private final Pets.Def[] defs;
+        private final String name;
+        private final int hash;
+
+        Key(Fighter f, long extra) {
+            name = f.name;
+            int n = f.pets.size();
+            bits = new long[21 + 3 * n];
+            int i = 0;
+            bits[i++] = Double.doubleToLongBits(f.hit);
+            bits[i++] = Double.doubleToLongBits(f.maxHp);
+            bits[i++] = Double.doubleToLongBits(f.attackSpeed);
+            bits[i++] = Double.doubleToLongBits(f.crit);
+            bits[i++] = Double.doubleToLongBits(f.critDamage);
+            bits[i++] = Double.doubleToLongBits(f.mega);
+            bits[i++] = Double.doubleToLongBits(f.doubleHit);
+            bits[i++] = Double.doubleToLongBits(f.triple);
+            bits[i++] = Double.doubleToLongBits(f.block);
+            bits[i++] = Double.doubleToLongBits(f.lifesteal);
+            bits[i++] = Double.doubleToLongBits(f.regen);
+            bits[i++] = Double.doubleToLongBits(f.thorns);
+            bits[i++] = Double.doubleToLongBits(f.meleeDef);
+            bits[i++] = Double.doubleToLongBits(f.rangedDef);
+            bits[i++] = Double.doubleToLongBits(f.critTaken);
+            bits[i++] = Double.doubleToLongBits(f.knockback);
+            bits[i++] = f.ranged ? 1 : 0;
+            bits[i++] = Double.doubleToLongBits(f.projectileSpeed);
+            bits[i++] = Double.doubleToLongBits(f.moveSpeed);
+            bits[i++] = Double.doubleToLongBits(OPP_MASTERY);
+            bits[i++] = extra;
+            defs = new Pets.Def[n];
+            for (int k = 0; k < n; k++) {
+                Pets.Equipped pe = f.pets.get(k);
+                defs[k] = pe.def;
+                bits[i++] = Double.doubleToLongBits(pe.level);
+                bits[i++] = Double.doubleToLongBits(pe.dmgMult);
+                bits[i++] = Double.doubleToLongBits(pe.cdMult);
+            }
+            int h = java.util.Arrays.hashCode(bits);
+            for (Pets.Def d : defs) h = 31 * h + System.identityHashCode(d);
+            hash = 31 * h + name.hashCode();
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (!(o instanceof Key)) return false;
+            Key k = (Key) o;
+            if (hash != k.hash || !java.util.Arrays.equals(bits, k.bits) || !name.equals(k.name) || defs.length != k.defs.length) return false;
+            for (int i = 0; i < defs.length; i++) if (defs[i] != k.defs[i]) return false;
+            return true;
+        }
+
+        @Override
+        public int hashCode() { return hash; }
+    }
+
+    /** The exact key of a fighter with a number that goes with it (RefSet: the fights per opponent). */
+    public static Key key(Fighter f, long extra) {
+        return new Key(f, extra);
     }
 
     /** Everything of my side that changes a fight (to tell whether a saved win chance is still mine). */

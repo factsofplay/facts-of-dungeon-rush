@@ -1,0 +1,3 @@
+- Tavsiye daha az işle hesaplanıyor: simüle edilmiş bir kazanma şansı hatırlanıyor, dövüş simülasyonu her vuruşta çöp üretmiyor. Tavsiye aynı (#34).
+- Pick geçmişi, log ve rakip profilleri kendi dosyalarında; build kaydı artık yaklaşık 900 KB yeniden yazmıyor. Geçmiş ve log 45 saniyede bir kaydediliyor.
+- Hata raporundaki ekran kaydı birebir yeniden oynatılıyor; değişiklikler yayından önce gerçek bir oturumda ölçülebilecek.

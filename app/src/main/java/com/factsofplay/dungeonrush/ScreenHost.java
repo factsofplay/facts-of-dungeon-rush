@@ -79,6 +79,13 @@ interface ScreenHost {
     default void pickSecondReading(boolean differed) {
     }
 
+    /**
+     * A Pick One's bookkeeping (the build, the last Pick One and its history kept, or the auto-pick's tap noted) took
+     * this much CPU time of the thread (the log's "Text reader" line).
+     */
+    default void pickKept(long cpuNanos) {
+    }
+
     /** A PvP estimate's fight simulations ran, taking this much CPU time of the thread (the log's "Text reader" line). */
     default void fightsRun(long cpuNanos) {
     }

@@ -48,6 +48,14 @@ public final class RefSet {
 
     private RefSet() {}
 
+    /** A set of the given opponents and weights (tests). */
+    static RefSet of(List<PvpSim.Fighter> opps, List<Double> weights) {
+        RefSet s = new RefSet();
+        s.opps.addAll(opps);
+        s.weights.addAll(weights);
+        return s;
+    }
+
     /** Weighted win chance of this build against the set. */
     public double win(PvpSim.Fighter me) {
         return win(me, RUNS);
@@ -55,10 +63,38 @@ public final class RefSet {
 
     /** With fewer fights per opponent (Strategy's look-ahead screens many builds). */
     public double win(PvpSim.Fighter me, int runs) {
+        PvpSim.Key k = PvpSim.key(me, runs);
+        Double known;
+        synchronized (memo) {
+            known = memo.get(k);
+        }
+        if (known != null) {
+            memoHits.incrementAndGet();
+            return known;
+        }
         double s = 0;
         for (int i = 0; i < opps.size(); i++) s += weights.get(i) * PvpSim.simulate(me, opps.get(i), runs, 7919L * i + 1).win;
+        synchronized (memo) {
+            memo.put(k, s);
+        }
         return s;
     }
+
+    /**
+     * The win chances already worked out against this set, by the fighter's exact key and the fights per opponent
+     * (PvpSim.Key), the newest WIN_MEMO. The set does not change once made and every opponent's fights are seeded by
+     * its place in the set, so a fighter's chance comes out the same each time: the equipped build is simulated once
+     * per set, not on every Pick One (Evaluator.compare asks for it each time, also on every extra draw).
+     */
+    static final int WIN_MEMO = 256;
+    private final java.util.Map<PvpSim.Key, Double> memo = new java.util.LinkedHashMap<PvpSim.Key, Double>(64, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(java.util.Map.Entry<PvpSim.Key, Double> eldest) {
+            return size() > WIN_MEMO;
+        }
+    };
+    /** How often win() was answered from the memo (tests). */
+    final java.util.concurrent.atomic.AtomicInteger memoHits = new java.util.concurrent.atomic.AtomicInteger();
 
     /** Against the same opponents grown (or shrunk) by scale in power, hit and health alike (CapeOutlook). */
     public double win(PvpSim.Fighter me, int runs, double scale) {
