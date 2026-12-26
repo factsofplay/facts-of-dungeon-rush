@@ -334,11 +334,14 @@ public final class Strategy {
         r.reach = R.value / L.value;
         boolean sim = !Double.isNaN(r.winLeft) && !Double.isNaN(r.winRight);
         if (sim) {
+            // a loss the simulation puts over SIM_MAX_LOSS is never taken now for a later gain. The score must not decide
+            // it either: it is smooth and can miss the loss (issue #38: [EXP] Dread Helm Lvl 77 against [EXP] Undying
+            // Mask Lvl 96, -2.1% by the score, -7.6 points in fights; the score's look-ahead took the mask)
+            if (Math.abs(r.winLeft - r.winRight) > SIM_MAX_LOSS) return;
             // the score's look-ahead left the other option close: decide it with the simulation
             boolean keep = r.pick != Evaluator.Pick.RIGHT;
             Outlook other = keep ? R : L, mine = keep ? L : R;
-            // only where it could change the verdict: the loss right now within SIM_MAX_LOSS (it costs a second or two)
-            if (other.value >= mine.value * (1 - NEAR) && Math.abs(r.winLeft - r.winRight) <= SIM_MAX_LOSS) {
+            if (other.value >= mine.value * (1 - NEAR)) {
                 SimOutlook[] so = simOutlooks(current, slot, left, right, L, R, poolL, poolR, r.winLeft, r.winRight);
                 if (so != null) {
                     SimOutlook sl = so[0], sr = so[1];

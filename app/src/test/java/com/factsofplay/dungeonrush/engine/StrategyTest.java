@@ -209,4 +209,43 @@ public class StrategyTest {
             assertEquals(Evaluator.Pick.TIE, r.pick);
         }
     }
+
+    /**
+     * Issue #38 (2026-12-25): the simulation put the found helmet 7.6 points behind, the DPS x EHP score 2.1%, and the
+     * score's look-ahead took it. A loss over SIM_MAX_LOSS in simulated fights is never taken now, on either side; the
+     * same pools overturn the verdict when there are no simulated fights to ask.
+     */
+    @Test
+    public void aLossTheFightsPutOverTheLimitIsNeverTaken() {
+        Build b = DropModelTest.build();
+        Item left = b.items.get(Slot.HELMET), right = left.copy();
+        right.flatHealth *= 0.97;
+        List<Strategy.PoolItem> none = ringPool(b, 0.5), strong = ringPool(b, 20);
+        assertEquals(Evaluator.Pick.RIGHT, ahead(b, left, right, none, strong, Evaluator.Pick.LEFT, Double.NaN, Double.NaN).pick);
+        Evaluator.Result r = ahead(b, left, right, none, strong, Evaluator.Pick.LEFT, 0.363, 0.287);
+        assertEquals(Evaluator.Pick.LEFT, r.pick);
+        assertNull(r.plan);
+        // the other way round: a found item clearly better in fights is not left for a later gain
+        assertEquals(Evaluator.Pick.LEFT, ahead(b, right, left, strong, none, Evaluator.Pick.RIGHT, Double.NaN, Double.NaN).pick);
+        r = ahead(b, right, left, strong, none, Evaluator.Pick.RIGHT, 0.287, 0.363);
+        assertEquals(Evaluator.Pick.RIGHT, r.pick);
+        assertNull(r.plan);
+    }
+
+    private static Evaluator.Result ahead(Build b, Item left, Item right, List<Strategy.PoolItem> poolL, List<Strategy.PoolItem> poolR,
+                                          Evaluator.Pick greedy, double winL, double winR) {
+        Evaluator.Result r = new Evaluator.Result();
+        r.pick = greedy;
+        r.winLeft = winL;
+        r.winRight = winR;
+        Strategy.apply(r, b, Slot.HELMET, left, right, 0, poolL, poolR, false);
+        return r;
+    }
+
+    /** A pool of the equipped ring with its damage times k. */
+    private static List<Strategy.PoolItem> ringPool(Build b, double k) {
+        Item ring = b.items.get(Slot.RING).copy();
+        ring.flatDamage *= k;
+        return java.util.Collections.nCopies(Strategy.MIN_POOL, new Strategy.PoolItem(Slot.RING, ring));
+    }
 }
