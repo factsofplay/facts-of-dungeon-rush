@@ -37,6 +37,8 @@ final class Ocr {
     private final Tracker tracker = new Tracker();
     /** Pick Ones read by their cards alone (its layouts and kept left cards); OCR thread, match() on the looking thread. */
     final PickOneRead pick = new PickOneRead();
+    /** Popups over an opponent's profile read alone; OCR thread. */
+    final com.factsofplay.dungeonrush.engine.PopupRead popup = new com.factsofplay.dungeonrush.engine.PopupRead();
     private int[] px;
     /** For the log: which cores the detection's extra threads were pinned to ("" if not pinned). */
     final String pinnedTo;
@@ -115,6 +117,27 @@ final class Ocr {
         PaddleOcr.Config cfg = PaddleOcr.LIVE;
         try {
             return steps.submit(() -> pick.read(layout, px, w, h, cfg, detR, recR, chars, rec2R, chars2, cover)).get();
+        } catch (java.util.concurrent.ExecutionException e) {
+            if (e.getCause() instanceof Exception) throw (Exception) e.getCause();
+            throw e;
+        }
+    }
+
+    /**
+     * A popup over the screen seen before (an opponent's profile) alone, that screen's kept lines around it
+     * (PopupRead.read). As after readPick the Tracker is behind then, unless no model ran.
+     */
+    com.factsofplay.dungeonrush.engine.PopupRead.Outcome readPopup(Bitmap bmp, com.factsofplay.dungeonrush.engine.PopupArea area) throws Exception {
+        int w = bmp.getWidth(), h = bmp.getHeight();
+        if (px == null || px.length != w * h) px = new int[w * h];
+        bmp.getPixels(px, 0, w, 0, 0, w, h);
+        PaddleOcr.Config cfg = PaddleOcr.LIVE;
+        List<PaddleOcr.Line> kept = tracker.kept(Tracker.SEEN, w, h);
+        try {
+            com.factsofplay.dungeonrush.engine.PopupRead.Outcome o =
+                    steps.submit(() -> popup.read(area, kept, px, w, h, cfg, detR, recR, chars, rec2R, chars2)).get();
+            if (o.ran) tracker.behind();
+            return o;
         } catch (java.util.concurrent.ExecutionException e) {
             if (e.getCause() instanceof Exception) throw (Exception) e.getCause();
             throw e;

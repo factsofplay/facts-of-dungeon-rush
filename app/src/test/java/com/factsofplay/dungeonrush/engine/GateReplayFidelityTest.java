@@ -315,7 +315,8 @@ public class GateReplayFidelityTest {
                 + " picturesLeftAt idleReads everyReads changeSince mass heatBefore readAt deepAt moving quick standing watch watchReadAt"
                 + " againLeft reading readMass readIgnored readKeeps homeRef homeHeat homeCover homeWatch homeDeepAt atHome homeLoose seenRef"
                 + " seenHeat seenCover seenFocus onSeen seenKept seenFor readLearn brakeGapMs autoPick taken away takenRead awayRead readAuto"
-                + " screenNearHome lastLook lookId lastEvery diffSince readWhy waitWhy homeOff offTiles readOff").split(" ")));
+                + " screenNearHome lastLook lookId lastEvery diffSince readWhy waitWhy homeOff offTiles readOff"
+                + " scrollFixed scrollReads").split(" ")));
         java.util.Set<String> notSaved = new java.util.TreeSet<>(java.util.Arrays.asList((
                 // set by each comparison or look before they are read
                 "signOffCount signText bySignature signOff heldBack picturesLeft autoWhy autoOff autoOffText autoMeasured seenOff offCount offCalm"
