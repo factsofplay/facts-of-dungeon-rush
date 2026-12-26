@@ -17,8 +17,8 @@ android {
         applicationId = 'com.factsofplay.dungeonrush'
         minSdk = 26
         targetSdk = 34
-        versionCode = 262
-        versionName = '1.1.17'
+        versionCode = 263
+        versionName = '1.1.18'
         // onnxruntime's native library is about 36 MB per ABI: 64-bit ARM only for now (the maintainer's phone and nearly every
         // phone sold in recent years); other ABIs (armeabi-v7a, x86_64) go in when the F-Droid build is set up, as
         // separate APKs per ABI

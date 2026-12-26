@@ -1,0 +1,3 @@
+- Auto-pick and the advice no longer take an item that loses more than 6 points of win chance now for a gain that may come later. A helmet was replaced by a weaker one this way (#38).
+- If the look-ahead runs out of time on a slow phone, the simulated fights decide.
+- On 250 recorded Pick Ones this changes 2 verdicts, and both now keep the equipped item. What the app reads has not changed.
