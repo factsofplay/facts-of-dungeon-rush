@@ -149,6 +149,8 @@ public final class Strategy {
     /** An even look-ahead goes to the rarer item only when it loses at most this much now. */
     static final double TIE_MAX_LOSS = 0.03;
     static final long SIM_BUDGET_MS = 3000;
+    /** The budget in use; tests set it to see a simulation that runs out of time. */
+    static volatile long simBudgetMs = SIM_BUDGET_MS;
 
     /** One worker per core but one (the capture keeps one), daemon threads. */
     static final java.util.concurrent.ExecutorService WORKERS = java.util.concurrent.Executors.newFixedThreadPool(
@@ -238,7 +240,7 @@ public final class Strategy {
         for (int i : usedL) builds.add(with(bl, poolL.get(i)));
         for (int i : usedR) builds.add(with(br, poolR.get(i)));
         for (Build c : builds) tasks.add(() -> cachedWin(ref, c));
-        long left0 = SIM_BUDGET_MS - (System.nanoTime() - t0) / 1_000_000;
+        long left0 = simBudgetMs - (System.nanoTime() - t0) / 1_000_000;
         if (left0 <= 0) return null;
         java.util.List<java.util.concurrent.Future<Double>> done;
         try {
@@ -252,7 +254,7 @@ public final class Strategy {
         Arrays.fill(eachR, winR);
         for (int k = 0; k < done.size(); k++) {
             java.util.concurrent.Future<Double> f = done.get(k);
-            if (f.isCancelled()) return null;   // out of time: the score's look-ahead stands
+            if (f.isCancelled()) return null;   // out of time: the verdict of the fights stands (apply)
             double w;
             try {
                 w = f.get();
@@ -366,8 +368,10 @@ public final class Strategy {
                                 (a.now - b.now) * 100, ai.rarity);
                         r.planShort = T.m("plan.short.tie");
                     }
-                    return;
                 }
+                // also when the simulation ran out of time: the score deciding then would make the verdict hang on how
+                // fast the phone is, and a warm one is slow (issue #38)
+                return;
             }
         }
         if (simOnly) return;

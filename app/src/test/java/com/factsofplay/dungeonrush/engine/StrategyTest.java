@@ -232,6 +232,33 @@ public class StrategyTest {
         assertNull(r.plan);
     }
 
+    /**
+     * A look-ahead simulation that runs out of time leaves the verdict of the fights, with a loss inside the limit too:
+     * the score's look-ahead, which would overturn it here, must not decide by how fast the phone is.
+     */
+    @Test
+    public void outOfTimeTheVerdictOfTheFightsStands() {
+        Build b = DropModelTest.build();
+        Item left = b.items.get(Slot.HELMET), right = left.copy();
+        right.flatHealth *= 0.97;
+        List<Strategy.PoolItem> none = ringPool(b, 0.5), strong = ringPool(b, 20);
+        Strategy.simBudgetMs = 0;
+        try {
+            Evaluator.Result r = ahead(b, left, right, none, strong, Evaluator.Pick.LEFT, 0.36, 0.33);
+            assertEquals(Evaluator.Pick.LEFT, r.pick);
+            assertNull(r.plan);
+            r = ahead(b, right, left, strong, none, Evaluator.Pick.RIGHT, 0.33, 0.36);
+            assertEquals(Evaluator.Pick.RIGHT, r.pick);
+            assertNull(r.plan);
+        } finally {
+            Strategy.simBudgetMs = Strategy.SIM_BUDGET_MS;
+        }
+        // in time, the simulated look-ahead decides as before
+        Evaluator.Result r = ahead(b, left, right, none, strong, Evaluator.Pick.LEFT, 0.36, 0.33);
+        assertEquals(Evaluator.Pick.RIGHT, r.pick);
+        assertNotNull(r.plan);
+    }
+
     private static Evaluator.Result ahead(Build b, Item left, Item right, List<Strategy.PoolItem> poolL, List<Strategy.PoolItem> poolR,
                                           Evaluator.Pick greedy, double winL, double winR) {
         Evaluator.Result r = new Evaluator.Result();
