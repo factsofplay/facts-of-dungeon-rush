@@ -53,6 +53,9 @@ public final class GateReplay {
         public int screensMissed;
         /** Recorded gate states taken; in a self-replay, recorded states other than the replay's own at that point. */
         public int statesTaken, statesDiffer;
+        /** This build's reads that show a popup over the screen seen before (FrameGate.popupOverSeen), their areas' shares summed. */
+        public int popupReads;
+        public double popupShare;
         /** Tile tests the recording does not have the outcome of: made on the frames drawn from the block means. */
         public long drawnTests;
         /** The recording's build(s), and this build's version when given. */
@@ -71,6 +74,8 @@ public final class GateReplay {
                     + "; recorded gate states taken " + statesTaken + (statesDiffer > 0 ? " (" + statesDiffer + " other than the replay's own)" : "")
                     + "; tile tests not in the recording " + drawnTests
                     + "; recorded reads that found a screen the app reads and this build did not read " + screensMissed
+                    + (popupReads == 0 ? "" : String.format(java.util.Locale.US, "; reads of a popup over the screen seen before %d (its area %.0f%% of the screen on average)",
+                    popupReads, 100 * popupShare / popupReads))
                     + "; recorded reads " + recordedReads + " " + recorded + "; this build's reads " + replayReads + " " + replayed;
         }
     }
@@ -353,8 +358,15 @@ public final class GateReplay {
                                     boolean verbose) {
         String why = g.reason();
         count(res.replayed, why, () -> res.replayReads++);
+        // drawn from the block means: a pixel test on them, not in the recording
+        PopupArea popup = g.popupOverSeen();
+        if (popup != null) {
+            res.popupReads++;
+            res.popupShare += popup.share(r.w, r.h);
+        }
         if (verbose)
-            res.lines.add(String.format(java.util.Locale.US, "%d read: %s (recorded: %s%s)", r.startEpoch + (t - r.startUptime), why,
+            res.lines.add(String.format(java.util.Locale.US, "%d read: %s%s (recorded: %s%s)", r.startEpoch + (t - r.startUptime), why,
+                    popup == null ? "" : "; popup at " + Arrays.toString(popup.area),
                     was.name().toLowerCase(java.util.Locale.US), recordedWhy.isEmpty() ? "" : ", " + recordedWhy));
         if (was == FrameGate.Act.READ) return true;
         if (last != null) apply(g, last);

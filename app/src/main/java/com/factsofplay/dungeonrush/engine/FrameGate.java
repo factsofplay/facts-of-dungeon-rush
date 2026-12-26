@@ -28,6 +28,8 @@ import java.util.Arrays;
  *   not the room), never while a Pick One of a learned layout is shown; a moving screen that is neither it nor a learned Pick One waits up to AUTO_WAIT_MS; after the
  *   app's own tap (tapped()) the Pick One's changes are not read for TAP_QUIET_MS. Before the verdict too, a change in
  *   the cards' icons alone asks for no read (with auto-pick off it is read: the handlers' second reading).
+ * - issue #37: a scene that keeps scrolling and that no handler knew on SCROLL_READS reads in a row (a co-op dungeon)
+ *   is not read on its way, at most SCROLL_READ_MS long, while what stands still around it stays the same (scrolling()).
  *
  * What the app's own overlay covers (OverlayCover) never counts as a change: the advice drawn over a Pick One, or left
  * over the battle for a moment after it closed, asks for no read.
@@ -194,6 +196,81 @@ public final class FrameGate {
         return heldBack;
     }
 
+    /**
+     * Issue #37 (1.1.16 recording, 25.12.2026, 02:31-02:36): in a co-op dungeon the room scrolls with the player, so
+     * nearly every look was "another screen" and the fight was read whole about once a second without finding a screen
+     * the app reads. What stands still there (the top bar, the title, the buttons) is learned from the reads that found
+     * nothing: the tiles that were the same on all of them (scrollFixed). After SCROLL_READS such reads in a row a
+     * moving frame with at most SCROLL_OFF of the fixed tiles changed is the same scene and waits. Pieces of the floor
+     * stay the same by chance for a read or two: in the recording 0 to 0.4 of the fixed tiles were off while the room
+     * scrolled, 0.9 and more when a popup dimmed the screen or another one came. With fewer than SCROLL_FEW fixed tiles
+     * the top bar is what is left, and at most SCROLL_OFF_FEW may change: another title alone is another screen.
+     * A screen that stands is not moving: it is read as before. What none of that tells is read SCROLL_READ_MS after
+     * the last whole read (DEEP_SCREEN_MS, the safety read's pace on the screens the app reads).
+     *
+     * SCROLL_TILES: at least this many fixed tiles must have a pixel brighter than SCROLL_BRIGHT, one that a popup's
+     * dimming (to about half) takes more than TOL from; black borders tell nothing.
+     */
+    static final double SCROLL_OFF = 0.4, SCROLL_OFF_FEW = 0.1;
+    static final int SCROLL_FEW = 40, SCROLL_READS = 2, SCROLL_TILES = 6, SCROLL_BRIGHT = 60;
+    static final long SCROLL_READ_MS = DEEP_SCREEN_MS;
+    /** The heldBack() of a look left unread for it. */
+    public static final String SCROLLING = "a scrolling scene";
+    /** Per tile: the same on every read of the scene so far, and bright enough to tell; null: no scene (else at least SCROLL_TILES). */
+    private boolean[] scrollFixed;
+    /** Reads in a row that found the scene moving and no screen the app reads. */
+    private int scrollReads;
+
+    /** A read is done, ref still the picture read before it: does the scene go on, and what stands still in it? */
+    private void learnScrolling(Need shown, int[] level) {
+        if (shown != Need.IDLE || level != null || lastEvery) {
+            scrollFixed = null;
+            scrollReads = 0;
+            return;
+        }
+        // a read in parts says nothing of the tiles left out
+        if (readIgnored != null || ref == null) return;
+        boolean[] fixed = new boolean[tx * ty];
+        int n = 0;
+        for (int i = 0; i < fixed.length; i++)
+            if ((scrollFixed == null || scrollFixed[i]) && bright(prev, i % tx, i / tx)
+                    && !differs(ref, prev, refCover, prevCover, i % tx, i / tx)) {
+                fixed[i] = true;
+                n++;
+            }
+        if (n < SCROLL_TILES) {
+            // another scene: this read is its first
+            scrollFixed = null;
+            scrollReads = 0;
+            return;
+        }
+        scrollFixed = fixed;
+        if (readMass && moving) scrollReads++;
+    }
+
+    /** Tile (i, j) has a pixel a popup's dimming would change. */
+    private boolean bright(int[] pic, int i, int j) {
+        int x0 = i * TILE / STEP_X, x1 = Math.min(cols, x0 + TILE / STEP_X);
+        for (int y = j * TILE / STEP_Y, y1 = Math.min(rows, y + TILE / STEP_Y); y < y1; y++)
+            for (int o = y * cols + x0, e = y * cols + x1; o < e; o++) {
+                int p = pic[o];
+                if ((p >> 16 & 255) > SCROLL_BRIGHT || (p >> 8 & 255) > SCROLL_BRIGHT || (p & 255) > SCROLL_BRIGHT) return true;
+            }
+        return false;
+    }
+
+    /** The frame, still moving, shows the scene of the last reads: what stood still in it is as it was. */
+    private boolean scrolling(long now, int[] seen, boolean eager, boolean every) {
+        if (!moving || eager || every || scrollReads < SCROLL_READS || scrollFixed == null || now - deepAt >= SCROLL_READ_MS) return false;
+        int n = 0, off = 0;
+        for (int i = 0; i < scrollFixed.length; i++)
+            if (scrollFixed[i]) {
+                n++;
+                if (differs(ref, seen, refCover, cover, i % tx, i / tx)) off++;
+            }
+        return off <= (n < SCROLL_FEW ? SCROLL_OFF_FEW : SCROLL_OFF) * n;
+    }
+
     private int w, h, cols, rows, tx, ty;
     private int[] cur, prev, ref;
     private int[] heat, hist;
@@ -292,6 +369,8 @@ public final class FrameGate {
         changeSince = diffSince = 0;
         taken.clear();
         away.clear();
+        scrollFixed = null;
+        scrollReads = 0;
         readAuto = screenNearHome = false;
         tapAt = NO_TAP;
         // the battle screen's signature stays: its layout does not change with a reset (size() forgets it)
@@ -774,9 +853,10 @@ public final class FrameGate {
 
     /**
      * The layout of saveState(): a replay loads only a state of its own layout (another one starts the replay cold).
-     * Raise it with any change of the fields written.
+     * Raise it with any change of the fields written. Layout 1 (1.1.16) is layout 2 without its
+     * last two fields: it is loaded with them empty, so those recordings still show what this build does.
      */
-    static final int STATE_LAYOUT = 1;
+    static final int STATE_LAYOUT = 2;
 
     /**
      * Everything the next looks depend on, for the recording (GateRecorder: before the first look of a chunk, and
@@ -857,6 +937,8 @@ public final class FrameGate {
         o.z(homeOff);
         o.v(offTiles.size());
         for (int x : offTiles) o.v(x);
+        o.bools(scrollFixed);
+        o.v(scrollReads);
     }
 
     /**
@@ -865,7 +947,8 @@ public final class FrameGate {
      * @return false: not this layout's, or not read to its end (the gate is then of no use)
      */
     boolean loadState(GateState.In in) throws java.io.IOException {
-        if (in.v() != STATE_LAYOUT) return false;
+        long layout = in.v();
+        if (layout != STATE_LAYOUT && layout != 1) return false;
         lookId = (int) in.v();
         lastLook = in.z();
         prev = picture(in);
@@ -939,6 +1022,8 @@ public final class FrameGate {
         homeOff = in.i();
         offTiles.clear();
         for (long k = in.v(); k > 0; k--) offTiles.add((int) in.v());
+        scrollFixed = layout == 1 ? null : in.bools();
+        scrollReads = layout == 1 ? 0 : (int) in.v();
         return heat != null && hist != null && heat.length == tx * ty && in.atEnd();
     }
 
@@ -1019,6 +1104,12 @@ public final class FrameGate {
             }
             moving = calmMoved > MOVING * calm;
             wait = moving && !eager && now - changeSince < MAX_WAIT_MS;
+            if (mass && !wait && scrolling(now, seen, eager, every)) {
+                heldBack = SCROLLING;
+                // no hurry: the next look at the usual pace (moving() asks for one soon)
+                moving = false;
+                return waitFor("another screen");
+            }
         } else changeSince = 0;
         if (mass) {
             // what moved on the way here was the popup, not the idle screen
@@ -1181,6 +1272,15 @@ public final class FrameGate {
         return off <= 10 ? "2-10%" : off <= 35 ? "10-35%" : ">35%";
     }
 
+    /**
+     * For the READ handed out, before done(): the frame shows the screen seen before (an opponent's profile) dimmed,
+     * with a popup over it: where the popup is, for PopupRead (issue #37); null otherwise. Decides nothing here.
+     */
+    public PopupArea popupOverSeen() {
+        if (!reading || seenRef == null || prev == null || seenRef.length != prev.length) return null;
+        return PopupArea.find(seenRef, prev, seenCover, prevCover, w, h);
+    }
+
     /** The tiles (Tracker.TILE, row by row) the read need not look at; null: none. */
     public boolean[] ignored() {
         return readIgnored;
@@ -1228,6 +1328,7 @@ public final class FrameGate {
         boolean wasHome = atHome;
         long deepBefore = deepAt;
         if (shown == Need.IDLE && level != null) learnSignature();
+        learnScrolling(shown, level);
         if (shown == Need.IDLE) tapAt = NO_TAP;
         if (shown == Need.IDLE) {
             if (readLearn != null) for (int i : readLearn) homeLoose[i] = true;
