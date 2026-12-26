@@ -43,6 +43,8 @@ public final class ReaderStats {
     public final CardChange cards = new CardChange();
     /** The Pick Ones and how their frames were read (PickOneRead). */
     public final PickOneRead.Tally picks = new PickOneRead.Tally();
+    /** The popups over an opponent's profile and how they were read (PopupRead). */
+    public final PopupRead.Tally popups = new PopupRead.Tally();
     /** Whether the looks found new frames, and how old (MirrorFrames). */
     public final MirrorFrames mirror = new MirrorFrames();
 
@@ -63,6 +65,7 @@ public final class ReaderStats {
         homeOffTiles.clear();
         cards.clear();
         picks.clear();
+        popups.clear();
         mirror.clear();
     }
 
@@ -74,7 +77,7 @@ public final class ReaderStats {
     }
 
     public void read(PaddleOcr.Result r, long ms) {
-        reads.add(new long[]{ms, "same".equals(r.mode) ? 0 : "parts".equals(r.mode) ? 1 : "cards".equals(r.mode) ? 3 : 2, r.lines.size(), r.cached,
+        reads.add(new long[]{ms, "same".equals(r.mode) ? 0 : "parts".equals(r.mode) ? 1 : "cards".equals(r.mode) ? 3 : "popup".equals(r.mode) ? 4 : 2, r.lines.size(), r.cached,
                 r.detPreMs + r.detRunMs + r.detPostMs, r.cropMs + r.recPreMs + r.recRunMs, r.rec2PreMs + r.rec2RunMs});
     }
 
@@ -203,7 +206,7 @@ public final class ReaderStats {
     public String line(double wallS, long cpuMs) {
         int n = reads.size(), all = Math.max(1, frames());
         List<Long> ms = new ArrayList<>(), whole = new ArrayList<>(), dets = new ArrayList<>(), tiny = new ArrayList<>(), small = new ArrayList<>();
-        int[] modes = new int[4];
+        int[] modes = new int[5];
         long lines = 0, cached = 0;
         for (long[] e : reads) {
             ms.add(e[0]);
@@ -226,7 +229,8 @@ public final class ReaderStats {
                         + ", slowest " + ms.get(n - 1) + " ms")
                 + "; skipped " + skipped + " (battle screen known " + known + (seenAgain > 0 ? ", screen seen before " + seenAgain : "")
                 + "), unchanged " + modes[0] + ", read in parts "
-                + modes[1] + ", read whole " + modes[2] + (modes[3] > 0 ? ", Pick One cards alone " + modes[3] : "") + "; lines " + lines + ", taken from the frame before " + cached
+                + modes[1] + ", read whole " + modes[2] + (modes[3] > 0 ? ", Pick One cards alone " + modes[3] : "")
+                + (modes[4] > 0 ? ", popups alone " + modes[4] : "") + "; lines " + lines + ", taken from the frame before " + cached
                 + String.format(Locale.US, "; a look %.1f ms; app CPU %.2f s a second, %d ms a frame (%.0f s)",
                 gateNanos / 1e6 / all, cpuMs / 1000.0 / Math.max(wallS, 0.001), cpuMs / all, wallS)
                 + (whyWhole.isEmpty() ? "" : "; whole reads for: " + tally(whyWhole))
@@ -238,6 +242,7 @@ public final class ReaderStats {
                 + offTiles()
                 + cards.part()
                 + picks.part(cpuMs)
+                + popups.part()
                 + mirror.part()
                 + (keptN == 0 && savedN == 0 ? "" : String.format(Locale.US, "; Pick One bookkeeping %d ms (%d times), large texts written %d times (%d files, %d ms CPU, %d ms wall)",
                 keptNanos / 1_000_000, keptN, savedN, savedValues, savedNanos / 1_000_000, savedWallNanos / 1_000_000))

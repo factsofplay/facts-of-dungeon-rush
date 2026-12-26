@@ -1,0 +1,3 @@
+- Pick One dışında daha az ısınma: rakip profilinde açılan eşya ya da pet penceresi, bütün ekran yerine tek başına okunuyor (#37). Emin olunmayan okuma eskisi gibi tam yapılıyor, her on pencereden biri de kontrol ediliyor.
+- Sizinle birlikte kayan co-op zindanı, hareket ederken en çok 5 saniyede bir okunuyor.
+- Auto-pick eskisi gibi okuyor ve seçiyor.

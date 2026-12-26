@@ -24,7 +24,7 @@ public class VersionTest {
         Matcher name = Pattern.compile("(?m)^\\s*versionName = '([0-9.]+)'$").matcher(gradle);
         assertTrue("versionCode is a plain literal", code.find());
         assertTrue("versionName is a plain literal", name.find());
-        assertEquals("1.1.16", name.group(1));
-        assertEquals(261, Integer.parseInt(code.group(1)));
+        assertEquals("1.1.17", name.group(1));
+        assertEquals(262, Integer.parseInt(code.group(1)));
     }
 }

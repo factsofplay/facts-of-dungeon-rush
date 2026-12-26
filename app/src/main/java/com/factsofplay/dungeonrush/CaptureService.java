@@ -40,6 +40,8 @@ import com.factsofplay.dungeonrush.engine.IconLearner;
 import com.factsofplay.dungeonrush.engine.OcrWords;
 import com.factsofplay.dungeonrush.engine.PaddleOcr;
 import com.factsofplay.dungeonrush.engine.PickOneRead;
+import com.factsofplay.dungeonrush.engine.PopupArea;
+import com.factsofplay.dungeonrush.engine.PopupRead;
 import com.factsofplay.dungeonrush.engine.PickParser;
 import com.factsofplay.dungeonrush.engine.ProfileParser;
 import com.factsofplay.dungeonrush.engine.ReaderStats;
@@ -517,6 +519,10 @@ public class CaptureService extends Service implements ScreenHost {
         final boolean fresh = !pickUp;
         final boolean auditDue = layout != null && stats.picks.auditDue(fresh);
         final boolean[] cover = lookCover;
+        // an item or pet popup over an opponent's profile just read: the popup alone is read (issue #37); the safety
+        // read stays whole
+        final PopupArea popupArea = layout != null || ready == null || ready.popup.off() != null || why.startsWith("safety") ? null
+                : gate.popupOverSeen();
         busy = true;
         boolean posted = ocrHandler.post(() -> {
             boolean handed = false;
@@ -526,15 +532,29 @@ public class CaptureService extends Service implements ScreenHost {
                 final long ocrStart = android.os.SystemClock.uptimeMillis();
                 PaddleOcr.Result r;
                 PickOneRead.Outcome po = null;
+                PopupRead.Outcome pu = null;
+                boolean popupAudit = false;
                 long cardsDone = ocrStart;
                 try {
                     if (layout != null) {
                         po = o.readPick(bmp, layout, cover);
                         cardsDone = android.os.SystemClock.uptimeMillis();
+                    } else if (popupArea != null) {
+                        popupAudit = o.popup.auditDue();
+                        try {
+                            pu = o.readPopup(bmp, popupArea);
+                        } catch (Exception e) {
+                            // not tried again on every popup: this frame and the run's other popups are read whole
+                            o.popup.failed(e);
+                            Store.log(this, "Popup read off for the rest of this run: " + e);
+                        }
+                        cardsDone = android.os.SystemClock.uptimeMillis();
                     }
                     // after a card read the frame is read as a whole, not in the frame gate's parts: the Tracker's
                     // lines beyond the cards are of a frame before this one
-                    if (po == null) r = o.read(bmp, ignored);
+                    if (pu != null && pu.fallback == null && !popupAudit) r = pu.result;
+                    else if (popupArea != null && (pu == null || pu.ran)) r = o.read(bmp, null);
+                    else if (po == null) r = o.read(bmp, ignored);
                     else if (po.fallback == null && !auditDue) r = po.result;
                     else r = o.read(bmp, null);
                 } catch (Throwable e) {
@@ -547,10 +567,14 @@ public class CaptureService extends Service implements ScreenHost {
                 lastOcrMs = end - ocrStart;
                 final boolean cardsOnly = po != null && r == po.result;
                 final boolean audited = auditDue && po != null && po.fallback == null;
-                List<PickParser.Box> boxes = cardsOnly ? po.boxes : OcrWords.boxes(r.lines);
+                final boolean popupOnly = pu != null && r == pu.result;
+                // the frame's lines for the handlers
+                final List<PaddleOcr.Line> lines = popupOnly ? pu.lines : r.lines;
+                List<PickParser.Box> boxes = cardsOnly ? po.boxes : OcrWords.boxes(lines);
                 if (cardsOnly) {
                     if (!po.leftKnown) o.learnPick(r.lines, po.kept, bmp.getWidth(), bmp.getHeight(), false, cover);
-                } else o.learnPick(r.lines, null, bmp.getWidth(), bmp.getHeight(), true, cover);
+                } else if (!popupOnly) o.learnPick(r.lines, null, bmp.getWidth(), bmp.getHeight(), true, cover);
+                if (pu != null) notePopup(o, pu, popupAudit && pu.fallback == null ? r : null, bmp, cardsDone - ocrStart);
                 String diff = null;
                 boolean shotKept = false;
                 if (audited) {
@@ -563,8 +587,8 @@ public class CaptureService extends Service implements ScreenHost {
                 final String cardReadOff = audited ? o.pick.off() : null;
                 final boolean auditShot = shotKept;
                 // the reading handed on, and the card read before it, each with its own time
-                final long readMs = cardsOnly ? end - ocrStart : end - cardsDone, cardMs = cardsDone - ocrStart;
-                final boolean partsAsked = po == null && ignored != null;
+                final long readMs = cardsOnly || popupOnly ? end - ocrStart : end - cardsDone, cardMs = cardsDone - ocrStart;
+                final boolean partsAsked = po == null && (popupArea == null || pu != null && !pu.ran) && ignored != null;
                 worker.post(() -> {
                     noteOcr(r, readMs, why, partsAsked);
                     if (read != null) {
@@ -587,7 +611,7 @@ public class CaptureService extends Service implements ScreenHost {
                     }
                 });
                 learnGlyphs(r, bmp);
-                onText(cardsOnly ? po.text() : OcrWords.text(r.lines), boxes, bmp, takenAt);
+                onText(cardsOnly ? po.text() : OcrWords.text(lines), boxes, bmp, takenAt);
                 handed = true;
             } catch (Throwable e) {
                 Log.w(TAG, "frame", e);
@@ -601,6 +625,24 @@ public class CaptureService extends Service implements ScreenHost {
             }
         });
         if (!posted) busy = false;
+    }
+
+    /**
+     * A popup read (OCR thread), for the "Text reader" line; an audited one is compared with the frame's whole read.
+     *
+     * @param whole the frame's whole read when both stand to be compared; null: no audit
+     */
+    private void notePopup(Ocr o, PopupRead.Outcome pu, PaddleOcr.Result whole, Bitmap bmp, long ms) {
+        final String diff = whole == null ? null : o.popup.audit(pu.lines, whole.lines);
+        if (diff != null && !diff.isEmpty()) {
+            boolean shot = keepShot(bmp, "Popup audit: the popup read alone / whole read differ: " + diff);
+            Store.log(this, "Popup read off for the rest of this run: the popup read alone differs from the whole read (popup read / whole read): " + diff
+                    + (shot ? "; the frame is kept in the journal" : "; the frame is not kept (kept frames are rate-limited)"));
+        }
+        worker.post(() -> {
+            stats.popups.read(pu, ms);
+            if (diff != null) stats.popups.audit(diff);
+        });
     }
 
     /** The handlers had the frame just read (worker thread). */

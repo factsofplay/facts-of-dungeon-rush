@@ -1,0 +1,3 @@
+- Less heat outside Pick One: an item or pet popup in an opponent's profile is read alone, not with the whole screen around it (#37). An unsure reading is read whole as before, and one popup in ten is checked.
+- A co-op dungeon that scrolls with you is read at most every 5 seconds while it moves.
+- Auto-pick reads and picks as before.

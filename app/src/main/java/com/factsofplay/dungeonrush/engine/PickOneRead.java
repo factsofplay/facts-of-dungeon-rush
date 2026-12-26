@@ -576,7 +576,7 @@ public final class PickOneRead {
                 Math.min(dh, -Math.floorDiv(-((int) Math.ceil(a[3] * (double) dh / h) + MARGIN), 32) * 32)};
     }
 
-    private static boolean centreIn(float[] q, int[] a) {
+    static boolean centreIn(float[] q, int[] a) {
         double[] b = Tracker.bounds(q);
         double cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
         return cx >= a[0] && cx < a[2] && cy >= a[1] && cy < a[3];

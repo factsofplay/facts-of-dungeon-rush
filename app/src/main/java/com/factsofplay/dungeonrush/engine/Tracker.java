@@ -127,6 +127,12 @@ public final class Tracker {
         crops = (List<PaddleOcr.Crop>) keptCrops[slot];
     }
 
+    /** The lines of the screen kept in the slot, of a frame this size; null: none. */
+    @SuppressWarnings("unchecked")
+    public List<PaddleOcr.Line> kept(int slot, int w, int h) {
+        return keptBase[slot] == null || bw != w || bh != h ? null : (List<PaddleOcr.Line>) keptLines[slot];
+    }
+
     private boolean kept(int[] b) {
         for (int[] k : keptBase) if (k == b) return true;
         return false;
