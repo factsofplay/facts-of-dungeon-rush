@@ -1,0 +1,3 @@
+- Auto-pick ve tavsiye, ileride gelebilecek bir kazanç için şimdi 6 puandan fazla kazanma şansı kaybettiren eşyayı artık aldırmıyor. Bir miğfer bu yüzden daha zayıfıyla değişmişti (#38).
+- İleriye bakış yavaş bir telefonda süreye yetişmezse dövüş simülasyonu karar veriyor.
+- Kayıtlı 250 Pick One'da 2 karar değişti ve ikisinde de artık takılı eşya kalıyor. Uygulamanın okuduğu şeyler değişmedi.
