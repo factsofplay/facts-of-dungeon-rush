@@ -1,0 +1,4 @@
+- Auto Loot: the popup now tells you whether the rarities you keep are right for your gear, or which one to tick or untick (#41).
+- Choose an Opponent: when every chance is under 5%, no star. Open boxes first; the app shows when unused tickets are gone (#42).
+- The mastery star also shows with the list scrolled to the top (#43).
+- A Pick One no longer goes without advice when the power difference is misread (#44).

@@ -154,7 +154,16 @@ public final class DropModel {
     static Strategy.PoolItem sample(Build build, Settings s, Random rng, boolean keptOnly) {
         Slot slot = FORGE_SLOTS[rng.nextInt(6)];
         int tier = keptOnly && s.keepTiers != null ? rollRarity(s.forgeLevel, rng, s.keepTiers) : rollRarity(s.forgeLevel, rng);
-        if (tier < 0) return null;
+        return tier < 0 ? null : roll(build, s, rng, slot, tier);
+    }
+
+    /** One item of the given rarity, whatever the forge level and the filter (LootGain). */
+    static Strategy.PoolItem sampleOf(Build build, Settings s, Random rng, int tier) {
+        return roll(build, s, rng, FORGE_SLOTS[rng.nextInt(6)], tier);
+    }
+
+    /** The item's level, main stat and sub stats; null when the filter sells it. */
+    private static Strategy.PoolItem roll(Build build, Settings s, Random rng, Slot slot, int tier) {
         Item eq = build.items.get(slot);
         int eqTier = eq == null ? -1 : ItemMath.tier(eq.rarity);
         int eqLevel = eq == null ? 0 : eq.level;

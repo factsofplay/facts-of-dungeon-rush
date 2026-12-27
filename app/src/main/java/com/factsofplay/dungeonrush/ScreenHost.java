@@ -15,6 +15,11 @@ interface ScreenHost {
     /** A short message on screen (in the user's language) that also goes to the log (in English). */
     void notifyUser(com.factsofplay.dungeonrush.engine.T.Msg message);
 
+    /** The same for a sentence to read: it stays on screen longer the longer it is. */
+    default void adviseUser(com.factsofplay.dungeonrush.engine.T.Msg message) {
+        notifyUser(message);
+    }
+
     /** A tip shown once ever, the first time a feature shows up (T key "tip." + id). */
     void tip(String id);
 

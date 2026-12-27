@@ -90,7 +90,8 @@ public class OverlayView extends View {
         if (p == null) return null;
         int values = 0, unknown = 0;
         for (Tag t : p.tags) if (t.small == null) values++; else unknown++;
-        return com.factsofplay.dungeonrush.engine.OverlayLog.tags(values, unknown);
+        String tags = com.factsofplay.dungeonrush.engine.OverlayLog.tags(values, unknown);
+        return tags == null || p.note == null ? tags : tags + ", with a message under the list";
     }
 
     private static String panelOf(Pvp p) {
@@ -105,6 +106,10 @@ public class OverlayView extends View {
         public int titleColor = Color.WHITE;
         public float top, bottom;          // panel area; bottom <= top = no panel
         public final java.util.List<Tag> tags = new java.util.ArrayList<>();
+        /** The opponent list: what to do when no row is worth a ticket now, in this area (screen pixels), or null. */
+        public String note;
+        public int[] noteArea;
+        public int noteColor = Color.WHITE;
         /**
          * An opponent's profile (2026-11-28, the user: "too much text, nothing stands out"): the win chance big, how
          * many of his items / pets were read as badges, at most one warning; the items and pets not read yet are
@@ -203,12 +208,14 @@ public class OverlayView extends View {
      * A status line ("Pet updated: ...") that replaces whatever is on screen at once, and drops the ones waiting
      * (2026-12-07, the user: "I'm on the 5th pet while it still shows the 1st one's message": a pet read every ~2 s,
      * each line queued for 4-5 s, 900 ms + 55 ms per letter).
+     *
+     * @param read a sentence to read, not a line to glance at: it stays as long as a notice of its length
      */
-    public void status(String m) {
+    public void status(String m, boolean read) {
         if (m == null || m.isEmpty()) return;
         notices.clear();
         notices.add(m);
-        nextNotice(NOTICE_MS);
+        nextNotice(read ? -1 : NOTICE_MS);
     }
 
     private void nextNotice() {
@@ -454,7 +461,7 @@ public class OverlayView extends View {
 
     public void showMastery(Pvp p) {
         mastery = p;
-        note("Mastery star", "star", null);
+        note("Mastery star", p.tags.isEmpty() ? null : "star", "no suggestion on this frame");
         invalidate();
     }
 
@@ -528,6 +535,34 @@ public class OverlayView extends View {
             if (t.small != null) c.drawText(t.small, chip.left + 9 * d, chip.top + 35 * d, chipLabel);
             // on the chip's top-right corner: left of the chip it covered long names
             if (t.star) Theme.star(c, chip.right - 2 * d, chip.top + 1 * d, 11 * d, -14, Theme.STAR, 2.2f * d);
+        }
+        if (p.note != null && p.noteArea != null) drawNote(c, p, ox, oy);
+    }
+
+    /** The message under the opponent list: centred, wrapped, the text made smaller until it fits its area. */
+    private void drawNote(Canvas c, Pvp p, float ox, float oy) {
+        float left = p.noteArea[0] + ox, top = p.noteArea[1] + oy, right = p.noteArea[2] + ox, most = p.noteArea[3] - p.noteArea[1];
+        float pad = 8 * d;
+        Paint line = new Paint(caption);
+        line.setColor(p.noteColor);
+        line.setTextAlign(Paint.Align.CENTER);
+        List<String> rows = null;
+        float step = 0, h = 0;
+        for (float size = 14; size >= 9; size--) {
+            line.setTextSize(size * d);
+            step = size * 1.3f * d;
+            rows = wrap(p.note, line, right - left - 2 * pad);
+            h = rows.size() * step + 2 * pad;
+            if (h <= most) break;
+        }
+        RectF box = new RectF(left, top, right, top + Math.min(h, most));
+        // nearly opaque: the league screen's rows behind the popup would be read through it
+        roundBox(c, box, 10 * d, 2.4f * d, noticeFill);
+        float y = box.top + pad + step * 0.78f;
+        for (String row : rows) {
+            if (y > box.bottom) break;
+            c.drawText(row, box.centerX(), y, line);
+            y += step;
         }
     }
 

@@ -32,7 +32,8 @@ An unofficial Android helper for the mobile game Dungeon Rush. It reads the game
 
 - **Pick One.** Compares the two cards, writes the verdict above them and puts a star on the Choose button it advises. Differences under 1.5% show as a tie.
 - **Looks ahead.** Weighs what the next Pick One screens are likely to bring, using the Auto Loot settings it reads from the game's Auto Loot popup.
-- **PvP win chance.** When you open an opponent's profile, it estimates their build and simulates 2,000 fights. The "Choose an Opponent" list and clan war cards then show the win chance of each opponent you have looked at.
+- **Auto Loot filter.** When the Auto Loot popup is open, it says whether the rarities you keep are right for your current gear, or which one to tick or untick and what that brings.
+- **PvP win chance.** When you open an opponent's profile, it estimates their build and simulates 2,000 fights. The "Choose an Opponent" list and clan war cards then show the win chance of each opponent you have looked at. The star marks the best use of a challenge ticket; when every chance is under 5%, the app says to open boxes first and how long unused tickets last.
 - **Runes, cloaks, mastery.** Suggests a rune layout on the Enchantment screen, compares a cloak with the one you wear on the Cloaks screen, and marks the mastery worth upgrading next.
 - **Keeps your gear in sync.** Updates the stored equipment from the Equipped card, item screens and the Companion popup, and tells you when your profile shows different gear.
 - **Learns as you play.** The app ships no game art or font data. It learns the game's digits, and the weapon and pet icons of your opponents, from your own screens. See [Learning on the phone](#learning-on-the-phone).

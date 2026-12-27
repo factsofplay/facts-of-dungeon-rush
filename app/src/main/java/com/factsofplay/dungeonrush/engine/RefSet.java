@@ -80,6 +80,13 @@ public final class RefSet {
         return s;
     }
 
+    /** With the fights of another seed, not kept in the memo (LootGain fights hundreds of items once each). */
+    double win(PvpSim.Fighter me, int runs, long seed) {
+        double s = 0;
+        for (int i = 0; i < opps.size(); i++) s += weights.get(i) * PvpSim.simulate(me, opps.get(i), runs, 7919L * i + seed).win;
+        return s;
+    }
+
     /**
      * The win chances already worked out against this set, by the fighter's exact key and the fights per opponent
      * (PvpSim.Key), the newest WIN_MEMO. The set does not change once made and every opponent's fights are seeded by
@@ -115,7 +122,6 @@ public final class RefSet {
     }
 
     /** Sets kept: one per variant (0 = the one every decision uses, 1.. = the extra draws for close calls). */
-    private static final java.util.Map<Integer, String> cacheKey = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<Integer, RefSet> cached = new java.util.concurrent.ConcurrentHashMap<>();
     /** One lock per draw: different draws are made at the same time (Evaluator.prewarm, close calls in parallel). */
     private static final java.util.Map<Integer, Object> locks = new java.util.concurrent.ConcurrentHashMap<>();
@@ -138,21 +144,43 @@ public final class RefSet {
 
     private static RefSet ofLocked(Build b, int variant) {
         PvpSim.Fighter me = PvpSim.of(b);
-        List<PvpSim.Fighter> st;
+        List<PvpSim.Fighter> st = storedNow();
+        String key = keyOf(me, st);
+        RefSet c = cached.get(variant);
+        if (c != null && key.equals(c.madeFor)) return c;
+        c = build(b, me, st, variant);
+        c.madeFor = key;
+        cached.put(variant, c);
+        return c;
+    }
+
+    private static List<PvpSim.Fighter> storedNow() {
         try {
-            st = stored.get();
+            List<PvpSim.Fighter> st = stored.get();
+            return st == null ? Collections.emptyList() : st;
         } catch (Exception e) {
-            st = Collections.emptyList();
+            return Collections.emptyList();
         }
-        if (st == null) st = Collections.emptyList();
+    }
+
+    private static String keyOf(PvpSim.Fighter me, List<PvpSim.Fighter> st) {
         StringBuilder key = new StringBuilder(PvpSim.sig(me)).append('#').append(st.size());
         for (PvpSim.Fighter f : st) key.append('|').append(PvpSim.sig(f).hashCode());
-        RefSet c = cached.get(variant);
-        if (c != null && key.toString().equals(cacheKey.get(variant))) return c;
-        c = build(b, me, st, variant);
-        cached.put(variant, c);
-        cacheKey.put(variant, key.toString());
-        return c;
+        return key.toString();
+    }
+
+    /** The build and the profiles this set was made for (keyOf); set before the set goes into `cached`. */
+    private String madeFor;
+
+    /**
+     * The set of(b) gives, for work in the background: taken when it is there, else made without the lock and not
+     * kept, so a Pick One verdict never waits for it.
+     */
+    static RefSet apart(Build b) {
+        PvpSim.Fighter me = PvpSim.of(b);
+        List<PvpSim.Fighter> st = storedNow();
+        RefSet c = cached.get(0);
+        return c != null && keyOf(me, st).equals(c.madeFor) ? c : build(b, me, st, 0);
     }
 
     static double classify(PvpSim.Fighter me, PvpSim.Fighter o, int n) {

@@ -129,6 +129,7 @@ public class CaptureService extends Service implements ScreenHost {
     private final PickScreen pick = new PickScreen(this);
     private final DetailScreen detail = new DetailScreen(this);
     private final MasteryScreen mastery = new MasteryScreen(this);
+    private final LootScreen loot = new LootScreen(this);
     private final EnchantScreen enchant = new EnchantScreen(this);
     /** The Drop Chances / Max Item Level popup was read in the previous frame (one notice per opening). */
     private boolean forgePopupSeen, maxItemSeen;
@@ -1071,9 +1072,9 @@ public class CaptureService extends Service implements ScreenHost {
         try {
             Store.setFrame(boxes, ev);   // the log lines this frame leads to keep its raw OCR and pixels
             pvp.profileFail = profFail;
-            if (autoLoot != null || !autoLootFail.isEmpty()) onAutoLoot(autoLoot, autoLootFail);
+            if (autoLoot != null || !autoLootFail.isEmpty()) loot.onFrame(autoLoot, autoLootFail);
             else {
-                autoLootOpen = false;
+                loot.closed();
                 // a copy: PvpScreen fills the profile it gets from earlier frames
                 handle(boxes, badges, profile == null ? null : profile.copy(), screenW, pic, again);
             }
@@ -1266,57 +1267,6 @@ public class CaptureService extends Service implements ScreenHost {
         }
     }
 
-    private String autoLootLogged = "";
-    private long autoLootLoggedAt;
-    /** The Auto Loot popup was on the last frame (one notice per opening, and again when the kept rarities change). */
-    private boolean autoLootOpen, autoLootNoticed;
-    private boolean autoLootFailPending;
-    /** What the last notice of this opening said (kept rarities and Filter). */
-    private String autoLootNoticedState = "";
-
-    /**
-     * The Auto Loot popup: the rarities the user keeps (and the sub stat Filter switch) go to the drop model, so the
-     * look-ahead knows what can still come to Pick One. One notice each time the popup opens, read or not
-     * (2026-11-30, the user: the popup was opened and nothing said whether it was read), and a new one each time what the user
-     * keeps changes while it is open (2026-12-10, report 0805: the user ticked rarities on and off, each change was read
-     * and stored but nothing on screen said so, so it looked unread).
-     */
-    private void onAutoLoot(com.factsofplay.dungeonrush.engine.AutoLootParser.Result r, String fail) {
-        if (!autoLootOpen) { autoLootOpen = true; autoLootNoticed = false; autoLootNoticedState = ""; }
-        long now = System.currentTimeMillis();
-        String sig = r == null ? "fail " + fail : r.describe();
-        if (!sig.equals(autoLootLogged) || now - autoLootLoggedAt > 60000) {
-            autoLootLogged = sig;
-            autoLootLoggedAt = now;
-            log(r == null ? "Auto Loot not read: " + fail : "Auto Loot: " + r.describe());
-        }
-        if (r == null) {
-            // the popup opens with an animation: "not read" only if no frame of this opening reads within 1.5 s
-            // (frames stop while the screen is still, so the check is a timer, not the next frame)
-            if (!autoLootNoticed && !autoLootFailPending) {
-                autoLootFailPending = true;
-                runOnWorker(() -> {
-                    autoLootFailPending = false;
-                    if (autoLootOpen && !autoLootNoticed) {
-                        autoLootNoticed = true;
-                        notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.autoloot.fail"));
-                    }
-                }, 1500);
-            }
-            return;
-        }
-        Store.saveAutoLoot(this, r.keepTiers, r.filterOn, r.exceptional);
-        String state = r.keepTiers + " " + r.filterOn;
-        if (!autoLootNoticed || !state.equals(autoLootNoticedState)) {
-            autoLootNoticed = true;
-            autoLootNoticedState = state;
-            java.util.List<String> names = new java.util.ArrayList<>();
-            for (int t : r.keepTiers) names.add(com.factsofplay.dungeonrush.engine.AutoLootParser.name(t));
-            Object kept = names.isEmpty() ? com.factsofplay.dungeonrush.engine.T.m("autoloot.none") : com.factsofplay.dungeonrush.engine.T.list(names);
-            notifyUser(com.factsofplay.dungeonrush.engine.T.m(r.filterOn == null ? "note.autoloot" : r.filterOn ? "note.autoloot.on" : "note.autoloot.off", kept));
-        }
-    }
-
     private void updateVisibility() {
         boolean visible = gameOnScreen();
         if (!visible && !hiddenStale) {
@@ -1330,6 +1280,7 @@ public class CaptureService extends Service implements ScreenHost {
             detail.hide();
             mastery.hide();
             enchant.hide();
+            loot.closed();   // a notice that comes while the game is away is not shown: the popup is answered anew after it
         } else if (visible && hiddenStale) {
             hiddenStale = false;
             gate.reset();   // the handlers let go of everything when it was hidden: the next frame is read whole
@@ -1360,11 +1311,20 @@ public class CaptureService extends Service implements ScreenHost {
 
     @Override
     public void notifyUser(com.factsofplay.dungeonrush.engine.T.Msg msg) {
+        notifyUser(msg, false);
+    }
+
+    @Override
+    public void adviseUser(com.factsofplay.dungeonrush.engine.T.Msg msg) {
+        notifyUser(msg, true);
+    }
+
+    private void notifyUser(com.factsofplay.dungeonrush.engine.T.Msg msg, boolean read) {
         log(msg.en());
         final String m = msg.loc();
         main.post(() -> {
             // drawn on the overlay: Android 12+ silently drops Toasts after 3 in 20 s (see OverlayView.notice)
-            if (overlay != null) { overlay.status(m); return; }
+            if (overlay != null) { overlay.status(m, read); return; }
             if (lastToast != null) lastToast.cancel();
             lastToast = android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_SHORT);
             lastToast.show();
@@ -1595,6 +1555,7 @@ public class CaptureService extends Service implements ScreenHost {
     @Override
     public void onDestroy() {
         if (running) Store.log(this, "Service stopped");
+        loot.stop();
         // what waited to be written (the last Pick Ones, the log): on the flush thread when the worker or the OCR thread
         // writes again below after its last work; at once when capture never started and nothing else would
         if (thread != null || ocrHandler != null) Store.flushLater(this);
