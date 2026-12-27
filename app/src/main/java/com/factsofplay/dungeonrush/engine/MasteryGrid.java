@@ -9,7 +9,8 @@ import java.util.regex.Pattern;
 /**
  * The Mastery tab's grid (2026-11-21 screenshot): 10 tiles in 3 columns, each with an icon and "Lvl N", no names.
  * The tiles come in a fixed order (NAMES), so a tile is known by its
- * place: the last row holds the 10th alone. Max levels: the number of levels of each mastery.
+ * place: the last row holds the 10th alone. Max levels: the number of levels of each mastery; a tile at its max
+ * says "MAX" instead of "Lvl N".
  *
  * The suggestion is the first one not maxed of a fixed order for a player who watches no ads (2026-11-21). What
  * each one is used for:
@@ -43,6 +44,8 @@ public final class MasteryGrid {
             "Max Offline Time", "Max Pickaxes", "Max Item Level", "Extended EXP Boost", "Offline Earning Rate", "Movement Speed"};
     public static final int[] MAX = {15, 20, 13, 5, 10, 10, 10, 10, 19, 20};
     static final int[] CANDIDATES = {3, 8, 4, 5};
+    /** From one row of tiles to the next, as a share of the canvas width. */
+    private static final double ROW_PITCH = 0.346;
     /** The player's day (2026-11-21): 10 h of sleep, a visit every 4 h while awake (about 1 h in the game a day). */
     static final double SLEEP_H = 10, DAY_OFFLINE_H = 13, DAY_GAPS = 3.5, GAP_H = 4;
     /** {gem cost of L -> L+1, value at L} for L = 1.. (level 0: base value, below). */
@@ -102,6 +105,11 @@ public final class MasteryGrid {
 
     static final Pattern ONE = Pattern.compile("^lv[l1i|]?\\.?\\s?(\\d{1,2})$");
 
+    /** The words a mastery's popup describes it with ("Increases the ...", "Extends the active duration ..."). */
+    static final java.util.Set<String> POPUP_VERBS = new java.util.HashSet<>(java.util.Arrays.asList("increases", "extends"));
+    /** Stands for "MAX" until the tile's place says which mastery it is. */
+    private static final int AT_MAX = -1;
+
     static String letters(String s) { return s.toLowerCase(Locale.ROOT).replaceAll("[^a-z]", ""); }
 
     /** The grid with its tiles, or null when this frame is not the Mastery tab (or a mastery's popup is open). */
@@ -111,6 +119,13 @@ public final class MasteryGrid {
         List<PickParser.Box> lv = new ArrayList<>();
         List<Integer> lvl = new ArrayList<>();
         for (PickParser.Box b : boxes) {
+            // a maxed tile counts too: without it its row had two tiles and the grid scrolled to the top was not
+            // known (issue #43: Summon Capacity at its max)
+            if (b.text.trim().equalsIgnoreCase("max")) {
+                lv.add(b);
+                lvl.add(AT_MAX);
+                continue;
+            }
             if (!b.text.trim().toLowerCase(Locale.ROOT).startsWith("lv")) continue;
             // the word and up to two more right after it on the same line ("Lvl" "4", "Lv" "I1", "Lv" "I" "5")
             PickParser.Box cur = b;
@@ -142,8 +157,9 @@ public final class MasteryGrid {
             if (l.equals("mastery") && b.b <= topLv) title = true;
             if (l.equals("companions")) tab = true;
             // a mastery's popup over the grid: no star under it
-            if (l.equals("increases")) return null;
-            for (String n : NAMES) if (l.equals(letters(n))) return null;
+            if (POPUP_VERBS.contains(l)) return null;
+            String line = letters(PickParser.joinLine(b, boxes, o -> true).text);
+            for (String n : NAMES) if (line.equals(letters(n))) return null;
         }
         if (!title || !tab) return null;
         // rows (bottom up) and columns
@@ -158,6 +174,12 @@ public final class MasteryGrid {
         }
         rowsY.sort((a, c) -> Integer.compare(c, a));   // bottom first
         Result r = new Result();
+        // rows one tile pitch apart: with a row in between not read, the places would be counted wrong
+        for (int k = 1; k < rowsY.size(); k++)
+            if (Math.abs(rowsY.get(k - 1) - rowsY.get(k) - Ui.w(ROW_PITCH, screenW)) > rowTol) {
+                r.note = "a row was not read";
+                return r;
+            }
         int bottomCount = 0;
         for (PickParser.Box b : lv) if (Math.abs(b.cy() - rowsY.get(0)) <= rowTol) bottomCount++;
         // the last row (the 10th alone) at the bottom; or scrolled to the top: the three full rows, the first on top
@@ -187,8 +209,9 @@ public final class MasteryGrid {
                 index = row == 0 ? 9 : 9 - 3 * row + col;
             }
             if (row < 0 || col < 0 || col > 2 || index < 0 || index > 9) continue;
-            if (lvl.get(i) > MAX[index]) continue;
-            r.tiles.add(new Tile(index, lvl.get(i), b));
+            int level = lvl.get(i) == AT_MAX ? MAX[index] : lvl.get(i);
+            if (level > MAX[index]) continue;
+            r.tiles.add(new Tile(index, level, b));
         }
         double best = 0;
         for (int p : CANDIDATES) {

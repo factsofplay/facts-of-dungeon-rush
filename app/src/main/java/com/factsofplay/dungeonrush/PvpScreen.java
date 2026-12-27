@@ -3,6 +3,7 @@ package com.factsofplay.dungeonrush;
 import android.graphics.Color;
 
 import com.factsofplay.dungeonrush.engine.Build;
+import com.factsofplay.dungeonrush.engine.ChallengeAdvice;
 import com.factsofplay.dungeonrush.engine.ChallengeParser;
 import com.factsofplay.dungeonrush.engine.OpponentModel;
 import com.factsofplay.dungeonrush.engine.PickParser;
@@ -216,7 +217,7 @@ final class PvpScreen {
         }
         if (rows == null) rows = ChallengeParser.parseClanWar(boxes, screenW);
         if (rows != null && !rows.isEmpty()) {
-            showList(rows, screenW);
+            showList(rows, boxes, screenW);
             return true;
         }
         boolean battle = logResult(boxes);
@@ -606,11 +607,13 @@ final class PvpScreen {
     }
 
     private final java.util.Map<String, Shown> shown = new java.util.LinkedHashMap<>();
+    /** The advice logged last, without its time left. */
+    private String adviceSaid = "";
     // a row OCR misses is kept until another name is read at its place or the list closes; frames stop while the
     // screen is still, so a frame that missed a row would otherwise decide what stays on screen
     static final long KEEP_MS = 15000;
 
-    private void showList(List<ChallengeParser.Row> rows, int screenW) {
+    private void showList(List<ChallengeParser.Row> rows, List<PickParser.Box> boxes, int screenW) {
         sawFightSinceResult = true;   // back on the list: the next end popup is another fight
         JSONObject cache = Store.opponents(host.context());
         Build b = Store.load(host.context());
@@ -618,14 +621,17 @@ final class PvpScreen {
         String meSig = PvpSim.sig(me);
         long now = System.currentTimeMillis();
         StringBuilder sig = new StringBuilder();
-        boolean clan = rows.get(0).clan;
+        boolean clan = rows.get(0).clan, allShown = true;
         StringBuilder log = new StringBuilder(clan ? "Clan war targets:" : "PvP opponent list:");
         for (ChallengeParser.Row row : rows) {
             double win = -1;
             JSONObject o = cache.optJSONObject(Store.opponentKey(row.name));
             // power not read on the list (ChallengeParser: -1): only his name, as stored, says who he is
             if (row.power < 0) {
-                if (o == null || !o.has("power")) continue;
+                if (o == null || !o.has("power")) {
+                    allShown = false;
+                    continue;
+                }
                 row.power = o.optDouble("power");
             }
             if (o == null) {
@@ -677,15 +683,30 @@ final class PvpScreen {
                     .append(win < 0 ? " ?" : String.format(Locale.US, " %.0f%%", win * 100)).append(',');
         }
         shown.values().removeIf(sh -> now - sh.seen > KEEP_MS);
-        Shown best = null;
-        for (Shown sh : shown.values()) if (sh.win >= 0 && (best == null || sh.win * sh.stars > best.win * best.stars)) best = sh;
+        List<ChallengeAdvice.Row> chances = new java.util.ArrayList<>();
+        for (Shown sh : shown.values()) chances.add(new ChallengeAdvice.Row(sh.win, sh.stars));
+        if (!clan && ChallengeParser.challenges(boxes, screenW) > shown.size()) allShown = false;   // a row not read at all
+        ChallengeAdvice.Result advice = ChallengeAdvice.of(chances, allShown, clan, now);
+        int place = 0;
         // the small line is the expected gain (win chance x the row's trophies, "+5" for the first row), not an
         // error margin: 2026-11-24 he read "≈ +0.1" as one and wondered why opening the items did not shrink it
         OverlayView.Pvp v = new OverlayView.Pvp();
         for (Shown sh : shown.values()) {
+            boolean star = place++ == advice.star;
             if (sh.win < 0) v.tags.add(new OverlayView.Tag("?", com.factsofplay.dungeonrush.engine.T.t("pvp.openprofile"), Theme.TEXT_DIM, sh.right, sh.cy, false));
             else v.tags.add(new OverlayView.Tag(com.factsofplay.dungeonrush.engine.T.pct(sh.win), null,
-                    color(sh.win), sh.right, sh.cy, sh == best));
+                    color(sh.win), sh.right, sh.cy, star));
+        }
+        com.factsofplay.dungeonrush.engine.T.Msg note = advice.message();
+        if (note != null) {
+            v.note = note.loc();
+            v.noteArea = ChallengeAdvice.noteArea(boxes, screenW);
+            v.noteColor = advice.kind == ChallengeAdvice.Kind.ATTACK ? Theme.STAR : Theme.TEXT;
+        }
+        String said = advice.kind + (note == null ? "" : " " + note.en().replaceAll("\\d+h \\d+m|\\d+m", "…"));
+        if (!said.equals(adviceSaid)) {
+            adviceSaid = said;
+            if (!clan) host.log("PvP opponent list advice: " + (note == null ? advice.star < 0 ? "none (a row was not read)" : "star" : note.en()));
         }
         String s = sig.toString();
         if (!s.equals(listSig)) {

@@ -39,6 +39,51 @@ public class MasteryGridTest {
         }
     }
 
+    /** Issue #43 (2026-12-26): at the top with Summon Capacity maxed, "MAX" in place of its "Lvl N". */
+    @Test
+    public void scrolledToTheTopWithOneMaxed() {
+        MasteryGrid.Result r = MasteryGrid.parse(Fixtures.boxes("mastery_top_one_maxed"), 1272);
+        int[] want = {7, 1, 1, 5, 8, 6, 4, 1, 13};
+        assertEquals(r.note, 9, r.tiles.size());
+        for (MasteryGrid.Tile t : r.tiles) assertEquals(MasteryGrid.NAMES[t.index], want[t.index], t.level);
+        // the same star as at the bottom: Max Pickaxes, +5.6% for 300 gems
+        assertEquals(5, r.suggested.index);
+        assertEquals(0.056, r.gain, 0.001);
+        assertEquals(300, r.cost);
+    }
+
+    /** The last tile alone at its max still marks the bottom row. */
+    @Test
+    public void theLastOneMaxed() {
+        List<PickParser.Box> b = new java.util.ArrayList<>(Fixtures.boxes("05840a38"));
+        PickParser.Box last = null;
+        for (PickParser.Box x : b) if (x.text.startsWith("Lv") && (last == null || x.t > last.t)) last = x;
+        b.set(b.indexOf(last), new PickParser.Box("MAX", last.l, last.t, last.r, last.b));
+        MasteryGrid.Result r = MasteryGrid.parse(b, 1182);
+        assertEquals(10, r.tiles.size());
+        for (MasteryGrid.Tile t : r.tiles) if (t.index == 9) assertEquals(20, t.level);
+        assertEquals(8, r.suggested.index);
+    }
+
+    /** A row in the middle not read: the rows above it are not taken for the next ones (no star on a wrong tile). */
+    @Test
+    public void aRowInBetweenNotRead() {
+        List<PickParser.Box> b = new java.util.ArrayList<>(Fixtures.boxes("05840a38"));
+        b.removeIf(x -> x.text.startsWith("Lv") && Math.abs(x.t - 1288) < 40);
+        MasteryGrid.Result r = MasteryGrid.parse(b, 1182);
+        assertNull(r.suggested);
+        assertTrue(r.tiles.isEmpty());
+    }
+
+    /**
+     * 2026-12-26, 19:40: the popup of Extended EXP Boost opening, its words read one by one and the grid's lower rows
+     * gone. It "extends" and does not "increase", and its "Lvl 1" was taken for the last tile: a star on a wrong one.
+     */
+    @Test
+    public void notUnderAPopupThatExtends() {
+        assertNull(MasteryGrid.parse(Fixtures.boxes("mastery_popup_extends"), 1272));
+    }
+
     @Test
     public void notUnderAPopup() {
         assertNull(MasteryGrid.parse(Fixtures.boxes("0f238afb"), 1182));

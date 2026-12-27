@@ -109,7 +109,7 @@ public final class PickParser {
     private static final Pattern PERCENT_AS_POINT = Pattern.compile("(?<=\\+\\d{1,3}\\.\\d{1,2})\\.(?=" + PickParser.STAT_START + ")");
     private static final Pattern ZERO_AS_O = Pattern.compile("(?<=\\d\\.)o(?=[0-9o]?[kmbtq%])");
     private static final Pattern SECOND_ZERO_AS_O = Pattern.compile("(?<=\\d\\.\\d)o(?=[kmbtq%])");
-    private static final Pattern EXTRA_O = Pattern.compile("(?<=\\d\\.\\d\\d)o(?=[kmb])");
+    private static final Pattern EXTRA_O = Pattern.compile("(?<=\\d\\.\\d\\d)o(?=[kmbtq])");
 
     public static String normalize(String s) {
         String t = s.toLowerCase(Locale.US);
@@ -134,7 +134,8 @@ public final class PickParser {
         // One card's power difference "+1.8OT" (issue #13), which otherwise joined the stats as "+1.8%ot"
         t = ZERO_AS_O.matcher(t).replaceAll("0");
         t = SECOND_ZERO_AS_O.matcher(t).replaceAll("0");
-        // an extra O read after two decimals: "Health 489.00OK" (Fiend, 2026-11-21)
+        // an extra O read after two decimals: "Health 489.00OK" (Fiend, 2026-11-21), a power difference "+2.40OT"
+        // for "+2.40T" (issue #44)
         return EXTRA_O.matcher(t).replaceAll("");
     }
 

@@ -32,7 +32,8 @@ Dungeon Rush mobil oyunu için resmi olmayan bir Android yardımcısı. Oyun ekr
 
 - **Pick One.** İki kartı karşılaştırır, kararı kartların üstüne yazar. Önerdiği Choose butonuna bir yıldız koyar. Fark %1,5'ten küçükse sonucu berabere gösterir.
 - **İleriye bakar.** Sonraki Pick One ekranlarında hangi eşyaların çıkabileceğini de hesaba katar. Bunun için oyunun Auto Loot penceresinden ayarlarını okur.
-- **PvP kazanma ihtimali.** Bir rakibin profilini açınca rakibin build'ini tahmin eder ve 2.000 dövüş simüle eder. Profiline baktığın her rakibin kazanma ihtimali "Choose an Opponent" listesinde ve klan savaşı kartlarında görünür.
+- **Auto Loot filtresi.** Auto Loot penceresi açıkken tuttuğun nadirliklerin şimdiki ekipmanına uygun olup olmadığını söyler. Uygun değilse hangisini işaretleyeceğini ya da kaldıracağını ve bunun ne kazandıracağını yazar.
+- **PvP kazanma ihtimali.** Bir rakibin profilini açınca rakibin build'ini tahmin eder ve 2.000 dövüş simüle eder. Profiline baktığın her rakibin kazanma ihtimali "Choose an Opponent" listesinde ve klan savaşı kartlarında görünür. Yıldız, biletin en çok işe yarayacağı rakibi gösterir. Bütün ihtimaller %5'in altındaysa uygulama önce kutu açmanı söyler ve kullanılmayan biletlerin ne zaman silineceğini yazar.
 - **Rün, pelerin, mastery.** Enchantment ekranında rün dizilimi önerir. Cloaks ekranında baktığın pelerini giydiğinle karşılaştırır. Mastery ekranında sıradaki yükseltmeyi işaretler.
 - **Ekipmanı güncel tutar.** Kayıtlı ekipmanı Equipped kartından, eşya ekranlarından ve Companion penceresinden günceller. Profilindeki ekipman farklıysa bunu söyler.
 - **Oynadıkça öğrenir.** Uygulamada oyunun çizimleri ya da font verisi yok. Oyunun rakamlarını, rakiplerinin silah ve pet ikonlarını senin ekranlarından öğrenir. Ayrıntısı [Telefonda öğrenme](#telefonda-öğrenme) bölümünde.

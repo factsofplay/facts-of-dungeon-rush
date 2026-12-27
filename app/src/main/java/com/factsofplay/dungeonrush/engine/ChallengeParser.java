@@ -123,18 +123,42 @@ public final class ChallengeParser {
         return rows;
     }
 
-    public static List<Row> parse(List<PickParser.Box> boxes, int screenW) {
-        if (!isChallengeScreen(boxes)) return null;
-        // the title is the topmost "opponent": the app's one-time tip under the list says it too (issue #20)
+    /** The popup's title, the topmost "opponent": the app's one-time tip under the list says it too (issue #20). */
+    static PickParser.Box title(List<PickParser.Box> boxes) {
         PickParser.Box title = null;
         for (PickParser.Box b : boxes) if (b.norm().contains("opponent") && (title == null || b.t < title.t)) title = b;
-        int titleB = title.b;
-        List<PickParser.Box> buttons = new ArrayList<>(), stars = new ArrayList<>();
+        return title;
+    }
+
+    /** Where the popup's fifth and last row ends: its Challenge button's word ends 0.875 W below the title's top. */
+    static int rowsEnd(PickParser.Box title, int screenW) {
+        return title.t + Math.round(Ui.w(0.93, screenW));
+    }
+
+    /** The rows' Challenge buttons: "Challenge" (an overlay chip next to it can cost a letter or two in OCR). */
+    private static List<PickParser.Box> buttons(List<PickParser.Box> boxes, PickParser.Box title, int screenW) {
+        List<PickParser.Box> out = new ArrayList<>();
+        for (PickParser.Box b : boxes) {
+            String n = b.norm();
+            if (b.t > title.b && (n.contains("allenge") || n.startsWith("challen")) && !n.contains("ticket") && b.cx() > Ui.x(0.6, screenW)) out.add(b);
+        }
+        return out;
+    }
+
+    /** How many opponents can be challenged on this frame by their buttons, also the ones whose row was not read; 0: not the popup. */
+    public static int challenges(List<PickParser.Box> boxes, int screenW) {
+        PickParser.Box title = isChallengeScreen(boxes) ? title(boxes) : null;
+        return title == null ? 0 : buttons(boxes, title, screenW).size();
+    }
+
+    public static List<Row> parse(List<PickParser.Box> boxes, int screenW) {
+        if (!isChallengeScreen(boxes)) return null;
+        PickParser.Box title = title(boxes);
+        int titleB = title.b, end = rowsEnd(title, screenW);
+        List<PickParser.Box> buttons = buttons(boxes, title, screenW), stars = new ArrayList<>();
         for (PickParser.Box b : boxes) {
             String n = b.norm();
             if (b.t <= titleB) continue;
-            // "Challenge" (an overlay chip next to it can cost a letter or two in OCR)
-            if ((n.contains("allenge") || n.startsWith("challen")) && !n.contains("ticket") && b.cx() > Ui.x(0.6, screenW)) buttons.add(b);
             // ML Kit often drops the "+", or reads the trophy before it as a letter ("O+4", 2026-12-06 report 2148);
             // PP-OCR reads it as a letter or a digit ("y+3", "4+5", 2026-12-11)
             if (n.matches("^(?:[^+]{1,2}\\+|\\+)?\\d$") && b.cx() > Ui.x(0.6, screenW)) stars.add(b);
@@ -150,7 +174,8 @@ public final class ChallengeParser {
         }
         List<Row> rows = new ArrayList<>();
         for (PickParser.Box p : boxes) {
-            if (p.b > bottom) continue;
+            // under the rows stands the app's own message (ChallengeAdvice): its "25m" reads as a power
+            if (p.b > bottom || p.cy() > end) continue;
             double pv = ProfileParser.powerValue(p);   // the swords icon may come out as "M", "A", "K", "X"
             if (pv < 0 || p.t <= titleB || p.cx() > Ui.x(0.6, screenW)) continue;
             // its Challenge button is on the same row (the button is a bit higher than the power text)

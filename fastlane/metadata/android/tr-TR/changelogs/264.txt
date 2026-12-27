@@ -1,0 +1,4 @@
+- Auto Loot: pencere açılınca uygulama, tuttuğun nadirliklerin ekipmanına uygun olup olmadığını ya da hangisini değiştirmen gerektiğini söylüyor (#41).
+- Choose an Opponent: bütün ihtimaller %5'in altındaysa yıldız çıkmıyor. Önce kutu aç; kullanılmayan biletlerin ne zaman silineceği yazıyor (#42).
+- Mastery yıldızı liste yukarıdayken de çıkıyor (#43).
+- Güç farkı yanlış okununca Pick One artık tavsiyesiz kalmıyor (#44).

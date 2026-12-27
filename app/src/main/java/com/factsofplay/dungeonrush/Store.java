@@ -659,6 +659,11 @@ public final class Store {
         return prefs(c).getString(KEY, "");
     }
 
+    /** A build was stored; before that load() gives example gear. */
+    static boolean buildStored(Context c) {
+        return prefs(c).contains(KEY);
+    }
+
     private static final int SNAP_BUILDS = 40, SNAP_OPPS = 12;
 
     static File snapDir(Context c) {
@@ -794,6 +799,9 @@ public final class Store {
             if (!"OK".equals(status)) { o.put("rawL", left.raw); o.put("rawR", right.raw); }
             if (shot != null) o.put("shot", shot);
             if (read != null) o.put("read", read);
+            // the share of the drops that reaches Pick One: the time between two of them tells a drop's by it (LootPace)
+            double kept = com.factsofplay.dungeonrush.engine.LootPace.kept(dropCache);
+            if (kept > 0) o.put("kept", kept);
             // what the decision was made with, to replay it exactly from the report (2026-11-29: the maintainer's Crimson Gloves
             // came out +2.3 instead of +9.2 from the build and profiles of a minute later). The Movement Speed
             // mastery is stored apart from the build and changes the walk: without it no replay matched (2026-11-30)
@@ -881,6 +889,20 @@ public final class Store {
         } catch (Exception e) {
             return new org.json.JSONArray();
         }
+    }
+
+    /** The history as stored, a JSON array, newest first. */
+    static String historyText(Context c) {
+        return large(c).historyJson();
+    }
+
+    /** What the last Auto Loot advice rests on (LootAdvice.Basis), "" when none was worked out. */
+    static String lootBasis(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lootBasis", "");
+    }
+
+    static void saveLootBasis(Context c, String basis) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("lootBasis", basis).apply();
     }
 
     /** How many Pick One screens offered a weapon of the focus type (reset when the focus changes). */

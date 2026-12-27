@@ -22,7 +22,7 @@ for root,_,fs in os.walk(APP):
     for f in fs:
         if f.endswith('.java') and f!='Strings.java': code+=open(os.path.join(root,f),encoding='utf8').read()
 used=set(re.findall(r'T\.(?:t|m|en)\(\s*"([a-z0-9_.]+)"',code))
-used|=set(re.findall(r'"((?:tab|head|auto|last|cape|note|pick|own|tour|tip|slot|setup)\.[a-zA-Z0-9_.]+)"',code))
+used|=set(re.findall(r'"((?:tab|head|auto|last|cape|note|pick|own|tour|tip|slot|setup|loot)\.[a-zA-Z0-9_.]+)"',code))
 dyn={'slot.'+s for s in 'WEAPON HELMET GLOVES WINGS OFFHAND NECKLACE RING CLOAK'.split()}
 dyn|={'tip.'+s for s in 'pick profile list clan cape mastery'.split()}
 dyn|={'tour.p%d.title'%i for i in range(5)}
