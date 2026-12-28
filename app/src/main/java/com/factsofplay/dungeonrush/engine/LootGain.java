@@ -26,8 +26,15 @@ import java.util.function.BooleanSupplier;
 final class LootGain {
     private LootGain() {}
 
-    /** Items rated for each rarity. */
-    static final int ITEMS = 8000;
+    /**
+     * Items rated for each rarity. A build with few upgrades left needs this many: with 8,000 a handful of them decided
+     * the average, and up to 7 of 60 draws gave another filter (issue #46).
+     */
+    static final int ITEMS = 40_000;
+    /** The first of them, kept in memory: the items to fight are picked from these. */
+    static final int POOL = 8000;
+    /** Goes up when the gains are worked out in another way: an advice kept by an older version is then worked out again. */
+    static final int METHOD = 2;
     /** Items fought in each round, all rarities together, and fights of each against every opponent. */
     static final int ROUNDS = 4, ROUND = 90, RUNS = 16;
     /**
@@ -76,8 +83,8 @@ final class LootGain {
         List<Integer> order = new ArrayList<>(tiers);
         Collections.sort(order);
         for (int t : order) {
-            double[][] x = new double[ITEMS][];
-            for (int i = 0; i < ITEMS; i++) {
+            double[][] x = new double[POOL][];
+            for (int i = 0; i < POOL; i++) {
                 if (i % 256 == 0 && stop.getAsBoolean()) return null;
                 x[i] = drops.features(t, i);
             }
@@ -99,7 +106,11 @@ final class LootGain {
         }
         for (int k = 0; k < order.size(); k++) {
             double sum = 0;
-            for (double[] x : pools.get(k)) if (x != null) sum += gain(chance(w, x, odds) - base);
+            for (int i = 0; i < ITEMS; i++) {
+                if (i % 256 == 0 && stop.getAsBoolean()) return null;
+                double[] x = i < POOL ? pools.get(k)[i] : drops.features(order.get(k), i);
+                if (x != null) sum += gain(chance(w, x, odds) - base);
+            }
             out[order.get(k)] = sum / ITEMS;
         }
         return out;
@@ -147,7 +158,6 @@ final class LootGain {
         PvpSim.Fighter fighter(int tier, int i) {
             return PvpSim.of(Strategy.with(b, item(tier, i)));
         }
-
 
         /**
          * What item i of the rarity changes in the fighter, each stat over about the most one item brings of it; the

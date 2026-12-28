@@ -47,6 +47,8 @@ Auto-pick is off until you turn it on in the app, and it also needs Android's ac
 - taps the Choose button it advises, 350 ms after a clean read, and only if the same Pick One screen is still showing with the game in front. On a tie it keeps the equipped item;
 - taps Confirm once if the game shows its rarity warning within 5 seconds of that tap. It never confirms after your own taps.
 
+It waits while the app knows that its record of your gear lacks a stat line: your profile shows more of a stat than the stored items add up to, or a stored item has fewer lines than its rarity always has. The advice stays on the screen and you choose. The app says what is missing and which item to open; once that is read, or the stats on your profile match the stored gear, auto-pick goes on.
+
 It does nothing else. The accessibility service cannot read other apps' windows (`canRetrieveWindowContent="false"`) and only sends single taps.
 
 ## Learning on the phone

@@ -22,7 +22,7 @@ public class PickOneCardsTest {
     }
 
     /**
-     * Headers, two cards, two Choose buttons; the level badges last (13 left, 14 right), each level the one the card's
+     * Headers, two cards, two Choose buttons, the rows as far apart as the game draws them (CardRows); the level badges last (13 left, 14 right), each level the one the card's
      * main stat gives (ItemMath.levelFits).
      */
     static List<PaddleOcr.Line> lines(String rightStat, float rightScore) {
@@ -33,13 +33,13 @@ public class PickOneCardsTest {
         o.add(line("Epic", 0.99f, 270, 140, 320, 160));
         o.add(line("Iron Helm", 0.99f, 50, 180, 150, 200));
         o.add(line("Gold Helm", 0.99f, 250, 180, 350, 200));
-        o.add(line("Health 1.00K", 0.99f, 40, 220, 160, 240));
-        o.add(line("Health 2.00K", 0.99f, 240, 220, 360, 240));
+        o.add(line("Health 1.00K", 0.99f, 40, 230, 160, 250));
+        o.add(line("Health 2.00K", 0.99f, 240, 230, 360, 250));
         o.add(line("+5.00% Attack Speed", 0.99f, 30, 260, 170, 280));
         o.add(line(rightStat, rightScore, 230, 260, 370, 280));
         o.add(line("X 1.00T", 0.99f, 60, 300, 140, 320));
-        o.add(line("Choose", 0.99f, 60, 350, 140, 380));
-        o.add(line("Choose", 0.99f, 260, 350, 340, 380));
+        o.add(line("Choose", 0.99f, 60, 345, 140, 370));
+        o.add(line("Choose", 0.99f, 260, 345, 340, 370));
         o.add(line("Lvl 81", 0.95f, 70, 162, 130, 176));
         o.add(line("Lvl 27", 0.95f, 270, 162, 330, 176));
         return o;
@@ -347,13 +347,13 @@ public class PickOneCardsTest {
         List<PaddleOcr.Line> other = lines();
         other.set(4, line("Qwfp Zxcv", 0.99f, 50, 180, 150, 200));
         other.set(2, line("Epic", 0.99f, 70, 140, 120, 160));
-        other.set(6, line("Damage 1.00K", 0.99f, 40, 220, 160, 240));
+        other.set(6, line("Damage 1.00K", 0.99f, 40, 230, 160, 250));
         other.set(11, line("Choose", 0.99f, 60, 450, 140, 480));
         other.set(13, line("Lvl 12", 0.95f, 70, 162, 130, 176));
         d = PickOneRead.compare(a, OcrWords.boxes(other));
         assertTrue(d, d.contains("left card name 'Iron Helm' / 'Qwfp Zxcv'") && d.contains("left card rarity Rare / Epic")
                 && d.contains("left card damage 0 / 1000") && d.contains("left card health 1000 / 0")
-                && d.contains("left card level 81 / 12") && d.contains("left Choose button at 100,365 / 100,465"));
+                && d.contains("left card level 81 / 12") && d.contains("left Choose button at 100,358 / 100,465"));
         List<PaddleOcr.Line> lost = lines("+6.00%", 0.99f);
         assertTrue(PickOneRead.compare(a, OcrWords.boxes(lost)).contains("right card unreadable lines 0 / 1"));
         List<PaddleOcr.Line> none = lines();

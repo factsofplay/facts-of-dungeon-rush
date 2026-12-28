@@ -20,6 +20,18 @@ interface ScreenHost {
         notifyUser(message);
     }
 
+    /** After the message on screen, not in its place. */
+    default void alsoTell(com.factsofplay.dungeonrush.engine.T.Msg message) {
+        notifyUser(message);
+    }
+
+    /** After Store.saveItem: tells the player that auto-pick goes on. False when it did not wait, or is off. */
+    default boolean waitEnded(com.factsofplay.dungeonrush.engine.GearWait ended) {
+        if (ended == null || !Store.autoPick(context())) return false;
+        adviseUser(com.factsofplay.dungeonrush.engine.T.m("own.wait.read", ended.stats()));
+        return true;
+    }
+
     /** A tip shown once ever, the first time a feature shows up (T key "tip." + id). */
     void tip(String id);
 

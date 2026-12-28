@@ -47,9 +47,15 @@ public final class DetailParser {
      */
     public static boolean apply(Build b, Detail d) {
         Item cur = b.items.get(d.slot);
-        if (cur != null && same(cur, d.item)) return false;
+        if (cur != null && same(cur, d.item) || lost(b, d) != null) return false;
         b.items.put(d.slot, d.item);
         return true;
+    }
+
+    /** The stored wing's lines this reading of the same wing lacks; null when it lacks none. A cloak's lines are counted. */
+    public static String lost(Build b, Detail d) {
+        Item cur = b.items.get(d.slot);
+        return d.slot == Slot.WINGS && cur != null && StoredItem.incompleteWing(cur, d.item) ? StoredItem.lost(cur, d.item) : null;
     }
 
     static boolean same(Item stored, Item read) {

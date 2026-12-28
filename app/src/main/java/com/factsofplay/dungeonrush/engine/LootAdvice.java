@@ -74,18 +74,19 @@ public final class LootAdvice {
             try {
                 JSONArray g = new JSONArray();
                 for (double x : gain) g.put(Double.isNaN(x) ? -1 : x);
-                return new JSONObject().put("build", key).put("forge", forge).put("gain", g).put("drop", pace.drop).put("pick", pace.pick)
+                return new JSONObject().put("method", LootGain.METHOD).put("build", key).put("forge", forge).put("gain", g).put("drop", pace.drop).put("pick", pace.pick)
                         .put("gaps", pace.gaps).put("auto", pace.auto).put("opponents", opponents).toString();
             } catch (org.json.JSONException e) {
                 return "";
             }
         }
 
-        /** Null when there is none or it cannot be read. */
+        /** Null when there is none, it cannot be read or its gains were worked out in an older way. */
         public static Basis load(String s) {
             if (s == null || s.isEmpty()) return null;
             try {
                 JSONObject o = new JSONObject(s);
+                if (o.optInt("method") != LootGain.METHOD) return null;
                 JSONArray g = o.getJSONArray("gain");
                 double[] gain = new double[ItemMath.TIERS.length];
                 for (int t = 0; t < gain.length; t++) gain[t] = g.getDouble(t) < 0 ? Double.NaN : g.getDouble(t);

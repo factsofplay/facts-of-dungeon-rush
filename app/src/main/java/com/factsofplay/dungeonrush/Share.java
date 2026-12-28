@@ -133,6 +133,8 @@ public final class Share {
             game.put("focus", b.focus);
             game.put("weaponType", b.weaponType());
             game.put("autoPick", Store.autoPick(c));
+            com.factsofplay.dungeonrush.engine.GearWait wait = Store.gearWait(c);
+            game.put("autoPickWaits", wait == null ? false : wait.json());
             game.put("oppMovementMastery", com.factsofplay.dungeonrush.engine.PvpSim.OPP_MASTERY);
             game.put("version", gameVersion(c));
             o.put("game", game);
@@ -149,6 +151,7 @@ public final class Share {
                 eq.put(Labels.slotName(sl), "+" + b.rune(sl) + "  " + (it == null ? "-" : it.describe()));
             }
             o.put("equipment", eq);
+            o.put("equipmentTrail", com.factsofplay.dungeonrush.engine.GearTrail.parse(Store.gearTrail(c)));
             JSONArray pets = new JSONArray();
             for (java.util.Map.Entry<String, double[]> e : b.pets.entrySet()) {
                 double[] v = e.getValue();

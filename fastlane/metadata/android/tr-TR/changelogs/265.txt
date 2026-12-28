@@ -1,0 +1,4 @@
+- Profilinde bir eşya açınca kayıtlı ekipmandan stat satırı kaybolmuyor (#48).
+- Kayıtlı ekipmanda bir stat satırı eksikse oto seç bekliyor ve hangi eşyayı açacağını söylüyor (#48).
+- Sırt çantası her açılışta "güncellendi" demiyor (#49).
+- Auto Loot: çok güçlü ekipmanda tavsiye artık daha tutarlı (#46).

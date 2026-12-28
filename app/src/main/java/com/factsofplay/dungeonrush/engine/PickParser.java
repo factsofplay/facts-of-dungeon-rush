@@ -32,6 +32,23 @@ public final class PickParser {
         public Box leftHeader, rightHeader;
         /** Some stat text could not be read; do not trust a recommendation from this frame. */
         public boolean suspect;
+        /** The middle of the left and the right card's last stat row that was read; 0: none (CardRows). */
+        final int[] lastRow = new int[2];
+        /** Neither card reaches as low as the buttons say: the last row of one of them was not read, unknown which. */
+        public boolean lastRowLost;
+        /** The pixels under the right card's last read row were looked at and hold no text. */
+        boolean rightClear;
+
+        /** suspect from what is known of the two cards now. */
+        public void judge() {
+            suspect = left.unreadable > 0 || right.unreadable > 0 || lastRowLost;
+        }
+
+        /** The left card has all its lines now (the stored item's): a lost last row was its own when the right card is clear. */
+        public void leftCompleted() {
+            if (rightClear) lastRowLost = false;
+            judge();
+        }
     }
 
     // Rarity order of the game
@@ -202,8 +219,15 @@ public final class PickParser {
             lastFailure = "transition frame (" + bad + ")";
             return null;
         }
-        p.suspect = p.left.unreadable > 0 || p.right.unreadable > 0;
+        for (Item it : new Item[]{p.left, p.right}) if (it.flatDamage <= 0 && it.flatHealth <= 0) it.lacks("no Damage / Health line");
+        CardRows.check(p, left, right);
+        p.judge();
         return p;
+    }
+
+    /** A parsed Pick One against its frame's pixels: a row that is on a card but was not read makes it suspect. */
+    public static void checkPixels(Pick p, BadgeSampler.Pixels px) {
+        CardRows.checkPixels(p, px);
     }
 
     /** Minimum number of sub stat lines for a rarity; 0 when unknown. */
@@ -217,6 +241,25 @@ public final class PickParser {
             case "rare": case "epic": return 1;
             default: return 0;
         }
+    }
+
+    /** The "[EXP]" in front of an exceptional item's name, on a card's header row. */
+    private static final Pattern EXCEPTIONAL_TAG = Pattern.compile("^(?:[\\[({|]e[x×]p|e[x×]p[\\])}|]).*");
+
+    static boolean exceptionalTag(String row) {
+        return EXCEPTIONAL_TAG.matcher(normalize(row)).matches();
+    }
+
+    /**
+     * The sub stat lines a card must still have, or null. Every rarity rolls a fixed number of normal lines
+     * (expectedSubs), and an exceptional item has one or two exceptional lines ON TOP of them: so on all cards
+     * of 7,350 recorded Pick Ones (2026-12-28), 6,378 of them exceptional. Counting all lines together let an exceptional item
+     * lose one or two unseen (issue #48).
+     */
+    static String missing(String rarity, int normal, int exceptional, boolean tagged) {
+        int need = expectedSubs(rarity);
+        if (normal < need) return normal + " of " + need + " normal sub stats";
+        return tagged && need > 0 && exceptional == 0 ? "no exceptional sub stat on an [EXP] item" : null;
     }
 
     static String pickShape(Item it) {
@@ -311,31 +354,34 @@ public final class PickParser {
             else if (it.flatHealth == 0) it.flatHealth = v;
         }
         Matcher pm = PCT.matcher(s);
-        int subLines = 0;
+        int normal = 0, exceptional = 0;
         while (pm.find()) {
-            subLines++;
             String key = statKey(pm.group(3));
             // "-2.83% Companion" with its wrapped "Cooldown" lost (2026-11-29, the maintainer's Orange Cloak: the sub stat was
             // dropped without a word and the cloak came out worse): a minus is the cooldown, the pets' damage only
             // goes up; "+x% Companion" alone could be either, so the row counts as unread
             if (key == null && pm.group(3).matches("compan[a-z]{0,3}") && "-".equals(pm.group(1))) key = Item.COMP_COOLDOWN;
+            if (key != null && Item.exceptional(key)) exceptional++;
+            else normal++;
             if (key == null) {
-                it.unreadable++;
+                it.lacks("unknown sub stat '" + pm.group() + "'");
                 continue;
             }
             double v = Double.parseDouble(pm.group(2));
-            if (v > 150) { it.unreadable++; continue; } // e.g. "+" read as "4": 426.38%
+            if (v > 150) { it.lacks("value out of range '" + pm.group() + "'"); continue; } // e.g. "+" read as "4": 426.38%
             if ("-".equals(pm.group(1))) v = -v;
             it.add(key, v);
         }
         // Legendary and better items always have 2 sub stats, Rare / Epic 1: fewer means OCR lost a line
         // (seen: "+13.16% Damage" of Sacred Gloves dropped, the equipped item then got saved without it).
-        int need = expectedSubs(it.rarity);
-        if (subLines < need) it.unreadable++;
+        boolean tagged = false;
+        for (String c : nameCandidates) if (exceptionalTag(c)) tagged = true;
+        String missing = missing(it.rarity, normal, exceptional, tagged);
+        if (missing != null) it.lacks(missing);
         // Stat words left over after removing everything we parsed = a row we could not read
         String rest = PCT.matcher(MAIN.matcher(s.replaceAll("\\[(melee|ranged?)\\]?|(melee|ranged?)\\]", " ")).replaceAll(" ")).replaceAll(" ");
         if (rest.matches(".*(attack|speed|double|lifest|critic|melee|ranged|block|regen).*")
-                || rest.matches(".*\\d+\\.\\d{2}k.*")) it.unreadable++; // a lost main stat like "Darnage 1.42K" (always 2 decimals)
+                || rest.matches(".*\\d+\\.\\d{2}k.*")) it.lacks("text left over '" + rest.trim() + "'"); // a lost main stat like "Darnage 1.42K" (always 2 decimals)
 
         if (Item.tagType(s) != null) it.weaponType = Item.tagType(s);
         String why = implausible(it);

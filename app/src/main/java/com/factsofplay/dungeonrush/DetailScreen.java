@@ -212,6 +212,9 @@ final class DetailScreen {
         if (candidate != null && pending != null) accept(pending);
     }
 
+    /** The player was told in this opening that the item was not read completely. */
+    private boolean toldPartly;
+
     private void accept(DetailParser.Detail d) {
         if (d == null) {
             candidate = null;
@@ -219,6 +222,7 @@ final class DetailScreen {
             // closed (two empty frames, one bad frame is not enough): the next opening is read and confirmed again
             if (++misses >= 2) {
                 lastSig = null;
+                toldPartly = false;
                 hide();
             }
             return;
@@ -241,15 +245,24 @@ final class DetailScreen {
         }
         hide();
         Build build = Store.load(host.context());
+        String lost = DetailParser.lost(build, d);
+        if (lost != null) {
+            host.log(d.slot + " not stored, not read: " + lost + " · " + sig);
+            Store.refusedItem(host.context(), d.slot, "Wings / Cloaks screen", d.item, lost);
+            if (!toldPartly) host.notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.item.partly"));
+            toldPartly = true;
+            return;
+        }
         // Wings / cloak detail screens show raw values (no rune), like Pick One cards: store them as they are.
+        Item before = build.items.get(d.slot);
         if (!DetailParser.apply(build, d)) {
             host.notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.item.same", com.factsofplay.dungeonrush.engine.T.m("slot." + d.slot.name()),
                     d.item.name + (d.item.level > 0 ? " Lvl " + d.item.level : "")));
             return;
         }
-        Store.save(host.context(), build);
+        com.factsofplay.dungeonrush.engine.GearWait ended = Store.saveItem(host.context(), build, d.slot, before, "Wings / Cloaks screen");
         if (d.slot == com.factsofplay.dungeonrush.engine.Slot.CLOAK) prewarmCape();
-        host.notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.item", com.factsofplay.dungeonrush.engine.T.m("slot." + d.slot.name()),
+        if (!host.waitEnded(ended)) host.notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.item", com.factsofplay.dungeonrush.engine.T.m("slot." + d.slot.name()),
                 d.item.name + (d.item.level > 0 ? " Lvl " + d.item.level : "")));
     }
 

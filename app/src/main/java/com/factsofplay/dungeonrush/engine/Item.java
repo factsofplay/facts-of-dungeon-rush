@@ -56,8 +56,16 @@ public class Item {
     public final Map<String, Double> pct = new LinkedHashMap<>();
     /** OCR saw stat text it could not turn into a value (e.g. "Atack Soeed" or a missing %). */
     public int unreadable = 0;
+    /** What an unreadable card lacked, for the log ("2 of 3 normal sub stats"); "" when nothing. */
+    public String lack = "";
     /** Normalised OCR text of the stat area, kept for troubleshooting. */
     public String raw = "";
+
+    /** A line of the card was not read: no verdict and no storing from it. */
+    void lacks(String what) {
+        unreadable++;
+        if (!lack.contains(what)) lack += (lack.isEmpty() ? "" : ", ") + what;
+    }
 
     /** A copy to change on its own (a verdict worked out on another thread). */
     public Item copy() {
@@ -70,6 +78,7 @@ public class Item {
         c.weaponType = weaponType;
         c.pct.putAll(pct);
         c.unreadable = unreadable;
+        c.lack = lack;
         c.raw = raw;
         return c;
     }

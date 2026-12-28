@@ -429,6 +429,18 @@ public final class PvpSim {
     /** Projectile speed of a ranged weapon by its name; 8 when not known. */
     public static double projectileSpeed(String weapon) {
         if (weapon == null) return 8;
+        Double known = SPEEDS.get(weapon);
+        if (known != null) return known;
+        double v = speedByName(weapon);
+        if (SPEEDS.size() >= 100) SPEEDS.clear();   // misread names: never more than a few in one run
+        SPEEDS.put(weapon, v);
+        return v;
+    }
+
+    /** By the name as given: every build weighed asks twice, and the name search took longer than the rest of its stats. */
+    private static final java.util.Map<String, Double> SPEEDS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static double speedByName(String weapon) {
         // the game's name for an OCR'd one ("lee Javelin [Range]" is the Ice Javelin, not a plain Javelin)
         ItemNames.Entry known = ItemNames.find(weapon);
         String n = (known != null ? known.name : weapon).toLowerCase(java.util.Locale.US);

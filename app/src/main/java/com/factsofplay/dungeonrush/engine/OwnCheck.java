@@ -20,12 +20,47 @@ public final class OwnCheck {
     public static Map<String, Double> expectedStats(Build b) {
         Map<String, Double> out = new LinkedHashMap<>();
         for (Map.Entry<Slot, Item> e : b.items.entrySet()) {
+            double main = e.getKey() == Slot.CLOAK ? cloakMain(e.getValue()) : 0;
             for (Map.Entry<String, Double> s : e.getValue().pct.entrySet()) {
-                if (e.getKey() == Slot.CLOAK && (s.getKey().equals(Item.DAMAGE) || s.getKey().equals(Item.HEALTH))) continue;
-                out.merge(s.getKey(), s.getValue(), Double::sum);
+                double v = s.getValue();
+                if (s.getKey().equals(Item.DAMAGE) || s.getKey().equals(Item.HEALTH)) {
+                    v -= main;
+                    if (main > 0 && v < 0.005) continue;
+                }
+                out.merge(s.getKey(), v, Double::sum);
             }
         }
         return out;
+    }
+
+    /** A cloak's first line as read: its main Damage % or Health %. */
+    private static final java.util.regex.Pattern CLOAK_MAIN = java.util.regex.Pattern.compile("^\\+?(\\d+(?:\\.\\d+)?)%(?:damage|health)(?:[+-].*)?$");
+
+    /**
+     * The cloak's main Damage % = Health %: a sub stat of the same kind is added to one of them and counts on the
+     * profile (issue #48: a Frozen Cloak's "+9.36% Damage" under its two "+35.6%" gave a difference that no reading
+     * could remove). It is the first line of the popup; the smaller of the two sums where that is not known, which is
+     * the main stat unless the cloak has a sub stat of both kinds (a Druid Cloak of report 36: +35.6% / +35.6%, +9.02%
+     * Health, +9.22% Damage).
+     */
+    private static double cloakMain(Item cloak) {
+        double least = Math.min(cloak.get(Item.DAMAGE), cloak.get(Item.HEALTH)), first = firstLine(cloak);
+        return first > 0 && first <= least + 0.005 ? first : least;
+    }
+
+    private static double firstLine(Item cloak) {
+        java.util.regex.Matcher m = CLOAK_MAIN.matcher(cloak.raw == null ? "" : cloak.raw);
+        return m.matches() ? Double.parseDouble(m.group(1)) : 0;
+    }
+
+    /**
+     * The stored cloak may have a sub stat both of Damage and of Health (Epic and up, nothing but those two read) and
+     * its first line is not known: how much of k is on the profile cannot be told.
+     */
+    static boolean cloakUnsure(Build b, String k) {
+        Item c = b.items.get(Slot.CLOAK);
+        return c != null && (k.equals(Item.DAMAGE) || k.equals(Item.HEALTH)) && firstLine(c) <= 0
+                && c.pct.size() == 2 && ItemMath.tier(c.rarity) >= 3;
     }
 
     /** What differs, as short lines (shown in the user's language, logged in English); empty = the stored gear matches. */

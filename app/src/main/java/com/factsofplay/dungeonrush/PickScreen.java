@@ -3,11 +3,13 @@ package com.factsofplay.dungeonrush;
 
 import com.factsofplay.dungeonrush.engine.Build;
 import com.factsofplay.dungeonrush.engine.Evaluator;
+import com.factsofplay.dungeonrush.engine.GearWait;
 import com.factsofplay.dungeonrush.engine.Item;
 import com.factsofplay.dungeonrush.engine.ItemMath;
 import com.factsofplay.dungeonrush.engine.Labels;
 import com.factsofplay.dungeonrush.engine.PickParser;
 import com.factsofplay.dungeonrush.engine.Slot;
+import com.factsofplay.dungeonrush.engine.StoredItem;
 
 import java.util.List;
 
@@ -70,6 +72,7 @@ final class PickScreen {
         Item c = Item.of(it.name, it.flatDamage, it.flatHealth);
         c.pct.putAll(it.pct);
         c.unreadable = it.unreadable;
+        c.lack = it.lack;
         return c;
     }
 
@@ -79,6 +82,7 @@ final class PickScreen {
         to.pct.clear();
         to.pct.putAll(from.pct);
         to.unreadable = from.unreadable;
+        to.lack = from.lack;
     }
 
     /** Returns true when the frame held a Pick One (the other screens are not looked at then). */
@@ -92,7 +96,7 @@ final class PickScreen {
                 if (raw.equals(fontRaw) && fontLeft != null) {
                     copyStats(fontLeft, pick.left);
                     copyStats(fontRight, pick.right);
-                    pick.suspect = pick.left.unreadable > 0 || pick.right.unreadable > 0;
+                    pick.judge();
                 } else {
                     long f0 = android.os.SystemClock.uptimeMillis();
                     List<String> notes = com.factsofplay.dungeonrush.engine.PickFont.apply(pick, cards);
@@ -106,8 +110,10 @@ final class PickScreen {
                 }
             } catch (RuntimeException ignored) {
             }
+            PickParser.checkPixels(pick, cards);
         }
         cards = null;
+        if (pick != null) completeEquipped(pick);
         if (pick != null) {
             host.pickFrameSeen();
         } else if (looksLikePickScreen(boxes) && !isDialog(boxes) && !singleCard(boxes)) {
@@ -122,6 +128,37 @@ final class PickScreen {
         }
         accept(pick, false);
         return pick != null;
+    }
+
+    private String lastCompleted;
+    /** The last left card compared with the stored items (its reading and the build), and what to put in its place. */
+    private String comparedCard, comparedBuild;
+    private Item comparedAs;
+
+    /** The stored item with a line not read is no new item: its verdict is made with the stored lines (StoredItem). */
+    private void completeEquipped(PickParser.Pick pick) {
+        // the same reading against the same build gives the same: the build is parsed only for a new one
+        String card = pick.left.rarity + "|" + pick.left.level + "|" + pick.left.unreadable + "|" + pick.left.describe(), raw = Store.rawBuild(host.context());
+        if (card.equals(comparedCard) && raw.equals(comparedBuild)) {
+            if (comparedAs != null) {
+                copyStats(comparedAs, pick.left);
+                pick.leftCompleted();
+            }
+            return;
+        }
+        Item read = pick.left.copy();
+        Build build = Store.load(host.context());
+        String lost = StoredItem.complete(build, pick);
+        comparedCard = card;
+        comparedBuild = raw;
+        comparedAs = lost == null ? null : snapshot(pick.left);
+        if (lost == null) return;
+        String key = read.describe() + "|" + lost;
+        if (key.equals(lastCompleted)) return;
+        lastCompleted = key;
+        host.log("Equipped card not read completely, the stored item is used: " + lost + " · " + read.raw);
+        Slot slot = build.findSlot(pick.left, pick.right);
+        if (slot != null) Store.refusedItem(host.context(), slot, "Pick One, Equipped card", read, lost);
     }
 
     /** The screen stopped changing (Android sends no frames then): a reading seen once is final. */
@@ -239,7 +276,9 @@ final class PickScreen {
                 return;
             }
             suspectSince = 0;
-            host.log("Unreadable line: " + Labels.slotName(slot));
+            host.log("Unreadable line: " + Labels.slotName(slot) + side(" · left: ", pick.left) + side(" · right: ", pick.right)
+                    + (pick.lastRowLost ? " · the last row of one of the cards was not read" : ""));
+            if (pick.left.unreadable > 0) Store.refusedItem(host.context(), slot, "Pick One, Equipped card", pick.left, pick.left.lack);
             reject(pick, slot, sig, "SUSPECT", null, "pick.msg.suspect");
             return;
         }
@@ -277,9 +316,9 @@ final class PickScreen {
             return;
         }
         // The equipped card is the truth for this slot: keep our state in sync with the game.
-        build.items.put(slot, pick.left);
+        Item before = build.items.put(slot, pick.left);
         long kept = android.os.Debug.threadCpuTimeNanos();
-        Store.save(host.context(), build);
+        host.waitEnded(Store.saveItem(host.context(), build, slot, before, "Pick One, Equipped card"));
         Store.saveLastPick(host.context(), slot, pick.left, pick.right, "OK", r);
         Store.addHistory(host.context(), slot, pick.left, pick.right, "OK", r, null, readHow());
         host.pickKept(android.os.Debug.threadCpuTimeNanos() - kept);
@@ -296,6 +335,10 @@ final class PickScreen {
         host.pickVerdict();
         host.tip("pick");
         maybeAutoTap(sig, pick, r);
+    }
+
+    private static String side(String label, Item it) {
+        return it.unreadable == 0 ? "" : label + it.lack + " (" + it.raw + ")";
     }
 
     /** A verdict and what went into it. */
@@ -385,6 +428,19 @@ final class PickScreen {
         display(pick, null, msg);
     }
 
+    /** The player is told at the first Pick One auto-pick leaves to them, then again this long after the last time. */
+    private static final long WAIT_SAID_EVERY_MS = 60_000;
+    private long waitSaidAt, waitSaidFor;
+
+    private void leftToPlayer(GearWait wait, Evaluator.Result r) {
+        host.log("Auto-pick waits, this Pick One is left to the player (advice: " + r.pick + "): " + wait.describe());
+        long now = android.os.SystemClock.uptimeMillis();
+        if (waitSaidFor == wait.since && now - waitSaidAt < WAIT_SAID_EVERY_MS) return;
+        waitSaidFor = wait.since;
+        waitSaidAt = now;
+        host.adviseUser(wait.left());
+    }
+
     /**
      * Auto-pick: tap the recommended Choose button, only for a clean read, and only if the same
      * Pick One is still on screen with the game in front when the delay ends.
@@ -394,9 +450,14 @@ final class PickScreen {
         // Tie: keep what is equipped (left)
         PickParser.Box b = r.pick == Evaluator.Pick.RIGHT ? pick.rightChoose : pick.leftChoose;
         if (b == null || sig.equals(tappedSig)) return;
+        GearWait wait = Store.gearWait(host.context());
+        if (wait != null) {
+            leftToPlayer(wait, r);
+            return;
+        }
         host.runOnMain(() -> { if (host.overlay() != null) host.overlay().setAutoPending(true); });
         host.runOnWorker(() -> {
-            if (!sig.equals(lastSignature) || host.hidden() || !Store.autoPick(host.context()) || sig.equals(tappedSig)) return;
+            if (!sig.equals(lastSignature) || host.hidden() || !Store.autoPickTaps(host.context()) || sig.equals(tappedSig)) return;
             if (!host.gameOnScreen()) return;
             tappedSig = sig;
             if (TapService.tap((b.l + b.r) / 2f, (b.t + b.b) / 2f)) {
@@ -465,14 +526,18 @@ final class PickScreen {
     private void commitAssumedChoice() {
         if (lastSignature == null) return;
         if (lastVerdict == Evaluator.Pick.RIGHT && lastSlot != null && lastRight != null) {
-            Build build = Store.load(host.context());
-            build.items.put(lastSlot, lastRight);
-            Store.save(host.context(), build);
+            assumeChosen(host, lastSlot, lastRight);
         }
         lastSignature = null;
         lastSlot = null;
         lastRight = null;
         lastVerdict = null;
+    }
+
+    static void assumeChosen(ScreenHost host, Slot slot, Item advised) {
+        Build build = Store.load(host.context());
+        Item before = build.items.put(slot, advised);
+        host.waitEnded(Store.saveItem(host.context(), build, slot, before, "Pick One, the advised item taken as chosen"));
     }
 
     static boolean looksLikePickScreen(List<PickParser.Box> boxes) {

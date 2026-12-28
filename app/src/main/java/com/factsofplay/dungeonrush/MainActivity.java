@@ -240,6 +240,8 @@ public class MainActivity extends Activity {
             render();
         });
         p.addView(autoBtn, Views.margins(Views.lp(-1, -2), this, 0, 10, 0, 4));
+        com.factsofplay.dungeonrush.engine.GearWait wait = auto ? Store.gearWait(this) : null;
+        if (wait != null) p.addView(Views.text(this, wait.started().loc(), 12, false, Theme.TEXT_DIM));
         if (auto && !tapOk) {
             GameButton acc = new GameButton(this, T.t("perm.acc.btn"), GameButton.Style.YELLOW).textSize(15);
             acc.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));

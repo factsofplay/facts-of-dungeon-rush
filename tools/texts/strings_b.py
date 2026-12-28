@@ -49,6 +49,10 @@ k("note.item", "{0} updated: {1}", "{0} güncellendi: {1}", "تحدّث {0}: {1}
 k("note.item.same", "{0} read: {1} · no change", "{0} okundu: {1} · değişiklik yok", "تمت قراءة {0}: {1} · لا تغيير", "{0} lu : {1} · inchangé",
   "{0} gelesen: {1} · unverändert", "{0} letto: {1} · invariato", "{0}を読み取り：{1} · 変化なし", "{0} 읽음: {1} · 변화 없음",
   "{0} leído: {1} · sin cambios", "{0} lido: {1} · sem mudança")
+k("note.item.partly", "The item was not read completely: open it again", "Eşya tam okunamadı: tekrar aç", "لم تُقرأ القطعة كاملة: افتحها مرة أخرى",
+  "Objet lu en partie seulement : rouvre-le", "Gegenstand nicht vollständig gelesen: öffne ihn noch einmal", "Oggetto non letto del tutto: riaprilo",
+  "アイテムを最後まで読み取れませんでした：もう一度開いてください", "아이템을 끝까지 읽지 못했습니다: 다시 여세요",
+  "El objeto no se leyó completo: ábrelo otra vez", "O item não foi lido por completo: abra-o de novo")
 k("note.pet", "Pet updated: {0} · Damage {1} · Health {2} (total pet damage {3})", "Pet güncellendi: {0} · Hasar {1} · Can {2} (toplam pet hasarı {3})",
   "تحدّث الرفيق: {0} · الضرر {1} · الصحة {2} (مجموع ضرر الرفاق {3})", "Familier mis à jour : {0} · dégâts {1} · vie {2} (dégâts totaux des familiers {3})",
   "Begleiter aktualisiert: {0} · Schaden {1} · Leben {2} (Begleiterschaden gesamt {3})", "Compagno aggiornato: {0} · danni {1} · vita {2} (danni totali compagni {3})",
@@ -170,6 +174,46 @@ k("own.open.cape", "open the Cape screen", "pelerin ekranını aç", "افتح �
   "apri la schermata dei mantelli", "マントの画面を開いてください", "망토 화면을 여세요", "abre la pantalla de capas", "abra a tela de capas")
 k("own.changed", "{0} may have changed", "{0} değişmiş olabilir", "ربما تغيّر {0}", "{0} a peut-être changé", "{0} hat sich vielleicht geändert",
   "{0} potrebbe essere cambiato", "{0}が変わったかもしれません", "{0}이(가) 바뀌었을 수 있습니다", "{0} puede haber cambiado", "{0} pode ter mudado")
+
+# auto-pick waits while a line is missing in the stored gear (GearWait); {1} of own.wait and own.wait.pick is own.wait.open or own.wait.items
+k("own.wait", "Auto-pick is paused. Missing in the stored gear: {0}. {1}", "Oto seç durdu. Kayıtlı ekipmanda eksik: {0}. {1}",
+  "توقف الاختيار التلقائي. الناقص في العتاد المحفوظ: {0}. {1}", "Choix auto en pause. Manque dans l'équipement enregistré : {0}. {1}",
+  "Auto-Wahl pausiert. Fehlt in der gespeicherten Ausrüstung: {0}. {1}", "Scelta auto in pausa. Manca nell'equipaggiamento salvato: {0}. {1}",
+  "自動選択を停止中。保存した装備の不足：{0}。{1}", "자동 선택 일시 중지. 저장된 장비에 없는 값: {0}. {1}",
+  "Elección auto en pausa. Falta en el equipo guardado: {0}. {1}", "Escolha auto em pausa. Falta no equipamento salvo: {0}. {1}")
+k("own.wait.stat", "{0} (profile {1}, stored {2})", "{0} (profilde {1}, kayıtlı {2})", "{0} (الملف {1}، المحفوظ {2})", "{0} (profil {1}, enregistré {2})",
+  "{0} (Profil {1}, gespeichert {2})", "{0} (profilo {1}, salvato {2})", "{0}（プロフィール {1}、保存 {2}）", "{0} (프로필 {1}, 저장 {2})",
+  "{0} (perfil {1}, guardado {2})", "{0} (perfil {1}, salvo {2})")
+k("own.wait.open", "On your profile, open this item: {0}", "Profilinde bu eşyayı aç: {0}", "افتح هذه القطعة في ملفك: {0}", "Sur ton profil, ouvre cet objet : {0}",
+  "Öffne in deinem Profil diesen Gegenstand: {0}", "Nel tuo profilo apri questo oggetto: {0}", "プロフィールでこの装備を開いてください：{0}",
+  "프로필에서 이 장비를 여세요: {0}", "En tu perfil, abre este objeto: {0}", "No seu perfil, abra este item: {0}")
+k("own.wait.differs", "Auto-pick stays paused until the stored gear matches the profile. {0}", "Kayıtlı ekipman profille uyuşana kadar oto seç duruyor. {0}",
+  "يبقى الاختيار التلقائي متوقفًا حتى يطابق العتاد المحفوظ الملف. {0}", "Choix auto en pause tant que l'équipement enregistré ne correspond pas au profil. {0}",
+  "Auto-Wahl bleibt pausiert, bis die gespeicherte Ausrüstung zum Profil passt. {0}", "Scelta auto in pausa finché l'equipaggiamento salvato non corrisponde al profilo. {0}",
+  "保存した装備がプロフィールと一致するまで自動選択を停止します。{0}", "저장된 장비가 프로필과 일치할 때까지 자동 선택을 멈춥니다. {0}",
+  "Elección auto en pausa hasta que el equipo guardado coincida con el perfil. {0}", "Escolha auto em pausa até o equipamento salvo conferir com o perfil. {0}")
+k("own.wait.items", "On your profile, open your items one by one", "Profilinde eşyalarını tek tek aç", "افتح عناصرك في ملفك واحدًا تلو الآخر",
+  "Sur ton profil, ouvre tes objets un par un", "Öffne in deinem Profil deine Gegenstände nacheinander", "Nel tuo profilo apri i tuoi oggetti uno alla volta",
+  "プロフィールで装備を1つずつ開いてください", "프로필에서 장비를 하나씩 여세요", "En tu perfil, abre tus objetos uno por uno", "No seu perfil, abra seus itens um por um")
+k("own.wait.pick", "Auto-pick is paused, you choose. Missing in the stored gear: {0}. {1}", "Oto seç durdu, seçim sende. Kayıtlı ekipmanda eksik: {0}. {1}",
+  "توقف الاختيار التلقائي والقرار لك. الناقص في العتاد المحفوظ: {0}. {1}", "Choix auto en pause, à toi de choisir. Manque dans l'équipement enregistré : {0}. {1}",
+  "Auto-Wahl pausiert, du wählst. Fehlt in der gespeicherten Ausrüstung: {0}. {1}", "Scelta auto in pausa, scegli tu. Manca nell'equipaggiamento salvato: {0}. {1}",
+  "自動選択を停止中、自分で選んでください。保存した装備の不足：{0}。{1}", "자동 선택 일시 중지, 직접 고르세요. 저장된 장비에 없는 값: {0}. {1}",
+  "Elección auto en pausa, eliges tú. Falta en el equipo guardado: {0}. {1}", "Escolha auto em pausa, você escolhe. Falta no equipamento salvo: {0}. {1}")
+k("own.wait.line", "a stat line", "bir stat satırı", "سطر خاصية", "une ligne de stat", "eine Wertezeile", "una riga di statistica", "能力値の1行", "능력치 한 줄", "una línea de atributo", "uma linha de atributo")
+k("own.wait.read", "Auto-pick is back. Now read: {0}", "Oto seç devam ediyor. Okundu: {0}", "عاد الاختيار التلقائي. تمت قراءة: {0}",
+  "Choix auto de retour. Lu : {0}", "Auto-Wahl läuft wieder. Gelesen: {0}", "Scelta auto di nuovo attiva. Letto: {0}", "自動選択を再開。読み取り：{0}",
+  "자동 선택 재개. 읽음: {0}", "Elección auto de nuevo activa. Leído: {0}", "Escolha auto de volta. Lido: {0}")
+k("own.wait.ok", "Auto-pick is back: the stored gear matches the profile", "Oto seç devam ediyor: kayıtlı ekipman profille uyuşuyor",
+  "عاد الاختيار التلقائي: العتاد المحفوظ يطابق الملف", "Choix auto de retour : l'équipement enregistré correspond au profil",
+  "Auto-Wahl läuft wieder: gespeicherte Ausrüstung passt zum Profil", "Scelta auto di nuovo attiva: l'equipaggiamento salvato corrisponde al profilo",
+  "自動選択を再開：保存した装備はプロフィールと一致しています", "자동 선택 재개: 저장된 장비가 프로필과 일치합니다",
+  "Elección auto de nuevo activa: el equipo guardado coincide con el perfil", "Escolha auto de volta: o equipamento salvo confere com o perfil")
+k("own.wait.other", "Auto-pick is back: no stat is missing. Still different: {0}", "Oto seç devam ediyor: eksik stat yok. Kalan fark: {0}",
+  "عاد الاختيار التلقائي: لا تنقص أي خاصية. اختلاف باقٍ: {0}", "Choix auto de retour : aucune stat ne manque. Encore différent : {0}",
+  "Auto-Wahl läuft wieder: kein Wert fehlt. Noch verschieden: {0}", "Scelta auto di nuovo attiva: non manca nessuna statistica. Ancora diverso: {0}",
+  "自動選択を再開：不足はありません。残りの差：{0}", "자동 선택 재개: 빠진 능력치가 없습니다. 남은 차이: {0}",
+  "Elección auto de nuevo activa: no falta nada. Aún distinto: {0}", "Escolha auto de volta: não falta nada. Ainda diferente: {0}")
 
 # ---- cape advice ----
 k("cape.title", "CAPE", "PELERİN", "العباءة", "CAPE", "UMHANG", "MANTELLO", "マント", "망토", "CAPA", "CAPA")
