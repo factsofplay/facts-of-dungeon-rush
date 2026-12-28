@@ -209,6 +209,8 @@ public class CaptureService extends Service implements ScreenHost {
         ExitLog.dropBenchFiles(this);
         Store.log(this, "Service started (" + width + "x" + height + ")");
         addOverlay();
+        com.factsofplay.dungeonrush.engine.GearWait wait = Store.waitAtStart(this);
+        if (wait != null && Store.autoPick(this)) adviseUser(wait.started());
         running = true;
         worker.postDelayed(tick, 800);
         worker.postDelayed(flushTick, com.factsofplay.dungeonrush.engine.PendingWrites.FLUSH_MS);
@@ -354,7 +356,7 @@ public class CaptureService extends Service implements ScreenHost {
             lookCover = covered != null && covered.length == OverlayCover.cells(img.getWidth()) * OverlayCover.cells(img.getHeight()) ? covered : null;
             gate.cover(lookCover);
             // issue #26: while auto-pick taps the Pick Ones, the battle screen is not read (the owner's choice, 20.12.2026)
-            gate.autoPick(Store.autoPick(this) && TapService.instance != null);
+            gate.autoPick(Store.autoPickTaps(this) && TapService.instance != null);
             // the recording keeps no picture of another app's screen
             gateRecorder.foreign(hiddenStale);
             // behind another app a look comes only every HIDDEN_INTERVAL_MS: nothing to wait for
@@ -666,7 +668,7 @@ public class CaptureService extends Service implements ScreenHost {
         }
         // issue #32: what the whole reads that found an idle screen in auto-pick were, one frame in 5 minutes at most
         String idle = shot == null || miss != null ? null : idleShot.why(android.os.SystemClock.uptimeMillis(),
-                Store.autoPick(this) && TapService.instance != null, need, gate.ignored() == null, readWhy);
+                Store.autoPickTaps(this) && TapService.instance != null, need, gate.ignored() == null, readWhy);
         if (idle != null) Store.saveKeptShot(this, shot, idle);
         boolean home = gate.done(need, focus, level, remember, pictures);
         if (forgetSeen) gate.forgetSeen();
@@ -1312,6 +1314,13 @@ public class CaptureService extends Service implements ScreenHost {
     @Override
     public void notifyUser(com.factsofplay.dungeonrush.engine.T.Msg msg) {
         notifyUser(msg, false);
+    }
+
+    @Override
+    public void alsoTell(com.factsofplay.dungeonrush.engine.T.Msg msg) {
+        log(msg.en());
+        final String m = msg.loc();
+        main.post(() -> { if (overlay != null) overlay.notice(m); });
     }
 
     @Override

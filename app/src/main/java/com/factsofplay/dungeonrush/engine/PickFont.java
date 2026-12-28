@@ -49,14 +49,27 @@ public final class PickFont {
             String n = fix(items[i], card);
             if (n != null) notes.add(side[i] + ": " + n);
         }
-        if (!notes.isEmpty()) p.suspect = p.left.unreadable > 0 || p.right.unreadable > 0;
+        if (!notes.isEmpty()) p.judge();
         return notes;
+    }
+
+    /**
+     * The font read every line: the rarity's normal ones and, on an exceptional item, one or two more (issue #48). With
+     * two exceptional lines possible, one of them unread is only seen by a row left unread or by a line OCR has.
+     */
+    private static boolean complete(Item it, CardReader.Card card) {
+        int need = PickParser.expectedSubs(it.rarity);
+        if (need == 0) return true;
+        int exceptional = 0;
+        for (String k : card.subs.keySet()) if (Item.exceptional(k)) exceptional++;
+        if (card.subs.size() - exceptional != need || exceptional > 2) return false;
+        if (exceptional == 0) return !PickParser.exceptionalTag(it.name) && !it.hasExceptional();
+        return card.unread == 0 && card.subs.keySet().containsAll(it.pct.keySet());
     }
 
     /** One card: the font's reading when complete; what changed, or null. */
     static String fix(Item it, CardReader.Card card) {
-        int need = PickParser.expectedSubs(it.rarity);
-        if (!card.hasMain() || card.subs.isEmpty() || (need > 0 && card.subs.size() != need)) return null;
+        if (!card.hasMain() || card.subs.isEmpty() || !complete(it, card)) return null;
         StringBuilder ch = new StringBuilder();
         double mlMain = it.flatDamage > 0 ? it.flatDamage : it.flatHealth;
         double fMain = !Double.isNaN(card.damage) ? card.damage : card.health;
@@ -78,6 +91,7 @@ public final class PickFont {
         if (ch.length() == 0 && it.unreadable == 0) return null;
         if (it.unreadable > 0) ch.append(" (a line OCR could not read was read from the font)");
         it.unreadable = 0;
+        it.lack = "";
         return "fixed from the font: " + ch.toString().trim();
     }
 }

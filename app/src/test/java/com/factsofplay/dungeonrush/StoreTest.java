@@ -214,6 +214,26 @@ public class StoreTest {
      * The opponent profiles were written to their own preferences but removing them from the main ones failed: the
      * next result goes to the full set in the new file, and no later try moves a smaller set over it.
      */
+    /** Issue #48: the report says which screen last changed a slot's stored item, and what a refused reading lacked. */
+    @Test
+    public void theScreenThatChangedAnItemIsKept() throws Exception {
+        Item ring = Item.of("[EXP] Undying Ring", 153600, 0).rarity("Immortal").add(Item.LIFESTEAL, 13.67).add(Item.CRIT_DAMAGE, 73.77);
+        ring.level = 104;
+        com.factsofplay.dungeonrush.engine.Build b = Store.load(app);
+        b.items.put(Slot.RING, ring);
+        Store.saveItem(app, b, Slot.RING, null, "Pick One, Equipped card");
+        assertEquals(73.77, Store.load(app).items.get(Slot.RING).get(Item.CRIT_DAMAGE), 1e-9);
+        Item less = ring.copy();
+        less.pct.remove(Item.CRIT_DAMAGE);
+        Store.refusedItem(app, Slot.RING, "item popup over my profile", less, "+73.77% Crit Damage");
+        // the same item stored again: the trail keeps the time and the screen of the change
+        Store.saveItem(app, Store.load(app), Slot.RING, Store.load(app).items.get(Slot.RING), "another screen");
+        org.json.JSONObject t = com.factsofplay.dungeonrush.engine.GearTrail.parse(Store.gearTrail(app)).getJSONObject("RING");
+        assertEquals("Pick One, Equipped card", t.getJSONObject("changed").getString("screen"));
+        assertEquals("-", t.getJSONObject("changed").getString("before"));
+        assertEquals("+73.77% Crit Damage", t.getJSONObject("refused").getString("lack"));
+    }
+
     @Test
     public void aFailedOpponentRemovalKeepsTheFullSet() throws Exception {
         disk.computeIfAbsent(StorageLayout.MAIN_PREFS, k -> new HashMap<>()).put("oppResults",

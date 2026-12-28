@@ -47,6 +47,8 @@ Otomatik seçim, sen uygulamada açana kadar kapalı kalır. Ayrıca Android'de 
 - Önerdiği Choose butonuna dokunur. Bunu temiz bir okumadan 350 ms sonra yapar. Aynı Pick One ekranı hâlâ açık ve oyun önde olmalıdır. Berabere durumda giydiğin eşyayı tutar.
 - Bu dokunuştan sonraki 5 saniye içinde oyun nadirlik uyarısını gösterirse Confirm'e bir kez dokunur. Senin dokunuşlarından sonra hiçbir zaman onay vermez.
 
+Kayıtlı ekipmanında bir stat satırının eksik olduğunu bildiği sürece bekler. Bunu iki yoldan anlar: profilin bir stat'ı kayıtlı eşyaların toplamından yüksek gösterir ya da kayıtlı bir eşyanın satırı nadirliğinin gerektirdiğinden azdır. Beklerken tavsiye ekranda kalır, seçimi sen yaparsın. Uygulama neyin eksik olduğunu ve hangi eşyayı açman gerektiğini söyler. Eksik satır okununca ya da profilindeki statlar kayıtlı ekipmanla uyuşunca otomatik seçim devam eder.
+
 Bunun dışında hiçbir şey yapmaz. Accessibility service başka uygulamaların penceresini okuyamaz (`canRetrieveWindowContent="false"`). Yalnızca tek dokunuş gönderir.
 
 ## Telefonda öğrenme

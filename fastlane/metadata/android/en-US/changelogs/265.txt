@@ -1,0 +1,4 @@
+- Your stored gear no longer loses a stat line when you open an item on your profile (#48).
+- Auto-pick waits while a stat line is missing in the stored gear, and says which item to open (#48).
+- The backpack is no longer "updated" every time you open it (#49).
+- Auto Loot: steadier advice for very strong gear (#46).

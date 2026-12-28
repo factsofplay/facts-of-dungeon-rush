@@ -112,8 +112,8 @@ public class PickLevelTest {
                 "+25.63% Attack Speed", "+83.48% Critical Damage"));
         b.addAll(card(935, "Immortal", rightLevel, "Undying Bow [Range]", "Damage 73.15K", "+3.29% Health Regen",
                 "+11.65% Lifesteal", "-2.34% Companion Cooldown"));
-        b.add(new PickParser.Box("Choose", 240, 1880, 440, 1930));
-        b.add(new PickParser.Box("Choose", 845, 1880, 1035, 1930));
+        b.add(new PickParser.Box("Choose", 240, 1540, 440, 1590));
+        b.add(new PickParser.Box("Choose", 845, 1540, 1035, 1590));
         return b;
     }
 

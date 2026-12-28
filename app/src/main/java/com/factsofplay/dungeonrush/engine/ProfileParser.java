@@ -126,6 +126,24 @@ public final class ProfileParser {
             return Math.max(0, statRows - stats.size());
         }
 
+        /**
+         * Every row of the stat list was read, by its places: the rows follow one another evenly, the first one under
+         * the tiles and the last one over the buttons as far as always (54 recorded readings of 10 to 14 rows on a 1272
+         * px screen, 2026-12-28, in row steps: 1 between rows, 6.3 to the second row of tiles, 1.5 to the buttons). A
+         * notice of the app over the list fails it too.
+         */
+        public boolean statsComplete() {
+            if (unreadStats() > 0 || statLines.size() < 3 || buttonsTop < 0 || tiles[4] == null) return false;
+            List<Integer> y = new ArrayList<>(), steps = new ArrayList<>();
+            for (Object[] l : statLines) y.add((Integer) l[2]);
+            Collections.sort(y);
+            for (int i = 1; i < y.size(); i++) steps.add(y.get(i) - y.get(i - 1));
+            Collections.sort(steps);
+            double step = steps.get(steps.size() / 2);
+            return steps.get(0) > 0.5 * step && steps.get(steps.size() - 1) < 1.5 * step
+                    && y.get(0) - tiles[4].cy < 6.8 * step && buttonsTop - y.get(y.size() - 1) < 2 * step;
+        }
+
         public String describe() {
             StringBuilder sb = new StringBuilder(name).append(" power ").append(PvpSim.k(power).replace("K", "K"));
             sb.append(" | ");

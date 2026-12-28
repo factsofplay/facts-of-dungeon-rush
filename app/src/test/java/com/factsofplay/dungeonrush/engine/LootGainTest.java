@@ -68,6 +68,52 @@ public class LootGainTest {
         }
     }
 
+    private static Item exact(String rarity, double damage, double health, int level, Object... stats) {
+        Item it = Item.of("x", damage, health).rarity(rarity);
+        it.level = level;
+        for (int i = 0; i < stats.length; i += 2) it.add((String) stats[i], ((Number) stats[i + 1]).doubleValue());
+        return it;
+    }
+
+    /** Issue #46: very strong gear, on which hardly any drop is an upgrade. */
+    private static Build strong() {
+        Build b = Build.defaults();
+        Item weapon = exact("Immortal", 178150, 0, 103, Item.CRIT_DAMAGE, 75.65, Item.LIFESTEAL, 14.18, Item.ATTACK_SPEED, 35.90).weapon("ranged");
+        weapon.name = "Void Javelin [Range]";
+        b.items.put(Slot.WEAPON, weapon);
+        b.items.put(Slot.HELMET, exact("Immortal", 0, 976500, 78, Item.CRIT_DAMAGE, 94.19, Item.DAMAGE, 7.52, Item.ATTACK_SPEED, 27.35,
+                Item.MELEE_DEF, 22.93, Item.TRIPLE, 20.70));
+        b.items.put(Slot.GLOVES, exact("Immortal", 73500, 0, 15, Item.CRIT_DAMAGE, 66.11, Item.HEALTH, 11.70, Item.CRIT_CHANCE, 5.01,
+                Item.TRIPLE, 24.97, Item.MEGA_CRIT, 4.32));
+        b.items.put(Slot.WINGS, exact("Immortal", 711510, 2370000, 100, Item.CRIT_DAMAGE, 72.07, Item.DAMAGE, 14.36, Item.CRIT_CHANCE, 8.98,
+                Item.DOUBLE_HIT, 35.38, Item.ATTACK_SPEED, 18.03));
+        b.items.put(Slot.OFFHAND, exact("Immortal", 0, 687000, 86, Item.HEALTH, 7.54, Item.CRIT_CHANCE, 11.19, Item.ATTACK_SPEED, 13.45,
+                Item.TRIPLE, 24.69, Item.MELEE_DEF, 48.52));
+        b.items.put(Slot.NECKLACE, exact("Immortal", 0, 377000, 59, Item.DAMAGE, 9.42, Item.BLOCK, 2.42, Item.ATTACK_SPEED, 28.14, Item.MEGA_CRIT, 7.00));
+        b.items.put(Slot.RING, exact("Immortal", 153600, 0, 104, Item.LIFESTEAL, 13.67, Item.CRIT_DAMAGE, 73.77, Item.HEALTH, 8.63,
+                Item.TRIPLE, 14.90, Item.RANGED_DEF, 96.36));
+        b.items.put(Slot.CLOAK, exact("Epic", 0, 0, 35, Item.DAMAGE, 33.60, Item.HEALTH, 33.60, Item.CRIT_DAMAGE, 66.91, Item.BLOCK, 3.45));
+        for (Slot s : Slot.values()) b.runes.put(s, 8);
+        b.pets.put("Halo Hare", new double[]{574432, 1948068, 1, 3});
+        b.moveMastery = 1.3;
+        return b;
+    }
+
+    /** With 8,000 items rated, each of these draws advised to tick Ancient, two of them to untick Immortal. */
+    @Test
+    public void fewUpgradesLeftAndTheAdviceStillDoesNotHangOnTheDraw() {
+        Build b = strong();
+        RefSet set = RefSet.apart(b);
+        DropModel.Settings s = settings();
+        s.exceptional = 0.05;
+        double[] shares = LootAdvice.shares(new double[]{-1, -1, -1, -1, -1, -1, -1, 67.5, 32, 0.5, -1}, 97);
+        for (long seed : new long[]{7, 24, 56}) {
+            double[] g = LootGain.perPickOne(b, s, SHOWN, set, () -> false, seed);
+            LootAdvice a = new LootAdvice(new LootAdvice.Basis("", 97, g, LootPace.builtIn(), ""), shares, new java.util.TreeSet<>(Arrays.asList(8, 9)));
+            assertEquals("draw " + seed + " " + Arrays.toString(g), "[8, 9]", a.recommended.toString());
+        }
+    }
+
     /** Every item fought (few fights each, two halves) against the fitted chance: the same average gain. */
     @Test
     public void agreesWithFightingEveryItem() {

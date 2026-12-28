@@ -53,9 +53,17 @@ public final class OwnItemParser {
 
     /** Why the last item popup over my profile was not read (for the app log), "" otherwise. */
     public static String lastFailure = "";
+    /** The slot of the popup lastFailure is about, and its item as far as it was read; null when not known. */
+    public static Slot failedSlot;
+    public static Item failedItem;
 
     static final Pattern RUNE = Pattern.compile("^\\+\\s*(\\d{1,2})(?!\\d)");
     static final Pattern STAT_START = Pattern.compile("^([+-]?\\d+(\\.\\d+)?%|(damage|health)\\d).*");
+    /**
+     * A row's value ("+33.6%"), not the bare number of the level badge beside the third row: "Lvl 104" ends so near to
+     * that row that its 104 was taken for the row's value and the row was dropped (issue #48).
+     */
+    static final Pattern VALUE = Pattern.compile("^(?:[+-]\\d|\\d[\\d.]*[.%]).*");
     /** "Lvl", "LvI", "LLv1", "1vl": the label, its number a separate word. */
     static final Pattern LEVEL_LABEL = Pattern.compile("^[cl1i|]{0,2}v[l1i|.]?$");
     /** "Lvl4", "Lv.12": label and number in one word. */
@@ -67,44 +75,64 @@ public final class OwnItemParser {
      */
     public static OwnItem parse(List<PickParser.Box> boxes, int screenW, int screenH) {
         lastFailure = "";
+        failedSlot = null;
+        failedItem = null;
         if (!OtherItemParser.popupShown(boxes)) return null;
         // my own profile, not another player's: the profile check's own test (Report and Battle, no Add Friend, the
         // popup's name is the top bar's)
         if (ProfileParser.parseOwn(boxes, screenW, screenH) == null) return null;
         OtherItemParser.OtherItem o = OtherItemParser.parse(boxes);
         if (o == null) { lastFailure = OtherItemParser.lastFailure; return null; }
+        return read(boxes, o);
+    }
+
+    /** The popup of item o, whoever's it is; null when it was not read completely (lastFailure). */
+    static OwnItem read(List<PickParser.Box> boxes, OtherItemParser.OtherItem o) {
         PickParser.Box nb = o.nameBox;
+        failedSlot = o.slot;
+        failedItem = Item.of(Vocab.itemName(o.name), o.damage, o.health);
 
         String rarity = rarity(boxes, nb);
         if (rarity == null) { lastFailure = o.name + ": no rarity"; return null; }
 
         List<PickParser.Box> lines = statLines(boxes, nb);
         if (lines.isEmpty()) { lastFailure = o.name + ": no stat lines"; return null; }
+        List<Integer> rows = joinWrapped(boxes, lines);
+        if (rowLost(rows)) { lastFailure = o.name + ": a row between two stat rows was not read"; return null; }
+        String name = (PickParser.exceptionalTag(OtherItemParser.rowText(boxes, nb, false)) ? "[EXP] " : "") + Vocab.itemName(o.name);
         List<PickParser.Box> col = new ArrayList<>();
         col.add(new PickParser.Box(rarity, 0, nb.t - 200, 10, nb.t - 160));
-        col.add(new PickParser.Box(Vocab.itemName(o.name), 0, nb.t - 120, 10, nb.t - 80));
+        col.add(new PickParser.Box(name, 0, nb.t - 120, 10, nb.t - 80));
         col.addAll(lines);
         Item it = PickParser.parseColumn(col);
         if (it == null) { lastFailure = o.name + ": stats not read: " + PickParser.lastColumnFailure; return null; }
+        failedItem = it;
         if (o.slot == Slot.CLOAK) {
             // the main stat as two equal lines, 1 sub stat up to Rare, 2 from Epic (as on the Cloaks screen)
             int n = it.raw.length() - it.raw.replace("%", "").length();
             int need = 2 + (ItemMath.tier(rarity) >= 3 ? 2 : 1);
             if (n == need - 1 && DetailParser.mainLost(it)) n++;
-            if (n < need) it.unreadable++;
+            if (n < need) it.lacks(n + " of " + need + " lines");
         } else {
             // a main value the font read from the pixels where OCR did not (OtherItemParser)
             if (it.flatDamage <= 0 && o.damage > 0) it.flatDamage = o.damage;
             if (it.flatHealth <= 0 && o.health > 0) it.flatHealth = o.health;
         }
-        if (it.unreadable > 0) { lastFailure = o.name + ": unreadable stat line: " + it.raw; return null; }
+        if (it.unreadable > 0) { lastFailure = o.name + ": unreadable stat line (" + it.lack + "): " + it.raw; return null; }
+        PickParser.Box last = lines.get(lines.size() - 1);
+        int lastRow = rows.get(rows.size() - 1);
+        BadgeSampler.Pixels px = OtherItemParser.pixels;
+        if (px != null && lines.size() > 1 && CardRows.textUnder(px, last.l, last.l + 8 * last.h(), lastRow, pitch(rows), 2 * last.h())) {
+            lastFailure = o.name + ": text under the last read stat row: " + it.raw;
+            return null;
+        }
         boolean dmgSlot = o.slot == Slot.WEAPON || o.slot == Slot.GLOVES || o.slot == Slot.RING;
         boolean hpSlot = o.slot == Slot.HELMET || o.slot == Slot.OFFHAND || o.slot == Slot.NECKLACE;
         if (dmgSlot && it.flatDamage <= 0 || hpSlot && it.flatHealth <= 0 || o.slot == Slot.WINGS && (it.flatDamage <= 0 || it.flatHealth <= 0)) {
             lastFailure = o.name + ": Damage/Health line not read: " + it.raw;
             return null;
         }
-        it.name = Vocab.itemName(o.name);
+        it.name = name;
         it.rarity = rarity;
         if (o.slot == Slot.WEAPON) it.weaponType = o.weaponKind != null ? o.weaponKind : it.weaponKind();
         it.level = level(boxes, nb, lines);
@@ -123,12 +151,64 @@ public final class OwnItemParser {
     public static boolean apply(Build b, OwnItem o) {
         Item it = o.stored(b.rune(o.slot));
         Item cur = b.items.get(o.slot);
+        if (lost(b, o) != null) return false;
         boolean sameRune = o.rune < 0 || o.rune == b.rune(o.slot);
-        if (sameRune && cur != null && cur.describe().equals(it.describe()) && cur.level == it.level
-                && it.rarity.equalsIgnoreCase(cur.rarity == null ? "" : cur.rarity.trim())) return false;
+        if (sameRune && cur != null && StoredItem.same(cur, it)) return false;
         b.items.put(o.slot, it);
         if (o.rune >= 0) b.runes.put(o.slot, o.rune);
         return true;
+    }
+
+    /** The stored item's lines this reading of the same item lacks ("+73.77% Crit Damage"); null when it lacks none. */
+    public static String lost(Build b, OwnItem o) {
+        Item cur = b.items.get(o.slot), it = o.stored(b.rune(o.slot));
+        if (cur == null) return null;
+        boolean incomplete = o.slot == Slot.WINGS ? StoredItem.incompleteWing(cur, it) : StoredItem.incomplete(cur, it);
+        return incomplete ? StoredItem.lost(cur, it) : null;
+    }
+
+    /** The smallest step between two of the popup's stat rows. */
+    private static int pitch(List<Integer> rows) {
+        int min = Integer.MAX_VALUE;
+        for (int i = 1; i < rows.size(); i++) min = Math.min(min, rows.get(i) - rows.get(i - 1));
+        return min;
+    }
+
+    /** The rows are evenly spaced: a step of more than one and a half is a row that was not read. */
+    private static boolean rowLost(List<Integer> rows) {
+        for (int i = 1; i < rows.size(); i++)
+            if (rows.get(i) - rows.get(i - 1) > 1.5 * pitch(rows)) return true;
+        return false;
+    }
+
+    /**
+     * A long stat name goes on in the next row ("+24.08% Companion" / "Damage", an opponent's Vampire Cloak): the rest is
+     * put to its line, where the two together are a stat's name. Letters that are not such a rest are the name of a row
+     * whose value was not read. Returns the middle of every row.
+     */
+    private static List<Integer> joinWrapped(List<PickParser.Box> boxes, List<PickParser.Box> lines) {
+        List<Integer> rows = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            PickParser.Box l = lines.get(i);
+            rows.add(l.cy());
+            int until = i + 1 < lines.size() ? lines.get(i + 1).t : l.b + 2 * l.h();
+            for (PickParser.Box b : boxes) {
+                if (b.t < l.b - l.h() / 4 || b.cy() >= until || Math.abs(b.l - l.l) > l.h()) continue;
+                String rest = OtherItemParser.rowText(boxes, b, true);
+                if (!statName(l.text + rest)) continue;
+                rows.add(b.cy());
+                lines.set(i, new PickParser.Box(l.text + " " + rest, l.l, l.t, l.r, l.b));
+                break;
+            }
+        }
+        return rows;
+    }
+
+    /** "+24.08% Companion Damage": a value and a whole stat name. */
+    private static boolean statName(String line) {
+        String n = PickParser.normalize(line).replaceFirst("^[+-]?[\\d.]+%", "");
+        for (String[] l : StatReader.LABELS) if (n.equals(PickParser.normalize(l[0]))) return true;
+        return false;
     }
 
     /** The popup's rarity word nearest the name row (above it on items, under it on cloaks). */
@@ -174,7 +254,7 @@ public final class OwnItemParser {
             boolean leftmost = true;   // "+33.6% Damage": the "Damage" of a row is no line of its own
             for (PickParser.Box s : boxes)
                 if (s != b && s.l < b.l && Math.abs(s.cy() - b.cy()) <= b.h() / 2 && b.l - s.r <= 2 * h
-                        && PickParser.normalize(s.text).matches("^[+-]?\\d.*")) leftmost = false;
+                        && VALUE.matcher(PickParser.normalize(s.text)).matches()) leftmost = false;
             if (leftmost) starts.add(b);
         }
         starts.sort((x, y) -> Integer.compare(x.t, y.t));

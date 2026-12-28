@@ -7,7 +7,10 @@ import java.io.File;
 
 import com.factsofplay.dungeonrush.engine.Build;
 import com.factsofplay.dungeonrush.engine.Evaluator;
+import com.factsofplay.dungeonrush.engine.GearTrail;
+import com.factsofplay.dungeonrush.engine.GearWait;
 import com.factsofplay.dungeonrush.engine.Item;
+import com.factsofplay.dungeonrush.engine.Labels;
 import com.factsofplay.dungeonrush.engine.LargeTexts;
 import com.factsofplay.dungeonrush.engine.Slot;
 import com.factsofplay.dungeonrush.engine.StorageLayout;
@@ -340,6 +343,72 @@ public final class Store {
     }
 
     /**
+     * Saves the build after a screen put an item into a slot, and keeps which screen that was (GearTrail).
+     * @param before the slot's item in the loaded build
+     * @return the wait of auto-pick that this item ended (GearWait), or null
+     */
+    public static synchronized GearWait saveItem(Context c, Build b, Slot slot, Item before, String screen) {
+        if (!buildStored(c)) before = null;   // the example gear
+        String trail = gearTrail(c), next = GearTrail.changed(trail, slot, screen, before, b.items.get(slot), System.currentTimeMillis());
+        save(c, b);
+        if (!next.equals(trail)) prefs(c).edit().putString(GEAR_TRAIL, next).apply();
+        GearWait wait = gearWait(c), left = wait == null ? null : wait.afterItem(before, b.items.get(slot), b, prefs(c).getString(GEAR_ACCEPTED, ""));
+        if (left == wait) return null;
+        setGearWait(c, left);
+        log(c, "Auto-pick's wait: " + Labels.slotName(slot) + " read again by \"" + screen + "\", "
+                + (left == null ? "nothing is missing: it ends" : "still missing: " + left.describe()));
+        return left == null ? wait : null;
+    }
+
+    /** gearAccepted: stored items short of a line that a complete profile reading confirmed as they are (GearWait.accepted). */
+    private static final String GEAR_WAIT = "gearWait", GEAR_ACCEPTED = "gearAccepted";
+
+    /** At the service's start: a stored item short of a line makes auto-pick wait. Returns the wait when it starts now, else null. */
+    public static synchronized GearWait waitAtStart(Context c) {
+        if (!buildStored(c)) return null;   // nothing was read yet: load() gives the example gear
+        GearWait cur = gearWait(c), w = GearWait.atStart(cur, load(c), prefs(c).getString(GEAR_ACCEPTED, ""), System.currentTimeMillis());
+        setGearWait(c, w);
+        if (w != null) log(c, "Auto-pick's wait " + (cur == null ? "starts" : "goes on") + ": " + w.describe());
+        return cur == null ? w : null;
+    }
+
+    /** The wait after a reading of my profile, null for none; kept. A complete reading without a wait accepts the items as they are. */
+    public static synchronized GearWait waitAfterProfile(Context c, Build b, com.factsofplay.dungeonrush.engine.ProfileParser.Profile p) {
+        GearWait next = GearWait.afterProfile(gearWait(c), b, p, prefs(c).getString(GEAR_ACCEPTED, ""), System.currentTimeMillis());
+        if (!p.statsComplete()) return next;
+        setGearWait(c, next);
+        if (next == null) prefs(c).edit().putString(GEAR_ACCEPTED, GearWait.accepted(b)).apply();
+        return next;
+    }
+
+    /** What auto-pick waits for; null: it does not wait. */
+    public static GearWait gearWait(Context c) {
+        return GearWait.parse(prefs(c).getString(GEAR_WAIT, null));
+    }
+
+    private static synchronized void setGearWait(Context c, GearWait w) {
+        SharedPreferences.Editor e = prefs(c).edit();
+        if (w == null) e.remove(GEAR_WAIT); else e.putString(GEAR_WAIT, w.json().toString());
+        e.apply();
+    }
+
+    /** Auto-pick is on and does not wait: it taps. */
+    public static boolean autoPickTaps(Context c) {
+        return autoPick(c) && !prefs(c).contains(GEAR_WAIT);
+    }
+
+    /** A reading of a slot's equipped item that was not stored, and what it lacked. */
+    public static synchronized void refusedItem(Context c, Slot slot, String screen, Item read, String lack) {
+        prefs(c).edit().putString(GEAR_TRAIL, GearTrail.refused(gearTrail(c), slot, screen, read, lack, System.currentTimeMillis())).apply();
+    }
+
+    private static final String GEAR_TRAIL = "gearTrail";
+
+    static String gearTrail(Context c) {
+        return prefs(c).getString(GEAR_TRAIL, "{}");
+    }
+
+    /**
      * Remember the last stable Pick One screen (items, verdict, read status) for the app screen,
      * so the user can see it and confirm what they actually picked.
      * status: OK, SUSPECT (a row was unreadable), INSANE (result too extreme to trust).
@@ -405,12 +474,13 @@ public final class Store {
             Slot slot = Slot.valueOf(o.getString("slot"));
             Item it = itemFrom(o.getJSONObject(rightSide ? "right" : "left"));
             Build b = load(c);
-            b.items.put(slot, it);
-            save(c, b);
+            Item before = b.items.put(slot, it);
+            GearWait ended = saveItem(c, b, slot, before, "Pick One, side confirmed in the app");
             o.put("pending", false);
             o.put("chosen", rightSide ? "R" : "L");
             prefs(c).edit().putString("lastPick", o.toString()).apply();
-            return com.factsofplay.dungeonrush.engine.T.t("save.ok", it.name);
+            String saved = com.factsofplay.dungeonrush.engine.T.t("save.ok", it.name);
+            return ended == null || !autoPick(c) ? saved : saved + " · " + com.factsofplay.dungeonrush.engine.T.t("own.wait.read", ended.stats());
         } catch (Exception e) {
             return com.factsofplay.dungeonrush.engine.T.t("save.fail");
         }

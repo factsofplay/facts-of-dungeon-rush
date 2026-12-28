@@ -197,6 +197,18 @@ public class LootAdviceTest {
         assertNull(LootAdvice.Basis.load("[torn"));
     }
 
+    /** Issue #46: 1.2.0 kept its advice without a method, and it can be a wrong one. */
+    @Test
+    public void aBasisWorkedOutInAnOlderWayIsNotUsed() throws Exception {
+        String now = new LootAdvice.Basis("gear", 97, forge97().basis.gain, LootPace.builtIn(), "").save();
+        org.json.JSONObject older = new org.json.JSONObject(now), old = new org.json.JSONObject(now);
+        older.remove("method");
+        old.put("method", LootGain.METHOD - 1);
+        assertTrue(LootAdvice.Basis.load(now) != null);
+        assertNull(LootAdvice.Basis.load(older.toString()));
+        assertNull(LootAdvice.Basis.load(old.toString()));
+    }
+
     @Test
     public void theLogLineHasWhatTheAdviceIsMadeOf() {
         String s = forge97(IMMORTAL, DIVINE).describe();
