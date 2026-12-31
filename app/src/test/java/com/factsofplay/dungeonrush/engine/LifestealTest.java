@@ -23,7 +23,7 @@ public class LifestealTest {
         hp.level = 104;
         Evaluator.Result r = Evaluator.compare(b, Slot.HELMET, cur, hp);
         assertTrue(r.winLeft + " -> " + r.winRight, r.winRight > r.winLeft);
-        assertTrue(r.refInfo, r.refInfo.contains("close call: average of"));
+        assertTrue(r.refInfo, r.refInfo.contains("average of"));
         assertTrue(r.pick.name(), r.pick != Evaluator.Pick.LEFT);
     }
 

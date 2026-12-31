@@ -316,3 +316,25 @@ k("tip.mastery",
   "Consejo: la estrella marca la maestría que más da por sus gemas.",
   "Dica: a estrela marca a maestria que mais rende pelas gemas.")
 
+
+# ---- the ME tab (Facts), and the example gear's marks ----
+k("tab.me", "ME", "BEN", "أنا", "MOI", "ICH", "IO", "自分", "나", "YO", "EU")
+k("know.unread", "not read yet", "henüz okunmadı", "لم يُقرأ بعد", "pas encore lu", "noch nicht gelesen", "non ancora letto", "未読み取り", "아직 읽지 않음", "aún sin leer", "ainda não lido")
+k("know.example", "Example, not yours: not read yet", "Örnek eşya, senin değil: henüz okunmadı", "مثال وليس لك: لم يُقرأ بعد", "Exemple, pas à toi : pas encore lu", "Beispiel, nicht deins: noch nicht gelesen",
+  "Esempio, non tuo: non ancora letto", "例です。あなたの装備は未読み取り", "예시이며 내 것이 아님: 아직 읽지 않음", "Ejemplo, no es tuyo: aún sin leer", "Exemplo, não é seu: ainda não lido")
+k("know.example.values", "These values come from example gear: yours is not read yet.", "Bu değerler örnek ekipmandan geliyor: seninki henüz okunmadı.",
+  "هذه القيم من عتاد مثال: لم يُقرأ عتادك بعد.", "Ces valeurs viennent d'un équipement d'exemple : le tien n'est pas encore lu.",
+  "Diese Werte stammen von Beispielausrüstung: deine ist noch nicht gelesen.", "Questi valori vengono da un equipaggiamento di esempio: il tuo non è ancora letto.",
+  "これは例の装備の値です。あなたの装備はまだ読み取っていません。", "예시 장비의 값입니다. 내 장비는 아직 읽지 않았습니다.",
+  "Estos valores son de un equipo de ejemplo: el tuyo aún no se ha leído.", "Estes valores são de um equipamento de exemplo: o seu ainda não foi lido.")
+k("know.loot.title", "LOOT", "GANİMET", "الغنائم", "BUTIN", "BEUTE", "BOTTINO", "戦利品", "전리품", "BOTÍN", "SAQUE")
+k("know.maxlevel", "Highest item level", "En yüksek eşya seviyesi", "أعلى مستوى للقطع", "Niveau d'objet maximal", "Höchste Item-Stufe", "Livello massimo oggetti", "装備の最高レベル", "최고 아이템 레벨", "Nivel máximo de objeto", "Nível máximo de item")
+k("know.kept", "Kept in Auto Loot", "Auto Loot'ta tutulanlar", "المحتفظ به في Auto Loot", "Gardé dans Auto Loot", "In Auto Loot behalten", "Tenuto in Auto Loot", "Auto Lootで残すもの", "Auto Loot에서 보관", "Se guarda en Auto Loot", "Mantido no Auto Loot")
+k("know.kept.d", "Open the Auto Loot popup.", "Auto Loot penceresini aç.", "افتح نافذة Auto Loot.", "Ouvre la fenêtre Auto Loot.", "Öffne das Fenster Auto Loot.", "Apri la finestra Auto Loot.",
+  "Auto Lootのウィンドウを開いてください。", "Auto Loot 창을 여세요.", "Abre la ventana Auto Loot.", "Abra a janela Auto Loot.")
+k("know.mastery.d", "Open the Mastery screen and scroll through it.", "Mastery ekranını aç ve sonuna kadar kaydır.", "افتح شاشة Mastery ومرّرها حتى النهاية.", "Ouvre l'écran Mastery et fais-le défiler.", "Öffne den Mastery-Bildschirm und scrolle ihn durch.",
+  "Apri la schermata Mastery e scorrila tutta.", "Mastery画面を開いて最後までスクロールしてください。", "Mastery 화면을 열고 끝까지 스크롤하세요.", "Abre la pantalla Mastery y desplázate por ella.", "Abra a tela Mastery e role até o fim.")
+k("know.totals", "SUB STAT TOTALS", "ALT STAT TOPLAMLARI", "مجموع الخصائص الفرعية", "TOTAL DES STATS SECONDAIRES", "SUMME DER NEBENWERTE", "TOTALE STATISTICHE SECONDARIE", "サブ能力の合計", "보조 능력치 합계", "TOTAL DE ATRIBUTOS", "TOTAL DE ATRIBUTOS")
+k("know.spare", "Runes not on", "Takılı olmayan rünler", "رونات غير مركّبة", "Runes non posées", "Runen ohne Slot", "Rune non montate", "未装着のルーン", "장착하지 않은 룬", "Runas sin poner", "Runas fora dos slots")
+k("know.none", "none", "yok", "لا شيء", "aucune", "keine", "nessuna", "なし", "없음", "ninguna", "nenhuma")
+k("know.more", "{0}, maybe more", "{0}, devamı olabilir", "{0}، وربما أكثر", "{0}, peut-être plus", "{0}, vielleicht mehr", "{0}, forse altre", "{0}、他にもあるかも", "{0}, 더 있을 수 있음", "{0}, quizá más", "{0}, talvez mais")

@@ -12,6 +12,9 @@ import java.util.Map;
  * {@link Runner} (onnxruntime on the phone). The app's text reader since v235 (ML Kit before): the setting is LIVE,
  * chosen after the desktop benchmark (55 screenshots, 855 items) and the phone measurements of v214 to v234 below.
  *
+ * Modified copy (Apache License 2.0, section 4(b)): parts of rapidocr_onnxruntime 1.2.3 and of the PaddleOCR code in it,
+ * ported from Python to Java and changed; see NOTICE.
+ *
  * Every step copies rapidocr_onnxruntime 1.2.3, which the desktop benchmark used: detection input resized by
  * limit_type / limit_side_len to a multiple of 32, ImageNet mean/std, DB post-processing (thresh 0.3, box_thresh 0.5,
  * unclip 1.6, 2x2 dilation, "fast" box score), boxes sorted top to bottom, perspective crops, recognition input 48 high

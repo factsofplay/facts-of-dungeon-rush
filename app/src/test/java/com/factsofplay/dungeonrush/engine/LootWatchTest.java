@@ -28,6 +28,7 @@ public class LootWatchTest {
         @Override public Build build() { return build; }
         @Override public DropModel.Settings drops(Build b) { return LootGainTest.settings(); }
         @Override public int forgeLevel() { return forge; }
+        @Override public java.util.Map<Integer, double[]> readOdds() { return java.util.Map.of(); }
         @Override public LootPace pace() {
             if (broken) throw new IllegalStateException("no history");
             return LootPace.builtIn();

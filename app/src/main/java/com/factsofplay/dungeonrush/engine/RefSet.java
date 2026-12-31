@@ -29,6 +29,9 @@ import java.util.Random;
  *
  * Both items of a decision are simulated against the same set with the same random numbers. The set is kept while
  * the build and the stored profiles stay the same.
+ *
+ * The choice of the powers by one build favours the other: what the build is good at is matched by stronger opponents.
+ * So a Pick One's swap is weighed on sets around both builds (Evaluator.compare, issue #52).
  */
 public final class RefSet {
     /** Win bands: weaker (70-95%), even (30-70%), stronger (5-30%). */
@@ -121,7 +124,7 @@ public final class RefSet {
                 opps.size(), ruleCount, exceptionalShare * 100, realCount, storedClose);
     }
 
-    /** Sets kept: one per variant (0 = the one every decision uses, 1.. = the extra draws for close calls). */
+    /** Sets kept: one per variant (0 = the one every decision uses, 1.. = the extra draws of close calls and swaps). */
     private static final java.util.Map<Integer, RefSet> cached = new java.util.concurrent.ConcurrentHashMap<>();
     /** One lock per draw: different draws are made at the same time (Evaluator.prewarm, close calls in parallel). */
     private static final java.util.Map<Integer, Object> locks = new java.util.concurrent.ConcurrentHashMap<>();
@@ -134,7 +137,8 @@ public final class RefSet {
     /**
      * Another draw of the same set: other rule opponents, other mixes of the profiles, other ladder picks. One set of
      * 48 moves a decision by +-1.5 points from draw to draw (2026-11-28: the maintainer's helmet, weapon, gloves and necklace
-     * choices over 10 draws, standard deviation 1.3 - 2.1), so close calls are averaged over several draws.
+     * choices over 10 draws, standard deviation 1.3 - 2.1; up to 4.7 on recorded swaps), so close calls and swaps are
+     * averaged over several draws.
      */
     public static RefSet of(Build b, int variant) {
         synchronized (locks.computeIfAbsent(variant, k -> new Object())) {
@@ -148,9 +152,31 @@ public final class RefSet {
         String key = keyOf(me, st);
         RefSet c = cached.get(variant);
         if (c != null && key.equals(c.madeFor)) return c;
-        c = build(b, me, st, variant);
+        c = asides.get(variant);   // the swap was made: what its verdict made is there
+        if (c == null || !key.equals(c.madeFor)) c = build(b, me, st, variant);
         c.madeFor = key;
         cached.put(variant, c);
+        return c;
+    }
+
+    /** The draws around the build with a found item on (aside), apart from the equipped build's: its next Pick One needs those again. */
+    static final java.util.Map<Integer, RefSet> asides = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * The set of(b, variant) gives, for a build that is not worn (yet): kept beside the equipped build's sets, never in
+     * their place. When the item goes on, of() takes it over.
+     */
+    static RefSet aside(Build b, int variant) {
+        PvpSim.Fighter me = PvpSim.of(b);
+        List<PvpSim.Fighter> st = storedNow();
+        String key = keyOf(me, st);
+        for (java.util.Map<Integer, RefSet> m : java.util.Arrays.asList(asides, cached)) {
+            RefSet c = m.get(variant);
+            if (c != null && key.equals(c.madeFor)) return c;
+        }
+        RefSet c = build(b, me, st, variant);
+        c.madeFor = key;
+        asides.put(variant, c);
         return c;
     }
 
@@ -164,9 +190,18 @@ public final class RefSet {
     }
 
     private static String keyOf(PvpSim.Fighter me, List<PvpSim.Fighter> st) {
-        StringBuilder key = new StringBuilder(PvpSim.sig(me)).append('#').append(st.size());
-        for (PvpSim.Fighter f : st) key.append('|').append(PvpSim.sig(f).hashCode());
+        StringBuilder key = new StringBuilder(whole(me)).append('#').append(st.size());
+        for (PvpSim.Fighter f : st) key.append('|').append(whole(f).hashCode());
         return key.toString();
+    }
+
+    /**
+     * PvpSim.sig with the exceptional stats it leaves out: without them an item that differs from the equipped one only
+     * in Thorns or a Defence gets the equipped build's set, and both sides of a swap are the same one.
+     */
+    private static String whole(PvpSim.Fighter f) {
+        return String.format(java.util.Locale.US, "%s|%.4f|%.4f|%.4f|%.4f|%.4f|%.4f|%.4f", PvpSim.sig(f), f.thorns, f.meleeDef, f.rangedDef,
+                f.critTaken, f.knockback, f.projectileSpeed, f.moveSpeed);
     }
 
     /** The build and the profiles this set was made for (keyOf); set before the set goes into `cached`. */

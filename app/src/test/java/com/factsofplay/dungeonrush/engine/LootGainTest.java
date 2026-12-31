@@ -58,7 +58,7 @@ public class LootGainTest {
         RefSet set = RefSet.apart(build());
         double[] first = gains(set, 0);
         assertArrayEquals(first, LootGain.perPickOne(build(), settings(), SHOWN, set, () -> false), 0);
-        double[] shares = LootAdvice.shares(new double[]{-1, -1, -1, -1, -1, -1, -1, 67.5, 32, 0.5, -1}, 97);
+        double[] shares = LootAdvice.shares(new double[]{-1, -1, -1, -1, -1, -1, -1, 67.5, 32, 0.5, -1}, 97, java.util.Map.of());
         for (long seed = 0; seed < 3; seed++) {
             double[] g = gains(set, seed);
             assertTrue(Arrays.toString(g), g[7] < g[8] && g[8] < g[9] && g[7] > 0);
@@ -106,7 +106,7 @@ public class LootGainTest {
         RefSet set = RefSet.apart(b);
         DropModel.Settings s = settings();
         s.exceptional = 0.05;
-        double[] shares = LootAdvice.shares(new double[]{-1, -1, -1, -1, -1, -1, -1, 67.5, 32, 0.5, -1}, 97);
+        double[] shares = LootAdvice.shares(new double[]{-1, -1, -1, -1, -1, -1, -1, 67.5, 32, 0.5, -1}, 97, java.util.Map.of());
         for (long seed : new long[]{7, 24, 56}) {
             double[] g = LootGain.perPickOne(b, s, SHOWN, set, () -> false, seed);
             LootAdvice a = new LootAdvice(new LootAdvice.Basis("", 97, g, LootPace.builtIn(), ""), shares, new java.util.TreeSet<>(Arrays.asList(8, 9)));

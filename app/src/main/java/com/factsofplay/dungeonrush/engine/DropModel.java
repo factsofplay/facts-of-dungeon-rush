@@ -12,7 +12,8 @@ import java.util.Set;
  * How the game makes the item of a Pick One (Forge):
  *
  *  - slot:    uniform among 6 -> Weapon, Helmet, Backpack, Gloves, Necklace, Ring (1/6 each)
- *  - rarity:  the forge level's row of the rarity table (100 levels x 10 rarities)
+ *  - rarity:  the forge level's row of the rarity table (100 levels x 10 rarities); above 100 the rows read from the
+ *             game (KNOWN_ABOVE, and the Auto Loot popup on this device), else the nearest known row below
  *  - item:    uniform among that slot's items of that rarity (weapons: 3 melee + 3 ranged per rarity)
  *  - level:   relative to the EQUIPPED item of that slot:
  *               slot empty or higher rarity than equipped -> 1
@@ -71,6 +72,83 @@ public final class DropModel {
 
     static final double[][] RARITY_ODDS = parse(FORGE_TABLE);
 
+    /**
+     * Rows above the table as the game showed them. 101: the Auto Loot popup, 2026-12-30 (issue #53): Ancient 42.91,
+     * Immortal 56.00, Divine 1.09.
+     */
+    static final Map<Integer, double[]> KNOWN_ABOVE = java.util.Collections.singletonMap(101,
+            new double[]{0, 0, 0, 0, 0, 0, 0, 42.91, 56, 1.09});
+
+    /** The level whose row stands for this one: itself up to the table's end, above it the nearest one read below it. */
+    static int rowLevel(int forgeLevel, Map<Integer, double[]> read) {
+        int top = RARITY_ODDS.length;
+        if (forgeLevel <= top) return Math.max(1, forgeLevel);
+        int best = top;
+        for (Map<Integer, double[]> rows : java.util.Arrays.asList(KNOWN_ABOVE, read))
+            for (int lv : rows.keySet()) if (lv <= forgeLevel && lv > best) best = lv;
+        return best;
+    }
+
+    /** The row of a level; what this device read stands before what is built in. */
+    static double[] odds(int forgeLevel, Map<Integer, double[]> read) {
+        int lv = rowLevel(forgeLevel, read);
+        if (lv <= RARITY_ODDS.length) return RARITY_ODDS[lv - 1];
+        double[] r = read.get(lv);
+        return r != null ? r : KNOWN_ABOVE.get(lv);
+    }
+
+    static double[] odds(int forgeLevel) {
+        return odds(forgeLevel, java.util.Collections.<Integer, double[]>emptyMap());
+    }
+
+    /** Points the settings at the rows read on this device (readRows); only levels above the table use them. */
+    public static void useRead(Settings s, Map<Integer, double[]> read) {
+        s.odds = null;
+        s.oddsLevel = 0;
+        if (s.forgeLevel <= RARITY_ODDS.length) return;
+        s.oddsLevel = rowLevel(s.forgeLevel, read);
+        s.odds = odds(s.forgeLevel, read);
+    }
+
+    static double[] row(Settings s) {
+        return s.odds != null ? s.odds : odds(s.forgeLevel);
+    }
+
+    /**
+     * The saved rows with what the Auto Loot popup showed at this forge level added; null when there is nothing to
+     * add: a level of the table, or shares that are not a whole row (a tile not read).
+     */
+    public static String learnRow(String saved, int forgeLevel, double[] shown) {
+        if (forgeLevel <= RARITY_ODDS.length) return null;
+        double[] row = new double[ItemMath.TIERS.length];
+        double sum = 0;
+        for (int t = 0; t < row.length; t++) {
+            row[t] = t < shown.length && shown[t] > 0 ? shown[t] : 0;
+            sum += row[t];
+        }
+        if (Math.abs(sum - 100) > 0.02) return null;
+        Map<Integer, double[]> rows = readRows(saved);
+        if (java.util.Arrays.equals(rows.get(forgeLevel), row)) return null;
+        rows.put(forgeLevel, row);
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<Integer, double[]> e : rows.entrySet()) {
+            sb.append(sb.length() > 0 ? "|" : "").append(e.getKey()).append(':');
+            for (int t = 0; t < e.getValue().length; t++) sb.append(t > 0 ? "," : "").append(e.getValue()[t]);
+        }
+        return sb.toString();
+    }
+
+    /** level -> row, from what learnRow saved. */
+    public static Map<Integer, double[]> readRows(String saved) {
+        Map<Integer, double[]> out = new java.util.TreeMap<>();
+        if (saved == null || saved.isEmpty()) return out;
+        for (String l : saved.split("\\|")) {
+            String[] p = l.split(":");
+            out.put(Integer.parseInt(p[0]), parse(p[1])[0]);
+        }
+        return out;
+    }
+
     static double[][] parse(String t) {
         String[] rows = t.split("\\|");
         double[][] out = new double[rows.length][];
@@ -121,8 +199,11 @@ public final class DropModel {
     static final int RECENT = 15;
 
     public static final class Settings {
-        /** 1..100 */
+        /** 1 and up; the table ends at 100 (rowLevel). */
         public int forgeLevel = 48;
+        /** Above the table: the row that stands for forgeLevel and its level (useRead); else null and 0. */
+        public double[] odds;
+        public int oddsLevel;
         public int maxLevel = BASE_MAX_LEVEL;
         /** Kept sub stats (Item keys); empty = filter off. */
         public Set<String> keep = new java.util.HashSet<>();
@@ -153,7 +234,7 @@ public final class DropModel {
      */
     static Strategy.PoolItem sample(Build build, Settings s, Random rng, boolean keptOnly) {
         Slot slot = FORGE_SLOTS[rng.nextInt(6)];
-        int tier = keptOnly && s.keepTiers != null ? rollRarity(s.forgeLevel, rng, s.keepTiers) : rollRarity(s.forgeLevel, rng);
+        int tier = keptOnly && s.keepTiers != null ? rollRarity(row(s), rng, s.keepTiers) : rollRarity(row(s), rng);
         return tier < 0 ? null : roll(build, s, rng, slot, tier);
     }
 
@@ -216,8 +297,7 @@ public final class DropModel {
     static final double EXC_DOUBLE = 0.10;
 
     /** A rarity among the allowed ones, with their odds; -1 when none of them drops at this forge level. */
-    static int rollRarity(int forgeLevel, Random rng, Set<Integer> allowed) {
-        double[] odds = RARITY_ODDS[Math.max(1, Math.min(RARITY_ODDS.length, forgeLevel)) - 1];
+    static int rollRarity(double[] odds, Random rng, Set<Integer> allowed) {
         double total = 0;
         for (int i = 0; i < odds.length; i++) if (allowed.contains(i)) total += odds[i];
         if (total <= 0) return -1;
@@ -237,7 +317,7 @@ public final class DropModel {
      * filter lets through (sampled).
      */
     public static double keptShare(Build build, Settings s) {
-        double[] odds = RARITY_ODDS[Math.max(1, Math.min(RARITY_ODDS.length, s.forgeLevel)) - 1];
+        double[] odds = row(s);
         double rar = 0;
         for (int i = 0; i < odds.length; i++) if (s.keepTiers == null || s.keepTiers.contains(i)) rar += odds[i];
         rar /= 100;
@@ -248,8 +328,7 @@ public final class DropModel {
         return rar * pass / n;
     }
 
-    static int rollRarity(int forgeLevel, Random rng) {
-        double[] odds = RARITY_ODDS[Math.max(1, Math.min(RARITY_ODDS.length, forgeLevel)) - 1];
+    static int rollRarity(double[] odds, Random rng) {
         double r = rng.nextDouble() * 100, acc = 0;
         for (int i = 0; i < odds.length; i++) {
             acc += odds[i];
@@ -386,6 +465,8 @@ public final class DropModel {
             k.append('|').append(it == null ? "-" : ItemMath.tier(it.rarity) + ":" + it.level);
         }
         k.append('|').append(n).append('|').append(s.exceptional);
+        // only above the table: the key seeds the pool, and the ones below stay as they were
+        if (s.forgeLevel > RARITY_ODDS.length) k.append('|').append(java.util.Arrays.toString(row(s)));
         String key = k.toString();
         List<Strategy.PoolItem> p = POOLS.get(key);
         if (p == null) {
@@ -406,7 +487,10 @@ public final class DropModel {
     }
 
     public static String describe(Settings s) {
-        StringBuilder sb = new StringBuilder("forge level ").append(s.forgeLevel).append(s.forgeKnown ? " (read from the game)" : " (estimate)").append(" · max level ").append(s.maxLevel).append(s.maxKnown ? " (read from mastery)" : " (from what was seen)")
+        StringBuilder sb = new StringBuilder("forge level ").append(s.forgeLevel).append(s.forgeKnown ? " (read from the game)" : " (estimate)");
+        int used = s.forgeLevel > RARITY_ODDS.length ? s.oddsLevel > 0 ? s.oddsLevel : rowLevel(s.forgeLevel, java.util.Collections.<Integer, double[]>emptyMap()) : s.forgeLevel;
+        if (used != s.forgeLevel) sb.append(" · odds of level ").append(used).append(" used (not read for ").append(s.forgeLevel).append(')');
+        sb.append(" · max level ").append(s.maxLevel).append(s.maxKnown ? " (read from mastery)" : " (from what was seen)")
                 .append(" · ");
         if (s.keepTiers != null && !s.keepTiers.isEmpty()) {
             int lo = java.util.Collections.min(s.keepTiers);
@@ -458,16 +542,22 @@ public final class DropModel {
         int bestMask = 0;
         double slack = 0.01;
         double allPairs = n * (n - 1) / 2.0;
+        // equal pairs are looked at once: a Pick One's verdict can wait for this (90 ms and more for 250 finds before, on a desktop)
+        Map<Integer, Integer> kinds = new java.util.HashMap<>();
+        for (String[] p : pairs) kinds.merge(bit(p[0]) | bit(p[1]), 1, Integer::sum);
+        int[] kind = new int[kinds.size()], count = new int[kinds.size()];
+        int at = 0;
+        for (Map.Entry<Integer, Integer> e : kinds.entrySet()) {
+            kind[at] = e.getKey();
+            count[at++] = e.getValue();
+        }
         for (int mask = 0; mask < (1 << n); mask++) {
             int k = Integer.bitCount(mask);
             double hit = allPairs - (n - k) * (n - k - 1) / 2.0;
             if (hit <= 0) continue;
-            double ll = 0;
-            for (String[] p : pairs) {
-                boolean in = in(mask, p[0]) || in(mask, p[1]);
-                double pr = (1 - slack) * (in ? 1 / hit : 0) + slack / allPairs;
-                ll += Math.log(pr);
-            }
+            int inside = 0;
+            for (int i = 0; i < kind.length; i++) if ((mask & kind[i]) != 0) inside += count[i];
+            double ll = inside * Math.log((1 - slack) / hit + slack / allPairs) + (pairs.size() - inside) * Math.log(slack / allPairs);
             if (ll > bestLl) { bestLl = ll; bestMask = mask; }
         }
         Set<String> out = new java.util.HashSet<>();
@@ -482,8 +572,9 @@ public final class DropModel {
         return r;
     }
 
-    static boolean in(int mask, String key) {
-        for (int i = 0; i < SUB_KEYS.length; i++) if (SUB_KEYS[i].equals(key)) return (mask & (1 << i)) != 0;
-        return false;
+    /** The sub stat's bit in a filter's mask, 0 for one the filter does not list. */
+    static int bit(String key) {
+        for (int i = 0; i < SUB_KEYS.length; i++) if (SUB_KEYS[i].equals(key)) return 1 << i;
+        return 0;
     }
 }

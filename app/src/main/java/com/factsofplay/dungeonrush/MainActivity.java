@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowInsets;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -45,9 +46,11 @@ public class MainActivity extends Activity {
     private LinearLayout root, headerBox, tabBar;
     private boolean askedNotif = false;
     private int tab = 0;
-    private static final String[] TABS = {"tab.game", "tab.hero", "tab.gear", "tab.log"};
-    /** The tab icons: a gamepad, a hero, a chest, a page of notes. */
-    private static final int[] TAB_ICONS = {R.drawable.tab_game, R.drawable.tab_hero, R.drawable.tab_gear, R.drawable.tab_log};
+    private static final String[] TABS = {"tab.game", "tab.hero", "tab.gear", "tab.log", "tab.me"};
+    /** The bar from left to right; a tab's number is what the preferences keep. */
+    private static final int[] TAB_ORDER = {0, 4, 1, 2, 3};
+    /** The tab icons: a gamepad, a hero, a chest, a page of notes, three bars. */
+    private static final int[] TAB_ICONS = {R.drawable.tab_game, R.drawable.tab_hero, R.drawable.tab_gear, R.drawable.tab_log, R.drawable.tab_me};
 
     @Override
     protected void onCreate(Bundle b) {
@@ -76,6 +79,7 @@ public class MainActivity extends Activity {
         tabBar.setBackgroundColor(Theme.PANEL_DARK);
         tabBar.setPadding(Theme.dpi(this, 6), Theme.dpi(this, 8), Theme.dpi(this, 6), Theme.dpi(this, 14));
         outer.addView(tabBar, Views.lp(-1, -2));
+        if (Build.VERSION.SDK_INT >= 35) keepClearOfSystemBars(outer);
         setContentView(outer);
         // the bug report's text box sits low on a scrolling tab: the window shrinks above the keyboard so the
         // button under it can still be scrolled to (set here: the manifest stays as it is)
@@ -84,6 +88,21 @@ public class MainActivity extends Activity {
             if (bt - t < ob - ot && reportField != null && reportField.hasFocus()) scroll.post(this::showPrepareButton);
         });
         if (b != null) restoreReport(b);
+    }
+
+    /**
+     * With targetSdk 35, Android 15 and later lay the window out under the status bar, the navigation bar, the camera
+     * cutout and the keyboard. The content is padded by what they cover; the padded view's background still fills the
+     * whole screen.
+     */
+    @android.annotation.TargetApi(35)
+    private static void keepClearOfSystemBars(View content) {
+        content.setOnApplyWindowInsetsListener((v, insets) -> {
+            android.graphics.Insets covered = insets.getInsets(WindowInsets.Type.systemBars()
+                    | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            v.setPadding(covered.left, covered.top, covered.right, covered.bottom);
+            return WindowInsets.CONSUMED;
+        });
     }
 
     @Override
@@ -132,6 +151,12 @@ public class MainActivity extends Activity {
             case 1: expectedPanel(); petPanel(); break;   // runes: on the equipment cards
             case 2: equipmentPanel(); break;
             case 3: logPanel(); break;
+            case 4:
+                for (View p : new MeTab(this).panels()) {
+                    root.addView(p);
+                    gap(12);
+                }
+                break;
             default: statusPanel(); setupPanel(); focusPanel(); lastPickPanel(); appPanel();
         }
         tabs();
@@ -147,7 +172,7 @@ public class MainActivity extends Activity {
     /** Game-like bottom bar. */
     private void tabs() {
         tabBar.removeAllViews();
-        for (int i = 0; i < TABS.length; i++) {
+        for (int i : TAB_ORDER) {
             final int t = i;
             GameButton g = new GameButton(this, T.t(TABS[i]), i == tab ? GameButton.Style.BLUE : GameButton.Style.GRAY).textSize(13);
             android.graphics.Bitmap ic = com.factsofplay.dungeonrush.ui.VectorIcons.bitmap(this, TAB_ICONS[i], 40);
@@ -355,7 +380,7 @@ public class MainActivity extends Activity {
             color = Color.WHITE;
         }
         LinearLayout top = Views.row(this);
-        top.addView(new OutlinedLabel(this, title, 22, true, color), Views.weight(1));
+        top.addView(new OutlinedLabel(this, title, 22, true, color).fit(), Views.weight(1));
         top.addView(Views.badge(this, T.upper(slotName), Theme.TILE, 12));
         p.addView(top);
         if ("SUSPECT".equals(status)) {
@@ -443,6 +468,7 @@ public class MainActivity extends Activity {
             r.addView(Views.statTile(this, tiles[i + 1][0], tiles[i + 1][1], Color.WHITE), Views.margins(Views.weight(1), this, 4, 0, 0, 0));
             p.addView(r, Views.margins(Views.lp(-1, -2), this, 0, 0, 0, i + 2 < tiles.length ? 8 : 0));
         }
+        if (new Facts(this).gearRead == 0) p.addView(Views.text(this, T.t("know.example.values"), 12, false, Theme.YELLOW), Views.margins(Views.lp(-1, -2), this, 0, 8, 0, 0));
         root.addView(p);
         gap(10);
     }
@@ -475,7 +501,7 @@ public class MainActivity extends Activity {
     private void petPanel() {
         com.factsofplay.dungeonrush.engine.Build b = Store.load(this);
         LinearLayout p = Views.panel(this, T.t("pets.title") + " · " + b.pets.size());
-        p.addView(new OutlinedLabel(this, T.t("pets.total", kShort(b.petDamage()), kShort(b.petHealth())), 16, true, Color.WHITE), Views.margins(Views.lp(-1, -2), this, 0, 0, 0, 6));
+        p.addView(new OutlinedLabel(this, T.t("pets.total", kShort(b.petDamage()), kShort(b.petHealth())), 16, true, Color.WHITE).fit(), Views.margins(Views.lp(-1, -2), this, 0, 0, 0, 6));
         java.util.List<java.util.Map.Entry<String, double[]>> list = new java.util.ArrayList<>(b.pets.entrySet());
         list.sort((x, y) -> Double.compare(y.getValue()[0], x.getValue()[0]));
         for (int i = 0; i < list.size(); i += 2) {
@@ -533,19 +559,21 @@ public class MainActivity extends Activity {
     private void equipmentPanel() {
         com.factsofplay.dungeonrush.engine.Build b = Store.load(this);
         LinearLayout p = Views.panel(this, T.t("gear.title"));
+        Facts facts = new Facts(this);
         Slot[] slots = Slot.values();
         for (int i = 0; i < slots.length; i += 2) {
             LinearLayout r = Views.row(this);
             r.setGravity(Gravity.TOP);
             for (int j = i; j < i + 2; j++)
-                r.addView(itemTile(b, slots[j]), Views.margins(new LinearLayout.LayoutParams(0, -1, 1), this, j == i ? 0 : 4, 0, j == i ? 4 : 0, 8));
+                r.addView(itemTile(b, slots[j], facts.example(slots[j])), Views.margins(new LinearLayout.LayoutParams(0, -1, 1), this, j == i ? 0 : 4, 0, j == i ? 4 : 0, 8));
             p.addView(r);
         }
         p.addView(Views.text(this, T.t("gear.info"), 11, false, Theme.TEXT_DIM));
         root.addView(p);
     }
 
-    private View itemTile(com.factsofplay.dungeonrush.engine.Build b, Slot s) {
+    /** @param example the built-in example's item: the player's was not read yet */
+    private View itemTile(com.factsofplay.dungeonrush.engine.Build b, Slot s, boolean example) {
         Item it = b.items.get(s);
         LinearLayout t = Views.column(this);
         // the item tile: its rarity background (with the moving pattern of Ancient / Immortal / Divine),
@@ -574,6 +602,7 @@ public class MainActivity extends Activity {
         t.addView(mid, Views.margins(Views.lp(-1, -2), this, 0, 2, 0, 2));
         if (it != null) t.addView(card == null ? Views.text(this, Views.statLines(it), 11, false, Color.rgb(225, 225, 228))
                 : new com.factsofplay.dungeonrush.ui.OutlinedText(this, Views.statLines(it), 11, false, Color.WHITE, 2f));
+        if (example) t.addView(new com.factsofplay.dungeonrush.ui.OutlinedText(this, T.t("know.example"), 11, true, Theme.YELLOW, 2.2f), Views.margins(Views.lp(-1, -2), this, 0, 4, 0, 0));
         return t;
     }
 
@@ -1018,8 +1047,9 @@ public class MainActivity extends Activity {
      */
     private void setupPanel() {
         com.factsofplay.dungeonrush.engine.Build b = Store.load(this);
-        int items = b.items.size();
-        boolean pets = !b.pets.isEmpty(), runes = !b.runes.isEmpty(), forge = Store.forgeLevel(this) > 0;
+        Facts facts = new Facts(this);
+        int items = facts.gearRead;   // the example gear is not the player's
+        boolean pets = !b.pets.isEmpty(), runes = facts.runesOn, forge = Store.forgeLevel(this) > 0;
         boolean mastery = Store.maxItemLevel(this) > 0 && Store.moveMasteryKnown(this);
         if (items >= Slot.values().length && pets && runes && forge && mastery) return;
         LinearLayout p = Views.panel(this, T.t("setup.title"));

@@ -173,11 +173,11 @@ public class LootAdviceTest {
         Arrays.fill(shown, -1);
         shown[ANCIENT] = 67.5;
         shown[DIVINE] = 0.5;   // Immortal's tile not read: the forge level's row has it
-        assertEquals(0.32, LootAdvice.shares(shown, 97)[IMMORTAL], 1e-9);
-        assertNull("the forge level rose and a tile is missing", LootAdvice.shares(shown, 96));
+        assertEquals(0.32, LootAdvice.shares(shown, 97, java.util.Map.of())[IMMORTAL], 1e-9);
+        assertNull("the forge level rose and a tile is missing", LootAdvice.shares(shown, 96, java.util.Map.of()));
         shown[IMMORTAL] = 32;
-        assertArrayEquals(new double[]{0.675, 0.32, 0.005}, Arrays.copyOfRange(LootAdvice.shares(shown, 96), ANCIENT, DIVINE + 1), 1e-9);
-        assertEquals(set(ANCIENT, IMMORTAL, DIVINE), LootAdvice.tiers(LootAdvice.shares(shown, 97)));
+        assertArrayEquals(new double[]{0.675, 0.32, 0.005}, Arrays.copyOfRange(LootAdvice.shares(shown, 96, java.util.Map.of()), ANCIENT, DIVINE + 1), 1e-9);
+        assertEquals(set(ANCIENT, IMMORTAL, DIVINE), LootAdvice.tiers(LootAdvice.shares(shown, 97, java.util.Map.of())));
     }
 
     @Test

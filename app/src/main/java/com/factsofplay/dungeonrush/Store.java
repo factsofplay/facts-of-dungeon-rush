@@ -253,6 +253,7 @@ public final class Store {
             dropCache = null;
             dropCacheBucket = -1;
             historyAdds = 0;
+            readings = null;
         }
     }
 
@@ -861,7 +862,8 @@ public final class Store {
             if (r != null) {
                 o.put("verdict", r.pick.name());
                 o.put("score", r.score);
-                // the simulated win chances themselves: a verdict can be replayed from the report
+                // the simulated win chances the choice was made with (Evaluator.Result.winLeft): a verdict can be replayed
+                // from the report. For a swap that was weighed on both sides, the mean of the two; the log line has each
                 if (!Double.isNaN(r.winLeft)) { o.put("wl", r.winLeft); o.put("wr", r.winRight); }
                 if (r.note != null) o.put("note", r.note);
                 if (r.plan != null) o.put("note", r.plan);
@@ -889,6 +891,66 @@ public final class Store {
         return large(c).found();
     }
 
+    /** The last reading of a value of the player's; its text is empty when the value has a key of its own. */
+    static final class Reading {
+        final String value;
+        final long at;
+
+        Reading(String value, long at) {
+            this.value = value;
+            this.at = at;
+        }
+    }
+
+    private static final String READINGS = "readings";
+    /** The same value again is written at most this often: the main screen shows the forge level on every frame. */
+    private static final long READING_AGAIN_MS = 60_000;
+    private static JSONObject readings;
+
+    private static JSONObject readings(Context c) {
+        if (readings == null) {
+            try {
+                readings = new JSONObject(prefs(c).getString(READINGS, "{}"));
+            } catch (Exception e) {
+                readings = new JSONObject();
+            }
+        }
+        return readings;
+    }
+
+    /** A value kept under a key of its own was read now: only the time is noted. */
+    static void noteReading(Context c, String what) {
+        noteReading(c, what, "");
+    }
+
+    /** What was read now, for the ME tab (Facts), with the text of a value that nothing else keeps. */
+    static synchronized void noteReading(Context c, String what, String value) {
+        long now = System.currentTimeMillis();
+        Reading had = reading(c, what);
+        if (had != null && had.value.equals(value) && now - had.at < READING_AGAIN_MS) return;
+        try {
+            readings(c).put(what, new JSONObject().put("v", value).put("t", now));
+            prefs(c).edit().putString(READINGS, readings.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** What was read last and when, for the bug report: name -> time. */
+    static synchronized Map<String, Long> readingTimes(Context c) {
+        Map<String, Long> out = new java.util.TreeMap<>();
+        for (Iterator<String> it = readings(c).keys(); it.hasNext(); ) {
+            String k = it.next();
+            out.put(k, readings(c).optJSONObject(k) == null ? 0 : readings(c).optJSONObject(k).optLong("t"));
+        }
+        return out;
+    }
+
+    /** The last reading, null when there was none since the times are kept. */
+    static synchronized Reading reading(Context c, String what) {
+        JSONObject o = readings(c).optJSONObject(what);
+        return o == null ? null : new Reading(o.optString("v"), o.optLong("t"));
+    }
+
     /** The forge level read from the game's screen (main screen or the Drop Chances popup); 0 if never seen. */
     public static int forgeLevel(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("forgeLevel", 0);
@@ -897,6 +959,31 @@ public final class Store {
     public static synchronized void saveForgeLevel(Context c, int level) {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("forgeLevel", level).apply();
         dropCache = null;   // the drop model's odds change with it
+    }
+
+    /** The forge level can rise unseen (the XP bar not read): older than this it no longer says which level's odds are shown. */
+    private static final long FORGE_FRESH_MS = 60 * 60_000;
+
+    /**
+     * Keeps the odds the Auto Loot popup showed above the drop model's table (DropModel.learnRow), under the stored forge
+     * level when that was read lately. Returns the line for the log, null when nothing was added.
+     */
+    public static synchronized String saveOdds(Context c, double[] shares) {
+        Reading forge = reading(c, "forge");
+        long age = forge == null ? -1 : System.currentTimeMillis() - forge.at;
+        if (age < 0 || age > FORGE_FRESH_MS) return null;
+        int level = forgeLevel(c);
+        String rows = com.factsofplay.dungeonrush.engine.DropModel.learnRow(forgeOdds(c), level, shares);
+        if (rows == null) return null;
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("forgeOdds", rows).apply();
+        dropCache = null;
+        return "Drop odds of forge level " + level + " read from Auto Loot: "
+                + java.util.Arrays.toString(com.factsofplay.dungeonrush.engine.DropModel.readRows(rows).get(level));
+    }
+
+    /** The odds read on this phone, as DropModel.learnRow wrote them; "" for none. */
+    static String forgeOdds(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("forgeOdds", "");
     }
 
     /** The highest level items can drop at (100 + the Max Item Level mastery), read from its popup; 0 if never seen. */
@@ -929,6 +1016,7 @@ public final class Store {
             dropCache = com.factsofplay.dungeonrush.engine.DropModel.estimate(build, f, forgeLevel(c), maxItemLevel(c), autoLootKeep(c), autoLootFilter(c));
             double ex = autoLootExceptional(c);
             dropCache.exceptional = ex > 0 ? ex / 100 : 0;
+            com.factsofplay.dungeonrush.engine.DropModel.useRead(dropCache, com.factsofplay.dungeonrush.engine.DropModel.readRows(forgeOdds(c)));
             dropCache.keptShare = com.factsofplay.dungeonrush.engine.DropModel.keptShare(build, dropCache);
             dropCacheBucket = bucket;
             historyAdds = 0;

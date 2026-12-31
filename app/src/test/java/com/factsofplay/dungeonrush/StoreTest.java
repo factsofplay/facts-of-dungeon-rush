@@ -389,4 +389,16 @@ public class StoreTest {
         String log = Store.logText(app);
         assertTrue(log, log.contains("Flush task failed: java.lang.IllegalStateException: broken"));
     }
+
+    /** #53: a reading keeps its value and time over a restart; one that was never made is null. */
+    @Test
+    public void readingKeepsItsTime() {
+        long before = System.currentTimeMillis();
+        Store.noteReading(app, "runes", "+5 +4");
+        newProcess();
+        Store.Reading r = Store.reading(app, "runes");
+        assertEquals("+5 +4", r.value);
+        assertTrue(r.at >= before && r.at <= System.currentTimeMillis());
+        assertEquals(null, Store.reading(app, "loot"));
+    }
 }

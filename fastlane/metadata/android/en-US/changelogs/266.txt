@@ -1,0 +1,4 @@
+- New tab: your forge level, highest item level, kept rarities, stat totals, masteries and spare runes (#53).
+- A forge level above 100 is read correctly. A wrong one stored earlier corrects itself (#53).
+- Pick One: before it advises a new item, the app now also measures it against opponents chosen with that item on. Good items were being traded for worse ones step by step (#52).
+- Targets Android 15; license texts are in the app (#51).

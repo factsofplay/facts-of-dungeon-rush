@@ -11,7 +11,7 @@ What it does:
 
 How it works: the app captures the screen while you play and reads it with PP-OCR models running on ONNX Runtime, on the phone. It ships no game art or font data: it learns the game's digits and your opponents' weapon and pet icons from your own screens, and keeps them on the phone. The advice is drawn on a transparent layer that does not take your touches.
 
-Privacy: no account, no ads and no internet permission. Your data stays in the app's private storage. A bug report leaves the phone only when you save it from the LOG tab's REPORT A BUG panel and attach it to a GitHub issue yourself. It contains your build, the opponent profiles the app read (with their in-game names), the last 7 days of OCR text and log, screenshots of frames it could not read, your message and photos, and it is encrypted so that only the developer can open it.
+Privacy: no account, no ads and no internet permission. Your data stays in the app's private storage. A bug report leaves the phone only when you save it from the LOG tab's REPORT A BUG panel and attach it to a GitHub issue yourself. It contains your build, the opponent profiles the app read (with their in-game names), the last 7 days of OCR text and log, screenshots of some frames, a coarse recording of the screen's colours from the last minutes the app was running, your message and photos, and it is encrypted so that only the developer can open it.
 
 Requirements: Android 8.0 or newer, a 64-bit ARM phone.
 

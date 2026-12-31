@@ -15,6 +15,11 @@ interface ScreenHost {
     /** A short message on screen (in the user's language) that also goes to the log (in English). */
     void notifyUser(com.factsofplay.dungeonrush.engine.T.Msg message);
 
+    /** logTail: said in the log only, behind the message. */
+    default void notifyUser(com.factsofplay.dungeonrush.engine.T.Msg message, String logTail) {
+        notifyUser(message);
+    }
+
     /** The same for a sentence to read: it stays on screen longer the longer it is. */
     default void adviseUser(com.factsofplay.dungeonrush.engine.T.Msg message) {
         notifyUser(message);

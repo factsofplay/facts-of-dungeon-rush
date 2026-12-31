@@ -33,6 +33,8 @@ final class MasteryScreen {
             lastLog = sb.toString();
             host.log(lastLog);
         }
+        Store.Reading had = Store.reading(host.context(), "mastery");
+        if (!r.tiles.isEmpty()) Store.noteReading(host.context(), "mastery", Facts.mastery(had == null ? null : had.value, r, System.currentTimeMillis()));
         OverlayView.Pvp v = new OverlayView.Pvp();
         if (r.suggested != null) {
             PickParser.Box b = r.suggested.box;

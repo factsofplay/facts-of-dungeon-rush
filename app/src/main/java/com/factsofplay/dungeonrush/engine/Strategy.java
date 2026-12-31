@@ -191,10 +191,12 @@ public final class Strategy {
     /**
      * Both paths with the simulation; null when out of time. Each path has the drop pool its own item makes
      * (poolL with the equipped one kept, poolR with the new one on: DropModel rolls a drop's level from the equipped
-     * item of its slot); the same list for both is the old single pool.
+     * item of its slot); the same list for both is the old single pool. fresh: a set around the build with the new item
+     * on, when winL and winR are the means of both sides (Evaluator.compare): the pool's items are fought there too, and
+     * the mean counts; else null.
      */
     static SimOutlook[] simOutlooks(Build current, Slot slot, Item left, Item right, Outlook L, Outlook R,
-                                    List<PoolItem> poolL, List<PoolItem> poolR, double winL, double winR) {
+                                    List<PoolItem> poolL, List<PoolItem> poolR, double winL, double winR, RefSet fresh) {
         long t0 = System.nanoTime();
         RefSet ref = RefSet.of(current);
         Build bl = current.copy(), br = current.copy();
@@ -239,7 +241,7 @@ public final class Strategy {
         }
         for (int i : usedL) builds.add(with(bl, poolL.get(i)));
         for (int i : usedR) builds.add(with(br, poolR.get(i)));
-        for (Build c : builds) tasks.add(() -> cachedWin(ref, c));
+        for (Build c : builds) tasks.add(() -> fresh == null ? cachedWin(ref, c) : (cachedWin(ref, c) + cachedWin(fresh, c)) / 2);
         long left0 = simBudgetMs - (System.nanoTime() - t0) / 1_000_000;
         if (left0 <= 0) return null;
         java.util.List<java.util.concurrent.Future<Double>> done;
@@ -320,16 +322,16 @@ public final class Strategy {
 
     /** May overturn the greedy verdict in r; sets r.plan when it does (one drop pool for both paths). */
     public static void apply(Evaluator.Result r, Build current, Slot slot, Item left, Item right, double h0, List<PoolItem> pool) {
-        apply(r, current, slot, left, right, h0, pool, pool, false);
+        apply(r, current, slot, left, right, h0, pool, pool, false, null);
     }
 
     /**
      * May overturn the greedy verdict in r; sets r.plan when it does. poolL / poolR: the next Pick Ones with the
      * equipped item kept / with the new one on. simOnly: decide by the simulation only, never by the score's own
-     * look-ahead (when the score and the simulation disagreed on the pair itself).
+     * look-ahead (when the score and the simulation disagreed on the pair itself). fresh: see simOutlooks.
      */
     public static void apply(Evaluator.Result r, Build current, Slot slot, Item left, Item right, double h0,
-                             List<PoolItem> poolL, List<PoolItem> poolR, boolean simOnly) {
+                             List<PoolItem> poolL, List<PoolItem> poolR, boolean simOnly, RefSet fresh) {
         if (r.note != null || poolL == null || poolR == null || poolL.size() < MIN_POOL || poolR.size() < MIN_POOL) return;
         Outlook L = outlook(current, slot, left, h0, poolL);
         Outlook R = outlook(current, slot, right, h0, poolR);
@@ -344,7 +346,7 @@ public final class Strategy {
             boolean keep = r.pick != Evaluator.Pick.RIGHT;
             Outlook other = keep ? R : L, mine = keep ? L : R;
             if (other.value >= mine.value * (1 - NEAR)) {
-                SimOutlook[] so = simOutlooks(current, slot, left, right, L, R, poolL, poolR, r.winLeft, r.winRight);
+                SimOutlook[] so = simOutlooks(current, slot, left, right, L, R, poolL, poolR, r.winLeft, r.winRight, fresh);
                 if (so != null) {
                     SimOutlook sl = so[0], sr = so[1];
                     r.simReachL = sl.value;
@@ -368,7 +370,7 @@ public final class Strategy {
                                 (a.now - b.now) * 100, ai.rarity);
                         r.planShort = T.m("plan.short.tie");
                     }
-                }
+                } else r.refInfo = (r.refInfo == null ? "" : r.refInfo + " · ") + "strategy simulation: out of time";
                 // also when the simulation ran out of time: the score deciding then would make the verdict hang on how
                 // fast the phone is, and a warm one is slow (issue #38)
                 return;

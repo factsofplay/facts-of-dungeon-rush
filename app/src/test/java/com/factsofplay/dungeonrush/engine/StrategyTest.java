@@ -54,7 +54,7 @@ public class StrategyTest {
         assertNull(r.plan);
         if (r.winRight > r.winLeft + Evaluator.SIM_TIE) assertEquals(Evaluator.Pick.RIGHT, r.pick);
         else if (r.winLeft > r.winRight + Evaluator.SIM_TIE) assertEquals(Evaluator.Pick.LEFT, r.pick);
-        else assertEquals(Evaluator.Pick.TIE, r.pick);
+        else if (r.pick != Evaluator.Pick.TIE) assertNotNull("even in fights: another rule decided, and says which", r.note);
     }
 
     /** horizonValue: average of the expected best of t draws, t = 0..h. */
@@ -186,7 +186,7 @@ public class StrategyTest {
         List<Strategy.PoolItem> poolL = DropModel.pool(b, s, 1500, 7), poolR = DropModel.pool(withOffhand("Immortal", 95), s, 1500, 7);
         Strategy.setKeptShare(0.0502);
         Strategy.Outlook L = Strategy.outlook(b, Slot.OFFHAND, left, 0, poolL), R = Strategy.outlook(b, Slot.OFFHAND, right, 0, poolR);
-        Strategy.SimOutlook[] so = Strategy.simOutlooks(b, Slot.OFFHAND, left, right, L, R, poolL, poolR, 0.30, 0.31);
+        Strategy.SimOutlook[] so = Strategy.simOutlooks(b, Slot.OFFHAND, left, right, L, R, poolL, poolR, 0.30, 0.31, null);
         assertNotNull(so);
         assertTrue(so[0].value >= 0.30 && so[0].value <= 1);
         assertTrue(so[1].value >= 0.31 && so[1].value <= 1);
@@ -204,7 +204,7 @@ public class StrategyTest {
         for (Strategy.PoolItem c : history()) {
             Evaluator.Result r = new Evaluator.Result();
             r.pick = Evaluator.Pick.TIE;
-            Strategy.apply(r, b, c.slot, b.items.get(c.slot), c.item, 0, pool, pool, true);
+            Strategy.apply(r, b, c.slot, b.items.get(c.slot), c.item, 0, pool, pool, true, null);
             assertNull(r.plan);
             assertEquals(Evaluator.Pick.TIE, r.pick);
         }
@@ -265,7 +265,7 @@ public class StrategyTest {
         r.pick = greedy;
         r.winLeft = winL;
         r.winRight = winR;
-        Strategy.apply(r, b, Slot.HELMET, left, right, 0, poolL, poolR, false);
+        Strategy.apply(r, b, Slot.HELMET, left, right, 0, poolL, poolR, false, null);
         return r;
     }
 

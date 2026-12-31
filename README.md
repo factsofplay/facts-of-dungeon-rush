@@ -30,11 +30,12 @@ An unofficial Android helper for the mobile game Dungeon Rush. It reads the game
 
 ## What it does
 
-- **Pick One.** Compares the two cards, writes the verdict above them and puts a star on the Choose button it advises. Differences under 1.5% show as a tie.
+- **Pick One.** Compares the two cards, writes the verdict above them and puts a star on the Choose button it advises. Before it advises the new item, it measures both items twice: against opponents chosen for the gear you wear, and against opponents chosen for your gear with the new item on. The average decides. Differences under 1.5 points show as a tie.
 - **Looks ahead.** Weighs what the next Pick One screens are likely to bring, using the Auto Loot settings it reads from the game's Auto Loot popup.
 - **Auto Loot filter.** When the Auto Loot popup is open, it says whether the rarities you keep are right for your current gear, or which one to tick or untick and what that brings.
 - **PvP win chance.** When you open an opponent's profile, it estimates their build and simulates 2,000 fights. The "Choose an Opponent" list and clan war cards then show the win chance of each opponent you have looked at. The star marks the best use of a challenge ticket; when every chance is under 5%, the app says to open boxes first and how long unused tickets last.
 - **Runes, cloaks, mastery.** Suggests a rune layout on the Enchantment screen, compares a cloak with the one you wear on the Cloaks screen, and marks the mastery worth upgrading next.
+- **Shows what it read about you.** One tab holds your forge level, highest item level, the rarities you keep, your stat totals, masteries and spare runes, with the time of each reading.
 - **Keeps your gear in sync.** Updates the stored equipment from the Equipped card, item screens and the Companion popup, and tells you when your profile shows different gear.
 - **Learns as you play.** The app ships no game art or font data. It learns the game's digits, and the weapon and pet icons of your opponents, from your own screens. See [Learning on the phone](#learning-on-the-phone).
 - **Optional auto-pick** (off by default, see below).
@@ -104,19 +105,35 @@ The APK asks for nothing else. The OCR library, onnxruntime, adds the internet p
 
 - The app has no account and no ads, and it does not have the internet permission, so Android lets it open no network connection. OCR, advice and fight simulation run on the phone.
 - Your build, history and settings stay in the app's private storage. Android backup is turned off for the app.
-- A **bug report** (LOG tab, REPORT A BUG panel; see [Reporting a bug](#reporting-a-bug)) leaves the phone only when you save it and attach it to an issue yourself. It holds the app and game versions, the phone model, Android version and screen size, your build and Pick One history, the opponent profiles the app read (including their in-game names), the last 7 days of the app's log, OCR text and small screenshots of frames it could not read, Android's records of the app's recent crashes, your message and your photos. It is encrypted for the maintainer, so other players' names in it stay private.
+- A **bug report** (LOG tab, REPORT A BUG panel; see [Reporting a bug](#reporting-a-bug)) leaves the phone only when you save it and attach it to an issue yourself. It holds:
+  - the app and game versions, when the app was installed and last updated, the phone model, Android version, screen size and density, font scale and refresh rate;
+  - your build, the app's settings you chose (focus, auto-pick), your Pick One history and fights, and the opponent profiles the app read (including their in-game names);
+  - the last 7 days of the app's log, fewer when the file would be too large. The log names the apps that came in front while the app was running (it knows them only with usage access), and notes the battery and thermal state;
+  - the OCR text of screens, black-and-white cut-outs of the areas the app read, and small screenshots of some frames, for example ones it could not read;
+  - a [recording of the screen's colours](#the-screen-recording-in-a-report) from the last minutes the app was running;
+  - Android's records of the app's recent crashes, your message and your photos.
+
+  It is encrypted for the maintainer, so other players' names in it stay private.
 
 ## Reporting a bug
 
 Open the LOG tab and use the REPORT A BUG panel under the log. Write what happened, add photos if they help (ADD), and press PREPARE REPORT. The app then:
 
-1. builds one file with its full report, the last 7 days of its journal (log, OCR text, small screenshots of frames it could not read, fights, Pick One history, crash records), your message and your photos;
+1. builds one file with its full report, the last 7 days of its journal (log, OCR text, small screenshots, fights, opponent profiles, Pick One history, crash records), the screen recording described below, your message and your photos;
 2. encrypts that file with the maintainer's public key, so only the maintainer's private key, kept on his computer, can open it;
 3. asks where to save it as a .zip on your phone, then opens GitHub's new issue page in your browser with the app version, game version and phone model filled in.
 
 On the GitHub page, tap the file area and pick the saved .zip. Opening an issue needs a GitHub account. Only the versions and the phone model are public; the rest stays encrypted. The app still has no internet permission: the browser opens the page, and you choose whether to post.
 
 The file format is described in [docs/bug-report-format.md](docs/bug-report-format.md).
+
+### The screen recording in a report
+
+While it runs, the app records how it decided when to read the screen, so that a change to those rules can be tried on a real session. The files are `gate/<start epoch ms>.xz`, each covering a minute or less. The phone keeps the newest 12, until newer ones replace them. A report takes as many of the newest ones as fit in 10 MB (less with large photos), so often fewer than 12.
+
+Each file holds the times, the screen size, the app version, which parts of the screen changed, where the app's own overlay was, what the app decided and why, and the average colour of 16×16 pixel blocks of the screen. This is a coarse mosaic, not a screenshot. Small text cannot be read from it, but large text, such as a window's title or a big number, can still be made out.
+
+While the app knows that another app is in front, it keeps no picture of it. It knows that only with usage access; without it, or for the moment before it notices the switch, the other app's colours are recorded too. If you share only the game in Android's screen-sharing dialog, other apps are not captured at all.
 
 ### Temperatures in the log
 

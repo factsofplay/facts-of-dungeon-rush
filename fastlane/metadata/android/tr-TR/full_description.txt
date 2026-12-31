@@ -11,7 +11,7 @@ Ne yapar:
 
 Nasıl çalışır: sen oynarken uygulama ekranı yakalar. Ekrandaki yazıyı telefonda, ONNX Runtime üzerinde çalışan PP-OCR modelleriyle okur. Uygulamada oyunun çizimleri ya da font verisi yok; oyunun rakamlarını, rakiplerinin silah ve pet ikonlarını senin ekranlarından öğrenir ve telefonda saklar. Öneri, dokunuşlarını engellemeyen saydam bir katmanda görünür.
 
-Gizlilik: hesap, reklam ve internet izni yok. Verilerin uygulamanın özel alanında kalır. Hata bildirimi telefondan yalnız sen GÜNLÜK sekmesindeki HATA BİLDİR panelinden kaydedip bir GitHub issue'suna eklersen çıkar. Dosyada build'in, uygulamanın okuduğu rakip profilleri (oyundaki adlarıyla), son 7 günün OCR metinleri ve log'u, okunamayan karelerin ekran görüntüleri, mesajın ve fotoğrafların bulunur. Dosya şifrelidir, onu yalnız geliştirici açabilir.
+Gizlilik: hesap, reklam ve internet izni yok. Verilerin uygulamanın özel alanında kalır. Hata bildirimi telefondan yalnız sen GÜNLÜK sekmesindeki HATA BİLDİR panelinden kaydedip bir GitHub issue'suna eklersen çıkar. Dosyada build'in, uygulamanın okuduğu rakip profilleri (oyundaki adlarıyla), son 7 günün OCR metinleri ve log'u, bazı karelerin ekran görüntüleri, uygulamanın çalıştığı son dakikalardan ekran renklerinin kaba bir kaydı, mesajın ve fotoğrafların bulunur. Dosya şifrelidir, onu yalnız geliştirici açabilir.
 
 Gerekenler: Android 8.0 ya da üstü, 64 bit ARM işlemcili bir telefon.
 
