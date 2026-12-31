@@ -68,6 +68,8 @@ public final class EnchantParser {
     /** The badges by slot, and the owned runes' levels read from their tiles' colours (null: not sampled). */
     public static class Badges extends EnumMap<Slot, Badge> {
         public List<Integer> owned;
+        /** owned is surely all of them (BadgeSampler.owned): the game shows 15 at once, the lowest first. */
+        public boolean ownedWhole;
 
         public Badges() {
             super(Slot.class);

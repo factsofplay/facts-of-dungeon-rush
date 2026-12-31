@@ -23,6 +23,8 @@ public final class LootWatch {
         DropModel.Settings drops(Build b);
         /** The forge level read from the game, 0 when it was not. */
         int forgeLevel();
+        /** The odds this phone read above the drop model's table (DropModel.readRows). */
+        java.util.Map<Integer, double[]> readOdds();
         LootPace pace();
         String savedBasis();
         void saveBasis(String basis);
@@ -122,7 +124,7 @@ public final class LootWatch {
         int forge = host.forgeLevel();
         Build b = host.build();
         Slot unread = b == null ? Slot.WEAPON : LootAdvice.unread(b);
-        double[] shares = LootAdvice.shares(now.shares, forge);
+        double[] shares = LootAdvice.shares(now.shares, forge, host.readOdds());
         T.Msg why = forge <= 0 ? LootAdvice.no("loot.no.forge")
                 : unread != null ? LootAdvice.no("loot.no.item", T.m("slot." + unread.name()))
                 : shares == null ? LootAdvice.no("loot.no.shares") : null;

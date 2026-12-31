@@ -29,6 +29,8 @@ license.
              https://github.com/microsoft/onnxruntime/blob/v1.32.0/ThirdPartyNotices.txt
 
 2. PP-OCRv6 models (PaddleOCR, PaddlePaddle)
+   Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved.
+   (from PaddleOCR's LICENSE file)
    License: Apache License 2.0
    Project:  https://github.com/PaddlePaddle/PaddleOCR
    Sources (Hugging Face, revisions as downloaded for comparison on 2026-12-14):
@@ -50,5 +52,28 @@ license.
    License text: app/src/main/assets/fonts/OFL-Baloo2.txt
    Project:  https://github.com/EkType/Baloo2
 
-The Apache License 2.0 text is available at
-https://www.apache.org/licenses/LICENSE-2.0.txt
+4. XZ for Java (org.tukaani:xz 1.13)
+   Copyright (C) The XZ for Java authors and contributors
+   License: BSD Zero Clause License (0BSD)
+   Project:  https://github.com/tukaani-project/xz-java
+   License:  https://github.com/tukaani-project/xz-java/blob/v1.13/COPYING
+   Maven:    https://repo1.maven.org/maven2/org/tukaani/xz/1.13/xz-1.13.pom
+
+5. RapidOCR (rapidocr_onnxruntime 1.2.3), parts ported to Java
+   Copyright (c) 2021 RapidOCR Authors. All rights reserved.
+   (as the project's LICENSE states it; the file of the 1.2.3 release leaves the line blank)
+   Copyright (c) 2020 PaddlePaddle Authors. All Rights Reserved.
+   (the header of the detection and recognition files that RapidOCR takes from PaddleOCR)
+   License: Apache License 2.0
+   Project:  https://github.com/RapidAI/RapidOCR
+   License:  https://github.com/RapidAI/RapidOCR/blob/v1.2.13/LICENSE
+   Release:  https://pypi.org/project/rapidocr-onnxruntime/1.2.3/
+   Taken: the steps around the models (sizing and normalising the detection input, DB
+   post-processing, ordering the boxes, perspective crops, the recognition input, CTC
+   decoding), ported from Python to Java and changed, in
+   app/src/main/java/com/factsofplay/dungeonrush/engine/PaddleOcr.java. No Python file
+   or model of RapidOCR is included.
+
+The APK carries this file and the GPL text (LICENSE), the Apache License 2.0 text, and
+ONNX Runtime's license and third-party notices, under assets/licenses. The Apache License
+2.0 text is also at https://www.apache.org/licenses/LICENSE-2.0.txt

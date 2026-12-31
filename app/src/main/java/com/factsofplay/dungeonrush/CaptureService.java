@@ -131,9 +131,7 @@ public class CaptureService extends Service implements ScreenHost {
     private final MasteryScreen mastery = new MasteryScreen(this);
     private final LootScreen loot = new LootScreen(this);
     private final EnchantScreen enchant = new EnchantScreen(this);
-    /** The Drop Chances / Max Item Level popup was read in the previous frame (one notice per opening). */
-    private boolean forgePopupSeen, maxItemSeen;
-    private long bonusFailLoggedAt;
+    private final SettingsScreen settings = new SettingsScreen(this);
     private final PetScreen pet = new PetScreen(this);
     private final PvpScreen pvp = new PvpScreen(this);
     private final OwnProfileScreen own = new OwnProfileScreen(this);
@@ -371,7 +369,8 @@ public class CaptureService extends Service implements ScreenHost {
                     break;
                 case BACK:
                     stats.back();
-                    forgePopupSeen = maxItemSeen = pickUp = false;
+                    settings.closed();
+                    pickUp = false;
                     lastFrame = seenFrame;
                     ocrHandler.post(() -> { Ocr o = ocr; if (o != null) o.back(com.factsofplay.dungeonrush.engine.Tracker.SEEN); });
                     handedKept = KEPT_SEEN;
@@ -405,7 +404,8 @@ public class CaptureService extends Service implements ScreenHost {
         stats.unread(act == FrameGate.Act.HOME, gate.autoPickWhy(), gate.autoPickOff());
         if (act == FrameGate.Act.HOME) {
             String auto = gate.autoPickSkipped();
-            forgePopupSeen = maxItemSeen = pickUp = false;
+            settings.closed();
+            pickUp = false;
             lastFrame = homeFrame;
             ocrHandler.post(() -> { Ocr o = ocr; if (o != null) o.back(com.factsofplay.dungeonrush.engine.Tracker.HOME); });
             handedKept = KEPT_HOME;
@@ -1185,51 +1185,6 @@ public class CaptureService extends Service implements ScreenHost {
                 : "Game updated: " + old + " -> " + v + " (item names, drop odds and sub stats may have changed)");
     }
 
-    /** The forge level and the popups whose values go into the settings. */
-    private void forgeAndMasteryPopups(List<PickParser.Box> boxes, int screenW) {
-        // forge level: saved silently from the main screen's XP bar; a notice when it changes, and whenever the
-        // Drop Chances / Max Item Level popup is opened (so it is seen that the app read it)
-        int forge = com.factsofplay.dungeonrush.engine.ForgeLevelParser.parse(boxes, screenW);
-        boolean forgePopup = forge > 0 && com.factsofplay.dungeonrush.engine.ForgeLevelParser.lastFromPopup;
-        if (forge > 0) {
-            int old = Store.forgeLevel(this);
-            if (forge != old) {
-                Store.saveForgeLevel(this, forge);
-                notifyUser(old > 0 ? com.factsofplay.dungeonrush.engine.T.m("note.forge.changed", old, forge) : com.factsofplay.dungeonrush.engine.T.m("note.forge", forge));
-            } else if (forgePopup && !forgePopupSeen) {
-                notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.forge.same", forge));
-            }
-        }
-        forgePopupSeen = forgePopup;
-        int bonus = com.factsofplay.dungeonrush.engine.ForgeLevelParser.maxItemLevelBonus(boxes);
-        if (bonus >= 0) {
-            int old = Store.maxItemLevel(this);
-            if (100 + bonus != old) {
-                Store.saveMaxItemLevel(this, 100 + bonus);
-                notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.maxlevel", 100 + bonus, bonus));
-            } else if (!maxItemSeen) {
-                notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.maxlevel.same", 100 + bonus));
-            }
-        } else if (!com.factsofplay.dungeonrush.engine.ForgeLevelParser.lastBonusFailure.isEmpty()
-                && System.currentTimeMillis() - bonusFailLoggedAt > 30000) {
-            bonusFailLoggedAt = System.currentTimeMillis();
-            log(com.factsofplay.dungeonrush.engine.ForgeLevelParser.lastBonusFailure);
-        }
-        maxItemSeen = bonus >= 0;
-        double move = com.factsofplay.dungeonrush.engine.ForgeLevelParser.moveMastery(boxes);
-        if (move > 0) {
-            double oldMove = Store.moveMastery(this);
-            if (Math.abs(move - oldMove) > 1e-3) {
-                Store.saveMoveMastery(this, move);
-                notifyUser(com.factsofplay.dungeonrush.engine.T.m("note.move", String.format(java.util.Locale.US, "x%.2f", move)));
-            }
-        } else if (!com.factsofplay.dungeonrush.engine.ForgeLevelParser.lastMoveFailure.isEmpty()
-                && System.currentTimeMillis() - bonusFailLoggedAt > 30000) {
-            bonusFailLoggedAt = System.currentTimeMillis();
-            log(com.factsofplay.dungeonrush.engine.ForgeLevelParser.lastMoveFailure);
-        }
-    }
-
     private void handleScreens(List<PickParser.Box> boxes, Map<Slot, EnchantParser.Badge> badges,
                                ProfileParser.Profile profile, int screenW, float[] picture, boolean again) {
         try {
@@ -1257,7 +1212,7 @@ public class CaptureService extends Service implements ScreenHost {
             if (!hiddenStale && pvp.onFrame(boxes, profile, screenW, picture)) return;
             // not from lines handed out again: the battle screen's, kept from before a popup, may show the forge level
             // of before it
-            if (!again) forgeAndMasteryPopups(boxes, screenW);
+            if (!again) settings.onFrame(boxes, screenW);
             if (mastery.onFrame(boxes, screenW)) return;
             if (detail.onFrame(boxes)) return;
             enchantSeen = true;
@@ -1328,8 +1283,18 @@ public class CaptureService extends Service implements ScreenHost {
         notifyUser(msg, true);
     }
 
+    @Override
+    public void notifyUser(com.factsofplay.dungeonrush.engine.T.Msg msg, String logTail) {
+        notifyUser(msg, false, logTail);
+    }
+
     private void notifyUser(com.factsofplay.dungeonrush.engine.T.Msg msg, boolean read) {
-        log(msg.en());
+        notifyUser(msg, read, "");
+    }
+
+    /** logTail: said in the log only, behind the message. */
+    private void notifyUser(com.factsofplay.dungeonrush.engine.T.Msg msg, boolean read, String logTail) {
+        log(msg.en() + logTail);
         final String m = msg.loc();
         main.post(() -> {
             // drawn on the overlay: Android 12+ silently drops Toasts after 3 in 20 s (see OverlayView.notice)

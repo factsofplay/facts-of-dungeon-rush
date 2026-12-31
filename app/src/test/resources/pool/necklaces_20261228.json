@@ -1,0 +1,327 @@
+{
+ "gear": {
+  "items": {
+   "WEAPON": {
+    "name": "Void Javelin [Range]",
+    "rarity": "Immortal",
+    "level": 108,
+    "dmg": 183400,
+    "hp": 0,
+    "weaponType": "ranged",
+    "pct": {
+     "lifesteal": 14.17,
+     "critChance": 7.7,
+     "attackSpeed": 31.52
+    }
+   },
+   "HELMET": {
+    "name": "[EXP] Tyrant Helmet",
+    "rarity": "Immortal",
+    "level": 78,
+    "dmg": 0,
+    "hp": 976500,
+    "pct": {
+     "critDamage": 94.19,
+     "damage": 7.52,
+     "attackSpeed": 27.35,
+     "meleeDef": 22.93,
+     "triple": 20.7
+    }
+   },
+   "GLOVES": {
+    "name": "[EXP] Crimson Gloves",
+    "rarity": "Immortal",
+    "level": 15,
+    "dmg": 73500,
+    "hp": 0,
+    "pct": {
+     "critDamage": 66.11,
+     "health": 11.7,
+     "critChance": 5.01,
+     "triple": 24.97,
+     "mega": 4.32
+    }
+   },
+   "WINGS": {
+    "name": "Celestial",
+    "rarity": "Immortal",
+    "level": 100,
+    "dmg": 711510,
+    "hp": 2370000,
+    "pct": {
+     "critDamage": 72.07,
+     "damage": 14.36,
+     "critChance": 8.98,
+     "doubleHit": 35.38,
+     "attackSpeed": 18.03
+    }
+   },
+   "OFFHAND": {
+    "name": "[EXP] Crimson Backpack",
+    "rarity": "Immortal",
+    "level": 86,
+    "dmg": 0,
+    "hp": 687000,
+    "pct": {
+     "health": 7.54,
+     "critChance": 11.19,
+     "attackSpeed": 13.45,
+     "triple": 24.69,
+     "meleeDef": 48.52
+    }
+   },
+   "NECKLACE": {
+    "name": "Undying Necklace",
+    "rarity": "Immortal",
+    "level": 90,
+    "dmg": 0,
+    "hp": 470000,
+    "pct": {
+     "critDamage": 74.44,
+     "melee": 26.97,
+     "critChance": 7.34
+    }
+   },
+   "RING": {
+    "name": "[EXP] Undying Ring",
+    "rarity": "Immortal",
+    "level": 104,
+    "dmg": 153600,
+    "hp": 0,
+    "pct": {
+     "lifesteal": 13.67,
+     "critDamage": 73.77,
+     "health": 8.63,
+     "triple": 14.9,
+     "rangedDef": 96.36
+    }
+   },
+   "CLOAK": {
+    "name": "Frozen Cloak",
+    "rarity": "Epic",
+    "level": 40,
+    "dmg": 0,
+    "hp": 0,
+    "pct": {
+     "damage": 44.96,
+     "health": 35.6,
+     "attackSpeed": 19.91
+    }
+   }
+  },
+  "runes": {
+   "WEAPON": 8,
+   "HELMET": 8,
+   "GLOVES": 8,
+   "WINGS": 9,
+   "OFFHAND": 8,
+   "NECKLACE": 8,
+   "RING": 8,
+   "CLOAK": 8
+  },
+  "pets": {
+   "Arcane Paw": [
+    29930,
+    39900,
+    0,
+    8
+   ],
+   "Blaze Tail": [
+    3400,
+    4530,
+    0,
+    11
+   ],
+   "Celestial Mind": [
+    162000,
+    216000,
+    1,
+    2
+   ],
+   "Echo Wing": [
+    189000,
+    252000,
+    0,
+    5
+   ],
+   "Ember Fist": [
+    66,
+    199,
+    0,
+    17
+   ],
+   "Flame Wing": [
+    274,
+    366,
+    0,
+    14
+   ],
+   "Frost Claw": [
+    1160,
+    11630,
+    0,
+    10
+   ],
+   "Glacier Fist": [
+    20700,
+    62100,
+    0,
+    7
+   ],
+   "Halo Hare": [
+    103500,
+    310500,
+    1,
+    1
+   ],
+   "Life Horn": [
+    93,
+    937,
+    0,
+    13
+   ],
+   "Magic Wool": [
+    32,
+    325,
+    0,
+    16
+   ],
+   "Phantom Gaze": [
+    126000,
+    378000,
+    0,
+    4
+   ],
+   "Radiant Talon": [
+    56250,
+    562500,
+    1,
+    0
+   ],
+   "Snow Fang": [
+    180,
+    540,
+    0,
+    12
+   ],
+   "Spark Mouse": [
+    93,
+    125,
+    0,
+    15
+   ],
+   "Star Feather": [
+    63000,
+    630000,
+    0,
+    3
+   ],
+   "Storm Eye": [
+    2360,
+    7070,
+    0,
+    9
+   ],
+   "Vital Root": [
+    10130,
+    101250,
+    0,
+    6
+   ]
+  },
+  "focus": "ranged",
+  "forge": 99,
+  "max": 108,
+  "move": 1.3
+ },
+ "necklaces": [
+  {
+   "name": "[EXP] Undying Necklace",
+   "rarity": "Immortal",
+   "level": 63,
+   "dmg": 0,
+   "hp": 389000,
+   "pct": {
+    "lifesteal": 15.9,
+    "damage": 14.61,
+    "critChance": 4.57,
+    "rangedDef": 99.64
+   }
+  },
+  {
+   "name": "[EXP] Scarlet Necklace",
+   "rarity": "Immortal",
+   "level": 44,
+   "dmg": 0,
+   "hp": 332000,
+   "pct": {
+    "attackSpeed": 26.23,
+    "lifesteal": 12.77,
+    "critDamage": 78.27,
+    "mega": 6.73
+   }
+  },
+  {
+   "name": "[EXP] Scarlet Necklace",
+   "rarity": "Immortal",
+   "level": 9,
+   "dmg": 0,
+   "hp": 227000,
+   "pct": {
+    "companionCooldown": -3.72,
+    "damage": 13.83,
+    "lifesteal": 11.74,
+    "rangedDef": 89.91
+   }
+  },
+  {
+   "name": "[EXP] Scarlet Necklace",
+   "rarity": "Immortal",
+   "level": 41,
+   "dmg": 0,
+   "hp": 323000,
+   "pct": {
+    "attackSpeed": 26.27,
+    "health": 3.4,
+    "critDamage": 1.09,
+    "moveSpeed": 16.31
+   }
+  },
+  {
+   "name": "Solar Necklace",
+   "rarity": "Divine",
+   "level": 1,
+   "dmg": 0,
+   "hp": 641942,
+   "pct": {
+    "critChance": 10,
+    "healthRegen": 4.14,
+    "block": 1.5
+   }
+  },
+  {
+   "name": "Undying Necklace",
+   "rarity": "Immortal",
+   "level": 90,
+   "dmg": 0,
+   "hp": 470000,
+   "pct": {
+    "critDamage": 74.44,
+    "melee": 26.97,
+    "critChance": 7.34
+   }
+  },
+  {
+   "name": "Scarlet Necklace",
+   "rarity": "Immortal",
+   "level": 93,
+   "dmg": 0,
+   "hp": 479000,
+   "pct": {
+    "critChance": 10.2,
+    "ranged": 8.27,
+    "critDamage": 49.29
+   }
+  }
+ ]
+}

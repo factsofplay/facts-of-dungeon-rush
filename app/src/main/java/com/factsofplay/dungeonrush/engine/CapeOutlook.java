@@ -407,7 +407,8 @@ public final class CapeOutlook {
 
     static String key(DropModel.Settings s) {
         return s == null ? "-" : s.forgeLevel + "/" + s.maxLevel + "/" + new java.util.TreeSet<>(s.keep) + "/"
-                + (s.keepTiers == null ? "all" : new java.util.TreeSet<>(s.keepTiers)) + "/" + s.keptShare + "/" + s.exceptional;
+                + (s.keepTiers == null ? "all" : new java.util.TreeSet<>(s.keepTiers)) + "/" + s.keptShare + "/" + s.exceptional
+                + (s.odds == null ? "" : "/" + java.util.Arrays.toString(s.odds));
     }
 
     /** Clear either way: above or below zero by more than a tie, or the whole range inside a tie. */

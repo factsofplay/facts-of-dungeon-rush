@@ -47,6 +47,8 @@ final class LootScreen {
 
             @Override public int forgeLevel() { return Store.forgeLevel(c()); }
 
+            @Override public java.util.Map<Integer, double[]> readOdds() { return DropModel.readRows(Store.forgeOdds(c())); }
+
             @Override public LootPace pace() { return LootPace.of(Store.historyText(c())); }
 
             @Override public String savedBasis() { return Store.lootBasis(c()); }
@@ -76,7 +78,12 @@ final class LootScreen {
             loggedAt = now;
             host.log(r == null ? "Auto Loot not read: " + fail : "Auto Loot: " + r.describe());
         }
-        if (r != null) Store.saveAutoLoot(host.context(), r.keepTiers, r.filterOn, r.exceptional);
+        if (r != null) {
+            Store.saveAutoLoot(host.context(), r.keepTiers, r.filterOn, r.exceptional);
+            Store.noteReading(host.context(), "loot");
+            String odds = Store.saveOdds(host.context(), r.shares);
+            if (odds != null) host.log(odds);
+        }
         watch.frame(r);
     }
 

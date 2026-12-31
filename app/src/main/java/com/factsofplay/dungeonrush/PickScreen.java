@@ -299,7 +299,7 @@ final class PickScreen {
             } catch (Exception ignored) {
             }
         }
-        if (v == null) v = evaluate(build, slot, pick.left, pick.right);
+        if (v == null) v = evaluate(build, slot, pick.left, pick.right, buildKey());
         if (!v.model.equals(lastModel)) {
             lastModel = v.model;
             host.log("Drop model: " + v.model);
@@ -374,6 +374,7 @@ final class PickScreen {
      * frame, up to 1.8 s with a look-ahead). Nothing is shown or stored until then.
      */
     private void prepare(PickParser.Pick pick, String sig) {
+        String key = buildKey();   // before the build: one stored in between makes the verdict stale, not the key new
         Build build = Store.load(host.context());
         Slot slot = build.findSlot(pick.left, pick.right);
         if (slot == null) return;
@@ -383,7 +384,7 @@ final class PickScreen {
         Prepared before = prepared;
         if (before != null) before.verdict.cancel(false);   // a reading of the cards still coming in: not needed
         prepared = new Prepared(sig, PREPARE.submit(() -> {
-            Verdict v = evaluate(build, slot, left, right);
+            Verdict v = evaluate(build, slot, left, right, key);
             v.early = true;
             return v;
         }));
@@ -396,10 +397,10 @@ final class PickScreen {
     }
 
     /** The verdict: fights now, then the look-ahead, each path with the drop pool its own item makes. */
-    private Verdict evaluate(Build build, Slot slot, Item left, Item right) {
+    private Verdict evaluate(Build build, Slot slot, Item left, Item right, String key) {
         Verdict v = new Verdict();
         v.slot = slot;
-        v.key = buildKey();
+        v.key = key;
         com.factsofplay.dungeonrush.engine.DropModel.Settings drops = Store.dropSettings(host.context(), build);
         v.model = com.factsofplay.dungeonrush.engine.DropModel.describe(drops);
         com.factsofplay.dungeonrush.engine.Strategy.setKeptShare(drops.keptShare);

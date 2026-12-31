@@ -53,9 +53,22 @@ public final class BadgeSampler {
      * most of its patch is one known tier colour; the dark panel and anything else is no rune.
      */
     public static List<Integer> owned(List<PickParser.Box> boxes, Pixels img) {
-        List<int[]> spots = EnchantParser.ownedSpots(boxes);
         List<Integer> out = new java.util.ArrayList<>();
-        if (spots == null) return out;
+        owned(boxes, img, out);
+        return out;
+    }
+
+    /** An empty place is the dark panel: 0x10 in every channel in 1,525 empty places of the bug reports. */
+    private static final int PANEL_MAX = 0x2F;
+
+    /**
+     * The same into out; returns whether that is surely the whole stock: a place is empty (the dark panel) and every
+     * other one has a tier's colour. A full panel may go on below.
+     */
+    static boolean owned(List<PickParser.Box> boxes, Pixels img, List<Integer> out) {
+        List<int[]> spots = EnchantParser.ownedSpots(boxes);
+        if (spots == null) return false;
+        boolean known = true;
         int w = img.width(), h = img.height();
         for (int[] s : spots) {
             Map<Integer, Integer> colours = new HashMap<>();
@@ -73,11 +86,12 @@ public final class BadgeSampler {
                 if (e.getValue() > bestN) { bestN = e.getValue(); best = e.getKey(); }
             Integer lv = total > 0 && bestN * 2 > total ? EnchantParser.levelFromColor(best) : null;
             if (lv != null) out.add(lv);
+            else known &= bestN * 2 > total && (best >> 16 & 255) <= PANEL_MAX && (best >> 8 & 255) <= PANEL_MAX && (best & 255) <= PANEL_MAX;
             Evidence.note("BadgeSampler", String.format(java.util.Locale.US, "owned (%d,%d): color %s %d/%d -> %s",
                     s[0], s[1], best < 0 ? "-" : Evidence.hex(best), bestN, total, lv));
         }
         out.sort(java.util.Collections.reverseOrder());
-        return out;
+        return known && out.size() < spots.size();
     }
 
     /** null when this is not the Enchantment screen, or the frame is dimmed (popup / animation). */
@@ -97,7 +111,8 @@ public final class BadgeSampler {
         Evidence.note("BadgeSampler", "title whiteness " + whitest + (whitest < 215 ? " (dimmed)" : ""));
         if (whitest < 215) return null;
         EnchantParser.Badges out = new EnchantParser.Badges();
-        out.owned = owned(boxes, img);
+        out.owned = new java.util.ArrayList<>();
+        out.ownedWhole = owned(boxes, img, out.owned);
         for (EnchantParser.Spot sp : spots) {
             int bright = 0, total = 0;
             Map<Integer, Integer> colours = new HashMap<>();

@@ -128,6 +128,10 @@ public final class Share {
             Build b = Store.load(c);
             JSONObject game = new JSONObject();
             game.put("forgeLevel", Store.forgeLevel(c));
+            game.put("forgeOdds", Store.forgeOdds(c));
+            JSONObject read = new JSONObject();
+            for (java.util.Map.Entry<String, Long> e : Store.readingTimes(c).entrySet()) read.put(e.getKey(), TF.format(new Date(e.getValue())));
+            game.put("read", read);
             game.put("maxItemLevel", Store.maxItemLevel(c));
             game.put("moveMastery", Store.moveMastery(c));
             game.put("focus", b.focus);

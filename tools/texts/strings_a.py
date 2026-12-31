@@ -303,16 +303,16 @@ k("report.remove", "Remove photo", "Fotoğrafı kaldır", "إزالة الصور
 k("report.prepare", "PREPARE REPORT", "RAPORU HAZIRLA", "جهّز التقرير", "PRÉPARER LE RAPPORT", "BERICHT ERSTELLEN", "PREPARA IL REPORT", "レポートを作成", "보고서 준비", "PREPARAR INFORME", "PREPARAR RELATÓRIO")
 k("report.preparing", "PREPARING…", "HAZIRLANIYOR…", "جارٍ التجهيز…", "PRÉPARATION…", "WIRD ERSTELLT…", "PREPARAZIONE…", "作成中…", "준비 중…", "PREPARANDO…", "PREPARANDO…")
 k("report.info",
-  "Your message, the photos and the last 7 days of records are encrypted. Only the developer can open the file. Opening an issue needs a GitHub account.",
-  "Mesajınız, fotoğraflar ve son 7 günün kaydı şifrelenir. Dosyayı yalnız geliştirici açabilir. Issue açmak için GitHub hesabı gerekir.",
-  "تُشفَّر رسالتك والصور وسجلات آخر 7 أيام. لا يستطيع فتح الملف إلا المطوّر. يتطلب فتح issue حسابًا على GitHub.",
-  "Ton message, les photos et les 7 derniers jours d'enregistrements sont chiffrés. Seul le développeur peut ouvrir le fichier. Ouvrir une issue demande un compte GitHub.",
-  "Deine Nachricht, die Fotos und die Aufzeichnungen der letzten 7 Tage werden verschlüsselt. Nur der Entwickler kann die Datei öffnen. Für ein Issue brauchst du ein GitHub-Konto.",
-  "Il tuo messaggio, le foto e le registrazioni degli ultimi 7 giorni vengono cifrati. Solo lo sviluppatore può aprire il file. Per aprire una issue serve un account GitHub.",
-  "メッセージ、写真、過去7日間の記録は暗号化されます。ファイルを開けるのは開発者だけです。issueを作成するにはGitHubアカウントが必要です。",
-  "메시지, 사진, 최근 7일간의 기록이 암호화됩니다. 파일은 개발자만 열 수 있습니다. issue를 만들려면 GitHub 계정이 필요합니다.",
-  "Tu mensaje, las fotos y los registros de los últimos 7 días se cifran. Solo el desarrollador puede abrir el archivo. Para abrir una issue hace falta una cuenta de GitHub.",
-  "Sua mensagem, as fotos e os registros dos últimos 7 dias são criptografados. Só o desenvolvedor pode abrir o arquivo. Para abrir uma issue é preciso uma conta no GitHub.")
+  "Your message, the photos, the last 7 days of records with some small screenshots, and a blocky recording of the screen from the app's last minutes are encrypted. Only the developer can open the file. Opening an issue needs a GitHub account.",
+  "Mesajınız, fotoğraflar, son 7 günün kaydı ile bazı küçük ekran görüntüleri ve uygulamanın son dakikalarından karelenmiş bir ekran kaydı şifrelenir. Dosyayı yalnız geliştirici açabilir. Issue açmak için GitHub hesabı gerekir.",
+  "تُشفَّر رسالتك والصور وسجلات آخر 7 أيام مع بعض لقطات الشاشة الصغيرة، وتسجيل للشاشة على هيئة مربعات من الدقائق الأخيرة لعمل التطبيق. لا يستطيع فتح الملف إلا المطوّر. يتطلب فتح issue حسابًا على GitHub.",
+  "Ton message, les photos, les enregistrements des 7 derniers jours avec quelques petites captures d'écran et un enregistrement en mosaïque de l'écran pendant les dernières minutes de l'appli sont chiffrés. Seul le développeur peut ouvrir le fichier. Ouvrir une issue demande un compte GitHub.",
+  "Deine Nachricht, die Fotos, die Aufzeichnungen der letzten 7 Tage mit einigen kleinen Screenshots und eine grob gerasterte Bildschirmaufzeichnung aus den letzten Minuten der App werden verschlüsselt. Nur der Entwickler kann die Datei öffnen. Für ein Issue brauchst du ein GitHub-Konto.",
+  "Il tuo messaggio, le foto, le registrazioni degli ultimi 7 giorni con alcune piccole schermate e una registrazione a mosaico dello schermo degli ultimi minuti dell'app vengono cifrati. Solo lo sviluppatore può aprire il file. Per aprire una issue serve un account GitHub.",
+  "メッセージ、写真、過去7日間の記録（小さなスクリーンショットを含む）、アプリが動いていた直近数分間のモザイク状の画面記録は暗号化されます。ファイルを開けるのは開発者だけです。issueを作成するにはGitHubアカウントが必要です。",
+  "메시지, 사진, 작은 스크린샷이 포함된 최근 7일간의 기록, 앱이 마지막 몇 분 동안 남긴 모자이크 화면 기록이 암호화됩니다. 파일은 개발자만 열 수 있습니다. issue를 만들려면 GitHub 계정이 필요합니다.",
+  "Tu mensaje, las fotos, los registros de los últimos 7 días con algunas capturas pequeñas y una grabación en mosaico de la pantalla de los últimos minutos de la app se cifran. Solo el desarrollador puede abrir el archivo. Para abrir una issue hace falta una cuenta de GitHub.",
+  "Sua mensagem, as fotos, os registros dos últimos 7 dias com algumas capturas pequenas e uma gravação em mosaico da tela dos últimos minutos do app são criptografados. Só o desenvolvedor pode abrir o arquivo. Para abrir uma issue é preciso uma conta no GitHub.")
 k("report.saved", "Report saved.", "Rapor kaydedildi.", "تم حفظ التقرير.", "Rapport enregistré.", "Bericht gespeichert.", "Report salvato.", "レポートを保存しました。", "보고서를 저장했습니다.", "Informe guardado.", "Relatório salvo.")
 k("report.attach",
   "On the GitHub page, tap the file area and pick this file.",

@@ -30,11 +30,12 @@ Dungeon Rush mobil oyunu için resmi olmayan bir Android yardımcısı. Oyun ekr
 
 ## Ne yapar
 
-- **Pick One.** İki kartı karşılaştırır, kararı kartların üstüne yazar. Önerdiği Choose butonuna bir yıldız koyar. Fark %1,5'ten küçükse sonucu berabere gösterir.
+- **Pick One.** İki kartı karşılaştırır, kararı kartların üstüne yazar. Önerdiği Choose butonuna bir yıldız koyar. Yeni eşyayı önermeden önce iki eşyayı da iki kez dener: şimdiki ekipmanına göre seçilen rakiplerle ve yeni eşya takılıyken seçilen rakiplerle. Kararı ortalama verir. Fark 1,5 puandan küçükse sonucu berabere gösterir.
 - **İleriye bakar.** Sonraki Pick One ekranlarında hangi eşyaların çıkabileceğini de hesaba katar. Bunun için oyunun Auto Loot penceresinden ayarlarını okur.
 - **Auto Loot filtresi.** Auto Loot penceresi açıkken tuttuğun nadirliklerin şimdiki ekipmanına uygun olup olmadığını söyler. Uygun değilse hangisini işaretleyeceğini ya da kaldıracağını ve bunun ne kazandıracağını yazar.
 - **PvP kazanma ihtimali.** Bir rakibin profilini açınca rakibin build'ini tahmin eder ve 2.000 dövüş simüle eder. Profiline baktığın her rakibin kazanma ihtimali "Choose an Opponent" listesinde ve klan savaşı kartlarında görünür. Yıldız, biletin en çok işe yarayacağı rakibi gösterir. Bütün ihtimaller %5'in altındaysa uygulama önce kutu açmanı söyler ve kullanılmayan biletlerin ne zaman silineceğini yazar.
 - **Rün, pelerin, mastery.** Enchantment ekranında rün dizilimi önerir. Cloaks ekranında baktığın pelerini giydiğinle karşılaştırır. Mastery ekranında sıradaki yükseltmeyi işaretler.
+- **Senin hakkında okuduklarını gösterir.** Forge seviyen, en yüksek eşya seviyen, tuttuğun nadirlikler, stat toplamların, mastery seviyelerin ve takılı olmayan rünler tek sekmede durur. Yanlarında okunma zamanı yazar.
 - **Ekipmanı güncel tutar.** Kayıtlı ekipmanı Equipped kartından, eşya ekranlarından ve Companion penceresinden günceller. Profilindeki ekipman farklıysa bunu söyler.
 - **Oynadıkça öğrenir.** Uygulamada oyunun çizimleri ya da font verisi yok. Oyunun rakamlarını, rakiplerinin silah ve pet ikonlarını senin ekranlarından öğrenir. Ayrıntısı [Telefonda öğrenme](#telefonda-öğrenme) bölümünde.
 - **İsteğe bağlı otomatik seçim.** Varsayılan olarak kapalıdır, ayrıntısı aşağıda.
@@ -105,10 +106,13 @@ APK başka izin istemez. OCR kütüphanesi onnxruntime, internet iznini ve bir t
 - Uygulamada hesap ve reklam yok. Uygulamanın internet izni de yok, bu yüzden Android onun hiçbir ağ bağlantısı açmasına izin vermez. OCR, öneri ve dövüş simülasyonu telefonda çalışır.
 - Build'in, geçmişin ve ayarların uygulamanın özel alanında kalır. Uygulama için Android yedeklemesi kapalıdır.
 - **Hata bildirimi** (GÜNLÜK sekmesi, HATA BİLDİR paneli; bkz. [Hata bildirme](#hata-bildirme)) telefondan yalnız sen kaydedip bir issue'ya eklersen çıkar. Dosyada şunlar var:
-  - uygulama ve oyun sürümü, telefon modeli, Android sürümü ve ekran boyutu,
-  - build'in ve Pick One geçmişin,
+  - uygulama ve oyun sürümü, uygulamanın kurulduğu ve son güncellendiği zaman,
+  - telefon modeli, Android sürümü, ekran boyutu ve yoğunluğu, yazı ölçeği ve ekran yenileme hızı,
+  - build'in, uygulamada seçtiğin ayarlar (odak, otomatik seçim), Pick One geçmişin ve dövüşlerin,
   - uygulamanın okuduğu rakip profilleri (oyundaki adlarıyla birlikte),
-  - son 7 günün log'u, OCR metinleri ve okunamayan karelerin küçük ekran görüntüleri,
+  - son 7 günün log'u; dosya çok büyürse daha az gün. Log, uygulama çalışırken öne gelen uygulamaların adlarını yazar (bunları yalnız kullanım erişimi varsa bilir). Pil ve ısı durumunu da yazar,
+  - ekranların OCR metni, uygulamanın okuduğu alanların siyah-beyaz kesitleri ve bazı karelerin (örneğin okuyamadıklarının) küçük ekran görüntüleri,
+  - uygulamanın çalıştığı son dakikalardan [ekran renklerinin bir kaydı](#rapordaki-ekran-kaydı),
   - Android'in uygulamanın son çökmeleri için tuttuğu kayıtlar,
   - senin mesajın ve fotoğrafların.
 
@@ -118,13 +122,28 @@ APK başka izin istemez. OCR kütüphanesi onnxruntime, internet iznini ve bir t
 
 GÜNLÜK sekmesini aç ve log'un altındaki HATA BİLDİR panelini kullan. Ne olduğunu yaz. İşe yarayacaksa EKLE ile fotoğraf ekle. Sonra RAPORU HAZIRLA'ya bas. Uygulama şu adımları yapar:
 
-1. Tek bir dosya hazırlar. Dosyada uygulamanın tam raporu, son 7 günün günlüğü, senin mesajın ve fotoğrafların vardır. Günlükte log, OCR metni, okunamayan karelerin küçük ekran görüntüleri, dövüşler, Pick One geçmişi ve çökme kayıtları bulunur.
+1. Tek bir dosya hazırlar. Dosyada uygulamanın tam raporu, son 7 günün günlüğü, aşağıda anlatılan ekran kaydı, senin mesajın ve fotoğrafların vardır. Günlükte log, OCR metni, küçük ekran görüntüleri, dövüşler, rakip profilleri, Pick One geçmişi ve çökme kayıtları bulunur.
 2. Dosyayı geliştiricinin açık anahtarıyla şifreler. Dosyayı yalnız geliştiricinin özel anahtarı açar. Bu anahtar onun bilgisayarında durur.
 3. Dosyayı telefonuna .zip olarak nereye kaydedeceğini sorar. Sonra tarayıcıda GitHub'ın yeni issue sayfasını açar. Sayfada uygulama sürümü, oyun sürümü ve telefon modeli dolu gelir.
 
 GitHub sayfasında dosya ekleme alanına dokun ve kaydettiğin .zip dosyasını seç. Issue açmak için GitHub hesabı gerekir. Herkes yalnız sürümleri ve telefon modelini görür. Geri kalan her şey şifreli kalır. Uygulamanın internet izni yine yok. Sayfayı tarayıcı açar, issue'yu gönderip göndermemeye sen karar verirsin.
 
 Dosya biçimi [docs/bug-report-format.md](docs/bug-report-format.md) dosyasında anlatılıyor.
+
+### Rapordaki ekran kaydı
+
+Uygulama çalışırken ekranı ne zaman okuyacağına nasıl karar verdiğini kaydeder. Böylece bu kurallarda yapılan bir değişiklik gerçek bir oturum üzerinde denenebilir. Dosyaların adı `gate/<başlangıç epoch ms>.xz` biçimindedir. Her dosya en fazla bir dakikayı kapsar. Telefon en yeni 12 dosyayı, yenileri gelene kadar saklar. Rapor bunların en yenilerinden 10 MB'a sığanları alır; büyük fotoğraflar varsa daha azını alır. Bu yüzden rapora çoğu zaman 12'den az dosya girer.
+
+Her dosyada şunlar var:
+
+- zamanlar, ekran boyutu ve uygulama sürümü,
+- ekranın hangi parçalarının değiştiği ve uygulamanın kendi overlay'inin nerede olduğu,
+- uygulamanın neye karar verdiği ve neden,
+- ekranın 16×16 piksellik bloklarının ortalama rengi.
+
+Bu bloklar ekran görüntüsü değil, kaba bir mozaiktir. Küçük yazılar ondan okunamaz. Pencere başlığı ya da büyük bir sayı gibi büyük yazılar ise seçilebilir.
+
+Uygulama başka bir uygulamanın önde olduğunu bildiği sürece onun görüntüsünü kaydetmez. Bunu yalnız kullanım erişimiyle bilir. Bu izin yoksa ya da uygulama geçişi henüz fark etmediyse, diğer uygulamanın renkleri de kaydedilir. Android'in ekran paylaşımı penceresinde yalnız oyunu paylaşırsan diğer uygulamalar hiç yakalanmaz.
 
 ### Log'da sıcaklıklar
 

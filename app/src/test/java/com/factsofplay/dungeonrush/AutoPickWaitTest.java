@@ -129,6 +129,10 @@ public class AutoPickWaitTest {
 
     /** The gear of 28 December 18:45, the ring as 1.2.0 stored it or whole. */
     private void gear(boolean wholeRing) {
+        Store.save(app, gearOf(wholeRing));
+    }
+
+    static Build gearOf(boolean wholeRing) {
         Build b = new Build();
         b.items.put(Slot.WEAPON, item("Void Javelin [Range]", 183400, 0, "Immortal", 108, Item.LIFESTEAL, 14.17, Item.CRIT_CHANCE, 7.70, Item.ATTACK_SPEED, 31.52));
         b.items.put(Slot.HELMET, item("[EXP] Tyrant Helmet", 0, 976500, "Immortal", 78, Item.CRIT_DAMAGE, 94.19, Item.DAMAGE, 7.52, Item.ATTACK_SPEED, 27.35, Item.MELEE_DEF, 22.93, Item.TRIPLE, 20.70));
@@ -143,7 +147,7 @@ public class AutoPickWaitTest {
         cloak.raw = "+35.6%damage+35.6%health+19.91%attackspeed+9.36%damage";
         b.items.put(Slot.CLOAK, cloak);
         for (Slot s : Slot.values()) b.runes.put(s, s == Slot.WINGS ? 9 : 8);
-        Store.save(app, b);
+        return b;
     }
 
     private void openProfile() throws Exception {

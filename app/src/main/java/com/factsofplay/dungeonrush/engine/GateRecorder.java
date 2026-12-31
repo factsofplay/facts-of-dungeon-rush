@@ -14,8 +14,8 @@ import java.util.function.LongSupplier;
  *
  * Per look: the outcome of every tile test the gate made (FrameGate.TileLog: which two looks' pictures, which tile,
  * differs or not), so that the build that made the recording decides the same on replay; for another build's tests,
- * the colours of each tile that moved as SUB x SUB block means of the gate's thinned picture (no text can be read from
- * them); the tiles that moved; the overlay's cover; the look's flags; the answers of the Pick One test (pickOnes); the
+ * the colours of each tile that moved as SUB x SUB block means of the gate's thinned picture (a coarse mosaic of 16 x 16 px
+ * blocks: small text cannot be read from it, large text such as a window title or a big number still can); the tiles that moved; the overlay's cover; the look's flags; the answers of the Pick One test (pickOnes); the
  * gate's act with its reason. While another app is in front a look keeps its flags, act and reason only. Besides the
  * looks, the calls that change the gate's state: settled(), done() with what the read showed, verdict(), tapped(),
  * reset(), forgetSeen(), brake().
@@ -26,8 +26,8 @@ import java.util.function.LongSupplier;
  * outcomes of a tile tested more than once in one event with other overlay covers (they can differ: version 2 kept
  * neither, and the replay guessed them from the block means).
  *
- * The events go into chunks of CHUNK_MS; each full chunk goes to the sink (GateFiles compresses and keeps the last
- * 30 minutes). One thread records (the gate's).
+ * The events go into chunks of CHUNK_MS; each full chunk goes to the sink (GateFiles compresses it and keeps the
+ * newest GateFiles.KEEP chunks, 12 of a minute each). One thread records (the gate's).
  *
  * Chunk format, version 3 (all integers big-endian; v: unsigned LEB128 varint):
  *   "FDGR" | version u8 | start uptime ms i64 | start wall clock ms i64 | frame width i32 | height i32 |

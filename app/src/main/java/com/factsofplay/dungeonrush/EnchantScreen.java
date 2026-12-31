@@ -52,6 +52,8 @@ final class EnchantScreen {
         List<Integer> own = badges instanceof EnchantParser.Badges && ((EnchantParser.Badges) badges).owned != null
                 ? ((EnchantParser.Badges) badges).owned : EnchantParser.owned(boxes);
         ownedNow = own == null ? new ArrayList<>() : own;
+        ownedText = badges instanceof EnchantParser.Badges && ((EnchantParser.Badges) badges).owned != null
+                ? Facts.runes(ownedNow, ((EnchantParser.Badges) badges).ownedWhole) : null;
         accept(EnchantParser.combine(ocr, badges));
         return true;
     }
@@ -97,6 +99,7 @@ final class EnchantScreen {
             noteAt = now;
             host.log("Rune level not read (unknown color): " + String.join(", ", unread) + " · check by hand");
         }
+        if (ownedText != null) Store.noteReading(host.context(), "runes", ownedText);
         advise(build, m, owned);
         if (changes.isEmpty()) return;
         Store.save(host.context(), build);
@@ -117,6 +120,8 @@ final class EnchantScreen {
     /** The Merge All button's label on screen, for its chip. */
     private volatile PickParser.Box mergeBox;
 
+    /** ownedNow for the ME tab, null when it is not from the tiles' colours: the labels alone miss most tiles. */
+    private volatile String ownedText;
     /** The owned runes (not on) in the latest frame. */
     private volatile List<Integer> ownedNow = new ArrayList<>();
 

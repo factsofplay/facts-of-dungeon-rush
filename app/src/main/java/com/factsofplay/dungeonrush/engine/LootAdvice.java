@@ -131,10 +131,11 @@ public final class LootAdvice {
      * Each rarity's share of the drops by tier (0..1): the forge level's row when the popup's shares agree with it
      * (then a tile that was not read does not matter), else the popup's own when they are complete (the forge level
      * rose and the main screen was not read since). Null when neither can be told.
+     * @param read the rows this phone read above the table
      */
-    static double[] shares(double[] shown, int forge) {
+    static double[] shares(double[] shown, int forge, java.util.Map<Integer, double[]> read) {
         double[] out = new double[ItemMath.TIERS.length];
-        double[] row = DropModel.RARITY_ODDS[Math.max(1, Math.min(DropModel.RARITY_ODDS.length, forge)) - 1];
+        double[] row = DropModel.odds(forge, read);
         boolean agree = true;
         double sum = 0;
         for (int t = 0; t < out.length; t++) {

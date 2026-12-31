@@ -1,0 +1,4 @@
+- Yeni sekme: forge seviyen, en yüksek eşya seviyen, tuttuğun nadirlikler, stat toplamların, mastery ve takılı olmayan rünler (#53).
+- 100 üstü forge seviyesi doğru okunuyor. Eskiden yanlış kaydedilen seviye kendiliğinden düzeliyor (#53).
+- Pick One: yeni eşya, önerilmeden önce o takılıyken seçilen rakiplerle de deneniyor. İyi eşyalar adım adım daha kötüsüyle değişebiliyordu (#52).
+- Android 15 hedefleniyor, lisans metinleri uygulamada (#51).
